@@ -25,7 +25,7 @@ public class HintCheckBox extends JPanel {
 
 	private static final long serialVersionUID = -1192483759892519805L;
 	private final JCheckBox checkBox;
-	private final JDialog dialog = new JDialog();
+	private JDialog dialog;
 	private final JLabel textLabel = new JLabel();
 
 	public HintCheckBox(String text) {
@@ -52,14 +52,13 @@ public class HintCheckBox extends JPanel {
 		ImageIcon hintIcon = new ImageIcon(HintCheckBox.class.getClassLoader().getResource("info_icon.png"));
 		JLabel iconLabel = new JLabel(hintIcon);
 		add(iconLabel);
-		dialog.setUndecorated(true);
 		setHint(hint);
 		textLabel.setBorder(BorderFactory.createCompoundBorder(new LineBorder(Color.LIGHT_GRAY, 1, true),
 				new EmptyBorder(3, 3, 3, 3)));
-		dialog.add(textLabel);
 		iconLabel.addMouseListener(new MouseAdapter() {
 			@Override
 			public void mouseEntered(MouseEvent e) {
+				JDialog dialog = getDialog();
 				dialog.repaint();
 				dialog.pack();
 				int xPos = (int) iconLabel.getLocationOnScreen().getX() + iconLabel.getWidth();
@@ -80,9 +79,20 @@ public class HintCheckBox extends JPanel {
 			}
 			@Override
 			public void mouseExited(MouseEvent e) {
-				dialog.setVisible(false);
+				if (dialog != null) {
+					dialog.setVisible(false);
+				}
 			}
 		});
+	}
+
+	private JDialog getDialog() {
+		if (dialog == null) {
+			dialog = new JDialog();
+			dialog.setUndecorated(true);
+			dialog.add(textLabel);
+		}
+		return dialog;
 	}
 
 	public void setHint(String hint) {

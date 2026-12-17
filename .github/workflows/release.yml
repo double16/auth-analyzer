@@ -33,8 +33,11 @@ jobs:
                  -e "s|^EntryPoint:.*|EntryPoint: target/AuthAnalyzer-$VERSION-jar-with-dependencies.jar|" \
                  BappManifest.bmf
 
+      - name: Install Xvfb
+        run: sudo apt-get update && sudo apt-get install -y xvfb
+
       - name: Build fat JAR
-        run: mvn -B clean verify
+        run: xvfb-run -a mvn -B clean verify
 
       - name: Upload JAR to release
         env:

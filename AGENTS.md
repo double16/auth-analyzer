@@ -54,6 +54,7 @@
 - Threading, UI, and performance
   - Do not block Burp UI/listener threads; offload heavy or IO work to bounded executors with backpressure and timeouts.
   - Update Swing UI only on the EDT using `SwingUtilities.invokeLater` (or `invokeAndWait` when required).
+  - Swing component creation: plain Swing components (`JPanel`, `JCheckBox`, `JButton`, `JTable`, ...) may be created eagerly in field declarations. Window-like components (`JDialog`, `JFrame`, `JWindow`, or anything requiring a `GraphicsConfiguration`) must be created lazily at first use — never in a field declaration or constructor — so classes remain constructible headless (unit tests, CI).
   - Keep hot-path code allocation-light; avoid copying large request/response bodies unnecessarily. Use streams/byte arrays and process incrementally where possible.
   - Batch outbound network calls to avoid degrading Burp performance.
 
