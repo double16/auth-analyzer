@@ -240,6 +240,8 @@ public class StubMontoyaApi implements MontoyaApi {
 
 			@Override
 			public void add(HttpRequestResponse httpRequestResponse) {
+				String url = httpRequestResponse.request().url();
+				siteMapEntries.removeIf(entry -> entry.request().url().equals(url));
 				siteMapEntries.add(httpRequestResponse);
 			}
 

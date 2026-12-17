@@ -114,6 +114,36 @@ public class DataStorageProviderTest extends AbstractTest {
 	}
 
 	@Test
+	public void saveSetupReplacesPreviouslySavedEntry() {
+		CurrentConfig config = CurrentConfig.getCurrentConfig();
+		config.addSession(makeSession("session-1"));
+		DataStorageProvider.saveSetup();
+		config.clearSessionList();
+		config.addSession(makeSession("session-2"));
+		DataStorageProvider.saveSetup();
+
+		StubMontoyaApi api = (StubMontoyaApi) AuthAnalyzerExtension.api;
+		assertEquals(1, api.siteMapEntries.size());
+	}
+
+	@Test
+	public void loadSetupReturnsLatestStoredSetup() {
+		CurrentConfig config = CurrentConfig.getCurrentConfig();
+		config.addSession(makeSession("session-v1"));
+		DataStorageProvider.saveSetup();
+		config.clearSessionList();
+		config.addSession(makeSession("session-v2"));
+		DataStorageProvider.saveSetup();
+
+		String loaded = DataStorageProvider.loadSetup();
+		assertNotNull(loaded);
+		JsonObject root = JsonParser.parseString(loaded).getAsJsonObject();
+		JsonArray sessions = root.getAsJsonArray("sessions");
+		assertEquals(1, sessions.size());
+		assertEquals("session-v2", sessions.get(0).getAsJsonObject().get("name").getAsString());
+	}
+
+	@Test
 	public void loadSetupReturnsNullWhenNoSettingsStored() {
 		assertNull(DataStorageProvider.loadSetup());
 	}

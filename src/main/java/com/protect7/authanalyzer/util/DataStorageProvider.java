@@ -52,16 +52,18 @@ public class DataStorageProvider {
 
 	public static String loadSetup() {
 		String prefix = PREFIX;
+		String lastBody = null;
 		for (HttpRequestResponse message : AuthAnalyzerExtension.api.siteMap().requestResponses()) {
 			if (message.request().url().startsWith(prefix)) {
 				try {
-					return new String(message.response().body().getBytes());
+					lastBody = new String(message.response().body().getBytes());
 				} catch (Exception e) {
-					return null;
+					AuthAnalyzerExtension.api.logging()
+							.logToError("Could not load saved setup body: " + e.getMessage());
 				}
 			}
 		}
-		return null;
+		return lastBody;
 	}
 
 	public static void saveMessage(int id, String session, HttpRequestResponse message) {
