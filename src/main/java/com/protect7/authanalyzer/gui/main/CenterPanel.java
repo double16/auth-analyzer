@@ -147,14 +147,7 @@ public class CenterPanel extends JPanel {
 		JButton exportDataButton = new JButton("Export Table Data");
 		exportDataButton.addActionListener(e -> {
 			exportDataButton.setIcon(loaderImageIcon);
-			new Thread(new Runnable() {
-
-				@Override
-				public void run() {
-					new DataExportDialog(CenterPanel.this);
-					exportDataButton.setIcon(null);
-				}
-			}).start();
+			new DataExportDialog(CenterPanel.this, exportDataButton);
 		});
 		tableConfigPanel.add(exportDataButton);
 		tablePanel.add(tableConfigPanel, BorderLayout.SOUTH);
