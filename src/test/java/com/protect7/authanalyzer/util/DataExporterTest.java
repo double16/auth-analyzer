@@ -73,7 +73,7 @@ public class DataExporterTest extends AbstractTest {
 
 	private static File tempFile(String prefix) {
 		return new File(
-				"/tmp/" + prefix + "_" + System.currentTimeMillis() + "_" + Thread.currentThread().getId() + ".tmp");
+				"/tmp/" + prefix + "_" + System.currentTimeMillis() + "_" + Thread.currentThread().threadId() + ".tmp");
 	}
 
 	private static String readFile(File file) throws Exception {

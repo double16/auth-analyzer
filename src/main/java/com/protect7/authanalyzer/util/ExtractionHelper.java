@@ -9,6 +9,8 @@ import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.Map;
+
+import com.google.gson.Strictness;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
@@ -195,9 +197,8 @@ public class ExtractionHelper {
 		try {
 			String bodyAsString = response.bodyToString();
 			JsonReader reader = new JsonReader(new StringReader(bodyAsString));
-			reader.setLenient(true);
-			JsonElement jsonElement = JsonParser.parseReader(reader);
-			return jsonElement;
+			reader.setStrictness(Strictness.LENIENT);
+            return JsonParser.parseReader(reader);
 		} catch (Exception e) {
 			AuthAnalyzerExtension.api.logging()
 					.logToError("Can not parse JSON Response. Error Message: " + e.getMessage());

@@ -11,10 +11,8 @@ import java.util.regex.Pattern;
 
 import javax.swing.JLabel;
 import javax.swing.JOptionPane;
-import com.google.gson.JsonElement;
-import com.google.gson.JsonNull;
-import com.google.gson.JsonObject;
-import com.google.gson.JsonParser;
+
+import com.google.gson.*;
 import com.google.gson.stream.JsonReader;
 import com.protect7.authanalyzer.entities.MatchAndReplace;
 import com.protect7.authanalyzer.entities.Session;
@@ -433,7 +431,7 @@ public class RequestModifHelper {
 		try {
 			String bodyAsString = request.bodyToString();
 			JsonReader reader = new JsonReader(new StringReader(bodyAsString));
-			reader.setLenient(true);
+			reader.setStrictness(Strictness.LENIENT);
 			jsonElement = JsonParser.parseReader(reader);
 		} catch (Exception e) {
 			AuthAnalyzerExtension.api.logging()
