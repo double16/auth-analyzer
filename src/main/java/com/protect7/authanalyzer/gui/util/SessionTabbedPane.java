@@ -14,8 +14,6 @@ import com.protect7.authanalyzer.gui.listener.RenameSessionListener;
 import java.awt.Component;
 import java.awt.FlowLayout;
 import java.awt.Insets;
-import java.awt.event.ActionEvent;
-import java.awt.event.ActionListener;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 
@@ -110,13 +108,9 @@ public class SessionTabbedPane extends JTabbedPane {
 			JButton deleteButton = new JButton("X");
 			deleteButton.setMargin(new Insets(0, 0, 0, 0));
 			deleteButton.setToolTipText("Delete Session");
-			deleteButton.addActionListener(new ActionListener() {
-
-				@Override
-				public void actionPerformed(ActionEvent e) {
-					if (canModify() && deleteSessionListener != null) {
-						deleteSessionListener.deleteSession(title);
-					}
+			deleteButton.addActionListener(e -> {
+				if (canModify() && deleteSessionListener != null) {
+					deleteSessionListener.deleteSession(title);
 				}
 			});
 			add(deleteButton);
@@ -140,24 +134,16 @@ public class SessionTabbedPane extends JTabbedPane {
 				public void mouseReleased(MouseEvent event) {
 					JPopupMenu contextMenu = new JPopupMenu();
 					JMenuItem newSessionItem = new JMenuItem("Add New Session");
-					newSessionItem.addActionListener(new ActionListener() {
-
-						@Override
-						public void actionPerformed(ActionEvent e) {
-							if (canModify() && newSessionListener != null) {
-								newSessionListener.newSession();
-							}
+					newSessionItem.addActionListener(e -> {
+						if (canModify() && newSessionListener != null) {
+							newSessionListener.newSession();
 						}
 					});
 					contextMenu.add(newSessionItem);
 					JMenuItem cloneSessionItem = new JMenuItem("Clone Selected Session");
-					cloneSessionItem.addActionListener(new ActionListener() {
-
-						@Override
-						public void actionPerformed(ActionEvent e) {
-							if (canModify() && cloneSessionListener != null) {
-								cloneSessionListener.cloneSession();
-							}
+					cloneSessionItem.addActionListener(e -> {
+						if (canModify() && cloneSessionListener != null) {
+							cloneSessionListener.cloneSession();
 						}
 					});
 					contextMenu.add(cloneSessionItem);

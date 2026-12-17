@@ -5,8 +5,6 @@ import java.awt.Dimension;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.Insets;
-import java.awt.event.ActionEvent;
-import java.awt.event.ActionListener;
 import java.awt.event.FocusEvent;
 import java.awt.event.FocusListener;
 import java.util.ArrayList;
@@ -90,16 +88,12 @@ public class RepeatRequestFilterDialog extends JDialog {
 		c.gridy++;
 		inputPanel.add(repeatButton, c);
 
-		repeatButton.addActionListener(new ActionListener() {
-
-			@Override
-			public void actionPerformed(ActionEvent e) {
-				HttpRequestResponse[] messages = getMessageToRepeat(selectedMessages,
-						uniqueRequestsCheckbox.isSelected(), withResponseCheckbox.isSelected(),
-						patternTextField.getText().trim(), methodTextField.getText(), contentTypeTextField.getText());
-				GenericHelper.repeatRequests(messages, configurationPanel);
-				dispose();
-			}
+		repeatButton.addActionListener(e -> {
+			HttpRequestResponse[] messages = getMessageToRepeat(selectedMessages, uniqueRequestsCheckbox.isSelected(),
+					withResponseCheckbox.isSelected(), patternTextField.getText().trim(), methodTextField.getText(),
+					contentTypeTextField.getText());
+			GenericHelper.repeatRequests(messages, configurationPanel);
+			dispose();
 		});
 
 		uniqueRequestsCheckbox.addActionListener(e2 -> updateRepeatButtonText(repeatButton, selectedMessages,
@@ -191,12 +185,9 @@ public class RepeatRequestFilterDialog extends JDialog {
 	private HttpRequestResponse[] getMessageToRepeat(HttpRequestResponse[] sourceMessages, boolean onlyUnique,
 			boolean onlyWithResponse, String pattern, String methods, String responseConentTypes) {
 		ArrayList<HttpRequestResponse> messages = new ArrayList<>();
-		HashSet<String> uniqueRequests = new HashSet<String>();
+		HashSet<String> uniqueRequests = new HashSet<>();
 		for (HttpRequestResponse message : sourceMessages) {
-			boolean doRepeat = true;
-			if (onlyWithResponse && message.response() == null) {
-				doRepeat = false;
-			}
+			boolean doRepeat = !onlyWithResponse || message.response() != null;
 			if (doRepeat && onlyUnique) {
 				String key = message.httpService().host();
 				if (message.request() != null) {
@@ -208,15 +199,15 @@ public class RepeatRequestFilterDialog extends JDialog {
 					uniqueRequests.add(key);
 				}
 			}
-			if (doRepeat && (!pattern.equals("") || !methods.equals(""))) {
+			if (doRepeat && (!pattern.isEmpty() || !methods.isEmpty())) {
 				if (message.request() != null) {
 					String request = new String(message.request().toByteArray().getBytes());
-					if (!pattern.equals("")) {
+					if (!pattern.isEmpty()) {
 						if (!request.contains(pattern)) {
 							doRepeat = false;
 						}
 					}
-					if (!methods.equals("")) {
+					if (!methods.isEmpty()) {
 						String[] methodSplit = methods.split(",");
 						boolean methodInList = false;
 						for (String method : methodSplit) {
@@ -231,7 +222,7 @@ public class RepeatRequestFilterDialog extends JDialog {
 					}
 				}
 			}
-			if (doRepeat && !responseConentTypes.equals("")) {
+			if (doRepeat && !responseConentTypes.isEmpty()) {
 				if (message.response() == null) {
 					doRepeat = false;
 				} else {
@@ -253,7 +244,7 @@ public class RepeatRequestFilterDialog extends JDialog {
 				messages.add(message);
 			}
 		}
-		return messages.toArray(new HttpRequestResponse[messages.size()]);
+		return messages.toArray(new HttpRequestResponse[0]);
 	}
 
 	private static String responseMimeTypeLabel(burp.api.montoya.http.message.MimeType mimeType) {

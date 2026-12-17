@@ -3,13 +3,11 @@ package com.protect7.authanalyzer.entities;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
-import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
 import java.net.URL;
 import java.util.ArrayList;
-import java.util.EnumSet;
-import java.util.List;
+
 import org.junit.Test;
 
 import com.google.gson.ExclusionStrategy;
@@ -19,8 +17,8 @@ import com.protect7.authanalyzer.support.AbstractTest;
 public class SessionTest extends AbstractTest {
 
 	private Session makeSession(String name) {
-		return new Session(name, "X-Original: 1", false, "X-Remove: 2", false, false, null, false,
-				new ArrayList<Token>(), new ArrayList<MatchAndReplace>(), null);
+		return new Session(name, "X-Original: 1", false, "X-Remove: 2", false, false, null, false, new ArrayList<>(),
+				new ArrayList<>(), null);
 	}
 
 	@Test
@@ -68,11 +66,11 @@ public class SessionTest extends AbstractTest {
 	@Test
 	public void getTokenByNameReturnsMatchingTokenOrNull() {
 		Token token = new TokenBuilder().setName("csrf").setValue("v").build();
-		ArrayList<Token> tokens = new ArrayList<Token>();
+		ArrayList<Token> tokens = new ArrayList<>();
 		tokens.add(token);
 
-		Session session = new Session("name", "", false, "", false, false, null, false, tokens,
-				new ArrayList<MatchAndReplace>(), null);
+		Session session = new Session("name", "", false, "", false, false, null, false, tokens, new ArrayList<>(),
+				null);
 
 		assertEquals(token, session.getTokenByName("csrf"));
 		assertNull(session.getTokenByName("does-not-exist"));

@@ -32,10 +32,7 @@ import javax.swing.JTextArea;
 import javax.swing.ListSelectionModel;
 import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
-import javax.swing.event.ListSelectionEvent;
-import javax.swing.event.ListSelectionListener;
-import javax.swing.event.RowSorterEvent;
-import javax.swing.event.RowSorterListener;
+
 import com.protect7.authanalyzer.entities.AnalyzerRequestResponse;
 import com.protect7.authanalyzer.entities.OriginalRequestResponse;
 import com.protect7.authanalyzer.entities.Session;
@@ -66,7 +63,7 @@ public class CenterPanel extends JPanel {
 	private final JTable table;
 	private final JPanel tablePanel = new JPanel(new BorderLayout());
 	private final ListSelectionModel selectionModel;
-	private final HashSet<Column> columnSet = new HashSet<Column>();
+	private final HashSet<Column> columnSet = new HashSet<>();
 	private RequestTableModel tableModel;
 	private final JPanel messageViewPanel;
 	private CustomRowSorter sorter;
@@ -248,14 +245,7 @@ public class CenterPanel extends JPanel {
 		add(splitPane, BorderLayout.CENTER);
 
 		selectionModel = table.getSelectionModel();
-		selectionModel.addListSelectionListener(new ListSelectionListener() {
-
-			@Override
-			public void valueChanged(ListSelectionEvent e) {
-				changeRequestResponseView(false);
-			}
-
-		});
+		selectionModel.addListSelectionListener(e -> changeRequestResponseView(false));
 		setupTableContextMenu();
 	}
 
@@ -271,9 +261,7 @@ public class CenterPanel extends JPanel {
 				}
 			}
 		} else {
-			for (Column column : Column.getDefaultSet()) {
-				columnSet.add(column);
-			}
+			columnSet.addAll(Column.getDefaultSet());
 		}
 	}
 
@@ -306,29 +294,21 @@ public class CenterPanel extends JPanel {
 					diffPane.setText(getHTMLCenterText("Message is too big. Can not calculate differences."));
 				} else {
 					diffPane.setText(getHTMLCenterText("Calculating differences..."));
-					new Thread(new Runnable() {
-
-						@Override
-						public void run() {
-							Diff_match_patch dmp = new Diff_match_patch();
-							LinesToCharsResult a = dmp.diff_linesToChars(msg1, msg2);
-							String lineText1 = a.getChars1();
-							String lineText2 = a.getChars2();
-							List<String> lineArray = a.getLineArray();
-							LinkedList<Diff> diffs = dmp.diff_main(lineText1, lineText2, false);
-							dmp.diff_charsToLines(diffs, lineArray);
-							final String diffPaneText = getHTMLfromDiff(diffs);
-							diffPane.setText(diffPaneText);
-							SwingUtilities.invokeLater(new Runnable() {
-
-								@Override
-								public void run() {
-									comparisonScrollPane.getVerticalScrollBar().setValue(0);
-									comparisonScrollPane.getHorizontalScrollBar().setValue(0);
-									messageViewPanel.revalidate();
-								}
-							});
-						}
+					new Thread(() -> {
+						Diff_match_patch dmp = new Diff_match_patch();
+						LinesToCharsResult a = dmp.diff_linesToChars(msg1, msg2);
+						String lineText1 = a.getChars1();
+						String lineText2 = a.getChars2();
+						List<String> lineArray = a.getLineArray();
+						LinkedList<Diff> diffs = dmp.diff_main(lineText1, lineText2, false);
+						dmp.diff_charsToLines(diffs, lineArray);
+						final String diffPaneText = getHTMLfromDiff(diffs);
+						diffPane.setText(diffPaneText);
+						SwingUtilities.invokeLater(() -> {
+							comparisonScrollPane.getVerticalScrollBar().setValue(0);
+							comparisonScrollPane.getHorizontalScrollBar().setValue(0);
+							messageViewPanel.revalidate();
+						});
 					}).start();
 				}
 			}
@@ -367,7 +347,7 @@ public class CenterPanel extends JPanel {
 					+ "</span>&nbsp;&nbsp;&nbsp;<span style='background:#ffb2b2;color:#000000;'>Deletes: " + deletes
 					+ "</span></p>";
 		}
-		return headerText + "<p style ='font-family: Courier New,font-size:13pt;'>" + document.toString() + "</p>";
+		return headerText + "<p style ='font-family: Courier New,font-size:13pt;'>" + document + "</p>";
 	}
 
 	private String getHTMLCenterText(String content) {
@@ -382,7 +362,7 @@ public class CenterPanel extends JPanel {
 					int[] rows = table.getSelectedRows();
 					if (rows.length > 0) {
 						JPopupMenu contextMenu = new JPopupMenu();
-						final ArrayList<OriginalRequestResponse> requestResponseList = new ArrayList<OriginalRequestResponse>();
+						final ArrayList<OriginalRequestResponse> requestResponseList = new ArrayList<>();
 						String appendix = "";
 						if (rows.length > 1) {
 							appendix = "s";
@@ -420,9 +400,9 @@ public class CenterPanel extends JPanel {
 						});
 						JMenuItem commentItem = new JMenuItem("Comment");
 						commentItem.addActionListener(e -> {
-							if (requestResponseList.size() > 0) {
-								JTextArea commentTextArea = new JTextArea(requestResponseList.get(0).getComment(), 2,
-										8);
+							if (!requestResponseList.isEmpty()) {
+								JTextArea commentTextArea = new JTextArea(requestResponseList.getFirst().getComment(),
+										2, 8);
 								JOptionPane.showMessageDialog(commentItem, new JScrollPane(commentTextArea), "Comment",
 										JOptionPane.INFORMATION_MESSAGE);
 								for (OriginalRequestResponse requestResponse : requestResponseList) {
@@ -431,7 +411,7 @@ public class CenterPanel extends JPanel {
 							}
 						});
 						if (rows.length == 1) {
-							if (requestResponseList.get(0).isMarked()) {
+							if (requestResponseList.getFirst().isMarked()) {
 								contextMenu.add(unmarkRowItem);
 							} else {
 								contextMenu.add(markRowItem);
@@ -463,13 +443,9 @@ public class CenterPanel extends JPanel {
 	public void clearTablePressed() {
 		clearTableButton.setIcon(loaderImageIcon);
 		if (config.isRunning()) {
-			config.getAnalyzerThreadExecutor().execute(new Runnable() {
-
-				@Override
-				public void run() {
-					clearTable();
-					clearTableButton.setIcon(null);
-				}
+			config.getAnalyzerThreadExecutor().execute(() -> {
+				clearTable();
+				clearTableButton.setIcon(null);
 			});
 		} else {
 			clearTable();
@@ -485,7 +461,7 @@ public class CenterPanel extends JPanel {
 	}
 
 	public ArrayList<OriginalRequestResponse> getFilteredRequestResponseList() {
-		ArrayList<OriginalRequestResponse> list = new ArrayList<OriginalRequestResponse>();
+		ArrayList<OriginalRequestResponse> list = new ArrayList<>();
 		for (int row = 0; row < table.getRowCount(); row++) {
 			OriginalRequestResponse requestResponse = tableModel
 					.getOriginalRequestResponse(table.convertRowIndexToModel(row));
@@ -509,12 +485,7 @@ public class CenterPanel extends JPanel {
 		sorter = new CustomRowSorter(this, tableModel, showOnlyMarked, showDuplicates, showBypassed,
 				showPotentialBypassed, showNotBypassed, showNA, filterText, searchInPath, searchInRequest,
 				searchInResponse, negativeSearch);
-		sorter.addRowSorterListener(new RowSorterListener() {
-			@Override
-			public void sorterChanged(RowSorterEvent e) {
-				updateTableFilterInfo();
-			}
-		});
+		sorter.addRowSorterListener(e -> updateTableFilterInfo());
 		table.setRowSorter(sorter);
 		updateColumnWidths();
 	}
@@ -588,7 +559,7 @@ public class CenterPanel extends JPanel {
 				for (Session session : config.getSessions()) {
 					AnalyzerRequestResponse analyzerRequestResponse = session.getRequestResponseMap()
 							.get(originalRequestResponse.getId());
-					HttpRequestResponse sessionRequestResponse = analyzerRequestResponse.getRequestResponse();
+					HttpRequestResponse sessionRequestResponse = analyzerRequestResponse.requestResponse();
 					if (sessionRequestResponse != null) {
 						RawEditor requestMessageEditor = AuthAnalyzerExtension.api.userInterface().createRawEditor();
 						requestMessageEditor.setContents(
@@ -621,33 +592,27 @@ public class CenterPanel extends JPanel {
 							}
 						} else {
 							tabbedPanel1.setResponseMessage(session.getName(),
-									getMessageViewLabel(analyzerRequestResponse.getInfoText()), null);
+									getMessageViewLabel(analyzerRequestResponse.infoText()), null);
 							if (compareViewVisible) {
 								tabbedPanel2.setResponseMessage(session.getName(),
-										getMessageViewLabel(analyzerRequestResponse.getInfoText()), null);
+										getMessageViewLabel(analyzerRequestResponse.infoText()), null);
 							}
 						}
 					} else {
 						tabbedPanel1.setRequestMessage(session.getName(),
-								getMessageViewLabel(analyzerRequestResponse.getInfoText()), null);
+								getMessageViewLabel(analyzerRequestResponse.infoText()), null);
 						tabbedPanel1.setResponseMessage(session.getName(),
-								getMessageViewLabel(analyzerRequestResponse.getInfoText()), null);
+								getMessageViewLabel(analyzerRequestResponse.infoText()), null);
 						if (compareViewVisible) {
 							tabbedPanel2.setRequestMessage(session.getName(),
-									getMessageViewLabel(analyzerRequestResponse.getInfoText()), null);
+									getMessageViewLabel(analyzerRequestResponse.infoText()), null);
 							tabbedPanel2.setResponseMessage(session.getName(),
-									getMessageViewLabel(analyzerRequestResponse.getInfoText()), null);
+									getMessageViewLabel(analyzerRequestResponse.infoText()), null);
 						}
 					}
 				}
 				updateDiffPane();
-				SwingUtilities.invokeLater(new Runnable() {
-
-					@Override
-					public void run() {
-						messageViewPanel.revalidate();
-					}
-				});
+				SwingUtilities.invokeLater(messageViewPanel::revalidate);
 			}
 		}
 	}
@@ -744,7 +709,7 @@ public class CenterPanel extends JPanel {
 			inputPanel.add(columnCheckBox);
 		}
 		JOptionPane.showConfirmDialog(parent, inputPanel, "Show / Hide Columns", JOptionPane.CLOSED_OPTION);
-		String saveString = columnSet.toString().replaceAll(" ", "").replace("[", "").replace("]", "");
+		String saveString = columnSet.toString().replace(" ", "").replace("[", "").replace("]", "");
 		AuthAnalyzerExtension.api.persistence().preferences().setString(TABLE_SETTINGS, saveString);
 	}
 

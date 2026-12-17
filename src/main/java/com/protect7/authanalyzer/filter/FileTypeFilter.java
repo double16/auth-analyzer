@@ -40,7 +40,7 @@ public class FileTypeFilter extends RequestFilter {
 				mimeLabels = MIME_TYPE_LABELS.get(response.inferredMimeType());
 			}
 			for (String fileType : stringLiterals) {
-				if (url.endsWith(fileType.toLowerCase()) && !fileType.equals("")) {
+				if (url.endsWith(fileType.toLowerCase()) && !fileType.isEmpty()) {
 					incrementFiltered();
 					return true;
 				}

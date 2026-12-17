@@ -49,8 +49,8 @@ public class SessionPanel extends JPanel {
 	private final JPanel sessionPanel = new JPanel();
 	private final StatusPanel statusPanel = new StatusPanel();
 	private final GridBagConstraints c = new GridBagConstraints();
-	private final ArrayList<TokenPanel> tokenPanels = new ArrayList<TokenPanel>();
-	private ArrayList<MatchAndReplace> matchAndReplaceList = new ArrayList<MatchAndReplace>();
+	private final ArrayList<TokenPanel> tokenPanels = new ArrayList<>();
+	private ArrayList<MatchAndReplace> matchAndReplaceList = new ArrayList<>();
 	private final MainPanel mainPanel;
 
 	public SessionPanel(String sessionName, MainPanel mainPanel) {
@@ -128,9 +128,7 @@ public class SessionPanel extends JPanel {
 		addTokenButton.addActionListener(e -> addToken());
 		buttonPanel.add(addTokenButton);
 		matchAndReplaceButton = new JButton("Match and Replace");
-		matchAndReplaceButton.addActionListener(e -> {
-			new MatchAndReplaceDialog(this);
-		});
+		matchAndReplaceButton.addActionListener(e -> new MatchAndReplaceDialog(this));
 		buttonPanel.add(matchAndReplaceButton);
 		JButton infoButton = new JButton("?");
 		infoButton.addActionListener(e -> {
@@ -169,7 +167,7 @@ public class SessionPanel extends JPanel {
 	}
 
 	public void updateMatchAndReplaceButtonText() {
-		if (matchAndReplaceList.size() > 0) {
+		if (!matchAndReplaceList.isEmpty()) {
 			matchAndReplaceButton.setText("Match and Replace (" + matchAndReplaceList.size() + ")");
 		} else {
 			matchAndReplaceButton.setText("Match and Replace");
@@ -188,7 +186,7 @@ public class SessionPanel extends JPanel {
 
 	private TokenPanel addToken() {
 		TokenPanel tokenPanel = new TokenPanel();
-		if (tokenPanels.size() > 0) {
+		if (!tokenPanels.isEmpty()) {
 			tokenPanel.setHeaderVisible(false);
 		}
 		tokenPanels.add(tokenPanel);
@@ -199,8 +197,8 @@ public class SessionPanel extends JPanel {
 		tokenPanel.getRemoveButton().addActionListener(e -> {
 			sessionPanel.remove(tokenPanel);
 			tokenPanels.remove(tokenPanel);
-			if (tokenPanels.size() > 0) {
-				tokenPanels.get(0).setHeaderVisible(true);
+			if (!tokenPanels.isEmpty()) {
+				tokenPanels.getFirst().setHeaderVisible(true);
 			}
 			revalidate();
 			mainPanel.updateDividerLocation();
@@ -242,18 +240,18 @@ public class SessionPanel extends JPanel {
 	}
 
 	public boolean tokensValid() {
-		ArrayList<String> tokenNames = new ArrayList<String>();
+		ArrayList<String> tokenNames = new ArrayList<>();
 		for (TokenPanel tokenPanel : tokenPanels) {
 			tokenPanel.setDefaultColorAllTextFields();
 			// Token Name can not be empty
-			if (tokenPanel.getTokenName().equals("")) {
+			if (tokenPanel.getTokenName().isEmpty()) {
 				tokenPanel.setRedColorNameTextField();
 				showValidationFailedDialog(
 						"You are not allowed to use empty parameter names\nAffected Session: " + getSessionName());
 				return false;
 			}
 			// Extract Field Name can not be empty (if selected)
-			if (tokenPanel.isAutoExtract() && tokenPanel.getAutoExtractFieldName().equals("")) {
+			if (tokenPanel.isAutoExtract() && tokenPanel.getAutoExtractFieldName().isEmpty()) {
 				tokenPanel.setRedColorGenericTextField();
 				showValidationFailedDialog(
 						"You are not allowed to use an empty \"Extract Field Name\"\nAffected Session: "
@@ -283,7 +281,7 @@ public class SessionPanel extends JPanel {
 	public boolean isHeaderValid() {
 		headersToReplaceText.setBackground(UIManager.getColor("TextArea.background"));
 		// Allow empty header
-		if (headersToReplaceText.getText().equals("")) {
+		if (headersToReplaceText.getText().isEmpty()) {
 			return true;
 		}
 		boolean valid = true;
@@ -295,6 +293,7 @@ public class SessionPanel extends JPanel {
 			String[] keyValueSplit = header.split(":");
 			if (keyValueSplit.length < 2) {
 				valid = false;
+				break;
 			}
 		}
 		if (!valid) {
@@ -352,7 +351,7 @@ public class SessionPanel extends JPanel {
 			@Override
 			public void mouseReleased(MouseEvent event) {
 				if (event.getButton() == MouseEvent.BUTTON3 && headersToReplaceText.getSelectedText() != null
-						&& tokenPanels.size() > 0) {
+						&& !tokenPanels.isEmpty()) {
 					JPopupMenu contextMenu = new JPopupMenu();
 					for (TokenPanel tokenPanel : tokenPanels) {
 						JMenuItem item = new JMenuItem("Set Insertion Point for " + tokenPanel.getTokenName());
@@ -392,7 +391,7 @@ public class SessionPanel extends JPanel {
 	}
 
 	public void appendHeadersToReplaceText(String selectedText) {
-		if (getHeadersToReplaceText().endsWith("\n") || getHeadersToReplaceText().equals("")) {
+		if (getHeadersToReplaceText().endsWith("\n") || getHeadersToReplaceText().isEmpty()) {
 			setHeadersToReplaceText(getHeadersToReplaceText() + selectedText);
 		} else {
 			setHeadersToReplaceText(getHeadersToReplaceText() + "\n" + selectedText);

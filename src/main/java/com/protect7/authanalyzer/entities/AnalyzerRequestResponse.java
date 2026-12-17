@@ -10,40 +10,7 @@ import com.protect7.authanalyzer.util.BypassConstants;
 
 import burp.api.montoya.http.message.HttpRequestResponse;
 
-public class AnalyzerRequestResponse {
+public record AnalyzerRequestResponse(HttpRequestResponse requestResponse, BypassConstants status, String infoText,
+		int statusCode, int responseContentLength) {
 
-	private final HttpRequestResponse requestResponse;
-	private final BypassConstants status;
-	private final String infoText;
-	private final int statusCode;
-	private final int responseContentLength;
-
-	public AnalyzerRequestResponse(HttpRequestResponse requestResponse, BypassConstants status, String infoText,
-			int statusCode, int responseContentLength) {
-		this.requestResponse = requestResponse;
-		this.status = status;
-		this.infoText = infoText;
-		this.statusCode = statusCode;
-		this.responseContentLength = responseContentLength;
-	}
-
-	public HttpRequestResponse getRequestResponse() {
-		return requestResponse;
-	}
-
-	public BypassConstants getStatus() {
-		return status;
-	}
-
-	public String getInfoText() {
-		return infoText;
-	}
-
-	public int getStatusCode() {
-		return statusCode;
-	}
-
-	public int getResponseContentLength() {
-		return responseContentLength;
-	}
 }

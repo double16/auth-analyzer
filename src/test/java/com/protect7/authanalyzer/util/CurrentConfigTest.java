@@ -1,20 +1,11 @@
 package com.protect7.authanalyzer.util;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertNull;
-import static org.junit.Assert.assertTrue;
-
 import java.util.ArrayList;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
 
 import burp.AuthAnalyzerExtension;
-
-import com.protect7.authanalyzer.entities.MatchAndReplace;
-import com.protect7.authanalyzer.entities.OriginalRequestResponse;
 import com.protect7.authanalyzer.entities.Session;
 import com.protect7.authanalyzer.entities.Token;
 import com.protect7.authanalyzer.entities.TokenBuilder;
@@ -23,13 +14,13 @@ import com.protect7.authanalyzer.gui.main.MainPanel;
 import com.protect7.authanalyzer.gui.util.RequestTableModel;
 import com.protect7.authanalyzer.support.AbstractTest;
 import com.protect7.authanalyzer.support.StubMontoyaApi;
-import com.protect7.authanalyzer.support.TestObjectFactory;
-
 import burp.api.montoya.core.ByteArray;
 import burp.api.montoya.http.HttpService;
 import burp.api.montoya.http.message.HttpRequestResponse;
 import burp.api.montoya.http.message.requests.HttpRequest;
 import burp.api.montoya.http.message.responses.HttpResponse;
+
+import static org.junit.Assert.*;
 
 public class CurrentConfigTest extends AbstractTest {
 
@@ -60,13 +51,12 @@ public class CurrentConfigTest extends AbstractTest {
 	}
 
 	private static Session makeSession(String name) {
-		return new Session(name, "", false, "", false, false, null, false, new ArrayList<Token>(),
-				new ArrayList<MatchAndReplace>(), null);
+		return new Session(name, "", false, "", false, false, null, false, new ArrayList<>(), new ArrayList<>(), null);
 	}
 
 	@Test
 	public void singletonIdentity() {
-		assertEquals(CurrentConfig.getCurrentConfig(), CurrentConfig.getCurrentConfig());
+		assertSame(CurrentConfig.getCurrentConfig(), CurrentConfig.getCurrentConfig());
 	}
 
 	@Test
@@ -196,7 +186,7 @@ public class CurrentConfigTest extends AbstractTest {
 		CurrentConfig config = CurrentConfig.getCurrentConfig();
 		Token token = new TokenBuilder().setName("csrf").setIsPromptForInput(true).build();
 		Session session = makeSession("prompt");
-		session.setTokens(new ArrayList<Token>(java.util.Collections.singletonList(token)));
+		session.setTokens(new ArrayList<>(java.util.Collections.singletonList(token)));
 
 		config.addSession(session);
 		AuthAnalyzerExtension.api = new StubMontoyaApi();

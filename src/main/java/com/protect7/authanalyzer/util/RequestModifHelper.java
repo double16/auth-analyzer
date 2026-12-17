@@ -3,7 +3,6 @@ package com.protect7.authanalyzer.util;
 import java.io.StringReader;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
@@ -53,8 +52,8 @@ public class RequestModifHelper {
 			Iterator<String> iterator = headers.iterator();
 			while (iterator.hasNext()) {
 				String header = iterator.next();
-				for (int i = 0; i < headersToRemoveSplit.length; i++) {
-					if (header.split(":")[0].equals(headersToRemoveSplit[i].split(":")[0])) {
+				for (String s : headersToRemoveSplit) {
+					if (header.split(":")[0].equals(s.split(":")[0])) {
 						iterator.remove();
 					}
 				}
@@ -82,14 +81,14 @@ public class RequestModifHelper {
 	}
 
 	private static void replaceParamInPath(List<String> headers, Session session) {
-		int paramIndex = headers.get(0).indexOf("?");
+		int paramIndex = headers.getFirst().indexOf("?");
 		String pathHeader;
 		String appendix = "";
 		if (paramIndex != -1) {
-			pathHeader = headers.get(0).substring(0, paramIndex);
-			appendix = headers.get(0).substring(paramIndex);
+			pathHeader = headers.getFirst().substring(0, paramIndex);
+			appendix = headers.getFirst().substring(paramIndex);
 		} else {
-			pathHeader = headers.get(0);
+			pathHeader = headers.getFirst();
 		}
 		for (Token token : session.getTokens()) {
 			if (token.getValue() != null && !token.isRemove() && token.doReplaceAtLocation(TokenLocation.PATH)) {
@@ -110,7 +109,7 @@ public class RequestModifHelper {
 							endIndex = delimIndex;
 						}
 					}
-					if (endIndex == 99999 && !appendix.equals("")) {
+					if (endIndex == 99999 && !appendix.isEmpty()) {
 						endIndex = pathHeader.length();
 					}
 					if (endIndex != 99999) {
@@ -121,7 +120,7 @@ public class RequestModifHelper {
 				}
 				// Check for URL path parameters (semicolon syntax)
 				String urlPathParameter = ";" + token.getName() + "=";
-				int startIndex1 = pathHeader.indexOf(urlPathParameter);
+				int startIndex1;
 				if (token.isCaseSensitiveTokenName()) {
 					startIndex1 = pathHeader.indexOf(urlPathParameter);
 				} else {
@@ -135,11 +134,9 @@ public class RequestModifHelper {
 						// header
 						endIndex1 = pathHeader.length();
 					}
-					if (endIndex1 != -1) {
-						pathHeader = pathHeader.substring(0, startIndex1) + token.getValue()
-								+ pathHeader.substring(endIndex1);
-						headers.set(0, pathHeader + appendix);
-					}
+					pathHeader = pathHeader.substring(0, startIndex1) + token.getValue()
+							+ pathHeader.substring(endIndex1);
+					headers.set(0, pathHeader + appendix);
 				}
 
 			}
@@ -147,15 +144,15 @@ public class RequestModifHelper {
 	}
 
 	private static void setOptionsMethod(List<String> headers) {
-		int methodIndex = headers.get(0).indexOf(" ");
+		int methodIndex = headers.getFirst().indexOf(" ");
 		if (methodIndex != -1) {
-			String header = "OPTIONS" + headers.get(0).substring(methodIndex);
+			String header = "OPTIONS" + headers.getFirst().substring(methodIndex);
 			headers.set(0, header);
 		}
 	}
 
 	private static ArrayList<String> getHeaderToReplaceList(Session session) {
-		HashMap<String, String> headerToReplaceMap = new HashMap<String, String>();
+		HashMap<String, String> headerToReplaceMap = new HashMap<>();
 		String[] headersToReplace = session.getHeadersToReplace().replace("\r", "").split("\n");
 		for (String headerToReplace : headersToReplace) {
 			String[] headerKeyValuePair = headerToReplace.split(":");
@@ -188,7 +185,7 @@ public class RequestModifHelper {
 				}
 			}
 		}
-		ArrayList<String> headerToReplaceList = new ArrayList<String>();
+		ArrayList<String> headerToReplaceList = new ArrayList<>();
 		for (String headerKey : headerToReplaceMap.keySet()) {
 			headerToReplaceList.add(headerToReplaceMap.get(headerKey));
 		}
@@ -212,26 +209,25 @@ public class RequestModifHelper {
 	}
 
 	private static String applyMatchesAndReplaces(Session session, HttpRequest request) {
-		if (session.getMatchAndReplaceList().size() > 0) {
+		if (!session.getMatchAndReplaceList().isEmpty()) {
 			try {
 				String requestAsString = request.toString();
 				for (MatchAndReplace matchAndReplace : session.getMatchAndReplaceList()) {
-					if (matchAndReplace.isRegex()) {
+					if (matchAndReplace.regex()) {
 						try {
 							// Replacement may reference capturing groups via $1, $2, ...
-							requestAsString = Pattern.compile(matchAndReplace.getMatch()).matcher(requestAsString)
-									.replaceAll(matchAndReplace.getReplace());
+							requestAsString = Pattern.compile(matchAndReplace.match()).matcher(requestAsString)
+									.replaceAll(matchAndReplace.replace());
 						} catch (Exception ex) {
 							AuthAnalyzerExtension.api.logging().logToError("Invalid Match and Replace regex \""
-									+ matchAndReplace.getMatch() + "\": " + ex.getMessage());
+									+ matchAndReplace.match() + "\": " + ex.getMessage());
 						}
 					} else {
-						int endIndex = requestAsString.indexOf(matchAndReplace.getMatch());
+						int endIndex = requestAsString.indexOf(matchAndReplace.match());
 						while (endIndex != -1) {
-							requestAsString = requestAsString.substring(0, endIndex) + matchAndReplace.getReplace()
-									+ requestAsString.substring(endIndex + matchAndReplace.getMatch().length(),
-											requestAsString.length());
-							endIndex = requestAsString.indexOf(matchAndReplace.getMatch(), endIndex);
+							requestAsString = requestAsString.substring(0, endIndex) + matchAndReplace.replace()
+									+ requestAsString.substring(endIndex + matchAndReplace.match().length());
+							endIndex = requestAsString.indexOf(matchAndReplace.match(), endIndex);
 						}
 					}
 				}
@@ -268,8 +264,7 @@ public class RequestModifHelper {
 			}
 			// Continue with standard procedure
 			if (parameter.name().equals(token.getName()) || parameter.name().equals(token.getUrlEncodedName())
-					|| (!token.isCaseSensitiveTokenName()
-							&& parameter.name().toLowerCase().equals(token.getName().toLowerCase()))
+					|| (!token.isCaseSensitiveTokenName() && parameter.name().equalsIgnoreCase(token.getName()))
 					|| isAlias) {
 				tokenExists = true;
 				String paramLocation = null;
@@ -356,7 +351,7 @@ public class RequestModifHelper {
 			return request;
 		}
 
-		List<String> headers = new ArrayList<String>();
+		List<String> headers = new ArrayList<>();
 		headers.add(request.method() + " " + request.path() + " " + request.httpVersion());
 		for (HttpHeader header : request.headers()) {
 			headers.add(header.name() + ": " + header.value());
@@ -456,15 +451,13 @@ public class RequestModifHelper {
 	private static boolean modifyJsonTokenValue(JsonElement jsonElement, Token token) {
 		if (jsonElement.isJsonObject()) {
 			JsonObject jsonObject = jsonElement.getAsJsonObject();
-			Iterator<Map.Entry<String, JsonElement>> it = jsonObject.entrySet().iterator();
-			while (it.hasNext()) {
-				Map.Entry<String, JsonElement> entry = it.next();
+			for (Map.Entry<String, JsonElement> entry : jsonObject.entrySet()) {
 				if (entry.getValue().isJsonArray() || entry.getValue().isJsonObject()) {
 					modifyJsonTokenValue(entry.getValue(), token);
 				}
 				if (entry.getValue().isJsonPrimitive()) {
 					if (entry.getKey().equals(token.getName()) || (!token.isCaseSensitiveTokenName()
-							&& entry.getKey().toLowerCase().equals(token.getName().toLowerCase()))) {
+							&& entry.getKey().equalsIgnoreCase(token.getName()))) {
 						if (token.isRemove()) {
 							jsonObject.remove(entry.getKey());
 						} else {
@@ -492,9 +485,9 @@ public class RequestModifHelper {
 	}
 
 	private static void putJsonValue(JsonObject jsonObject, String key, Token token) {
-		if (token.getValue().toLowerCase().equals("true") || token.getValue().toLowerCase().equals("false")) {
+		if (token.getValue().equalsIgnoreCase("true") || token.getValue().equalsIgnoreCase("false")) {
 			jsonObject.addProperty(key, Boolean.parseBoolean(token.getValue().toLowerCase()));
-		} else if (token.getValue().toLowerCase().equals("null")) {
+		} else if (token.getValue().equalsIgnoreCase("null")) {
 			jsonObject.add(key, JsonNull.INSTANCE);
 		} else if (isInt(token.getValue())) {
 			jsonObject.addProperty(key, Integer.parseInt(token.getValue()));

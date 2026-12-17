@@ -2,18 +2,17 @@ package com.protect7.authanalyzer.entities;
 
 import java.net.URL;
 
-/**
- * This Entity holds a session.
- * 
- * @author Simon Reinhart
- */
-
 import java.util.ArrayList;
 import java.util.HashMap;
 import com.google.gson.ExclusionStrategy;
 import com.google.gson.FieldAttributes;
 import com.protect7.authanalyzer.gui.entity.StatusPanel;
 
+/**
+ * This Entity holds a session.
+ *
+ * @author Simon Reinhart
+ */
 public class Session {
 
 	private final String name;
@@ -29,8 +28,8 @@ public class Session {
 	private int tabbedPaneRequestIndex;
 	private int tabbedPaneResponseIndex;
 	private final HashMap<Integer, AnalyzerRequestResponse> requestResponseMap = new HashMap<>();
-	private ArrayList<Token> tokens = new ArrayList<Token>();
-	private ArrayList<MatchAndReplace> matchAndReplaceList = new ArrayList<MatchAndReplace>();
+	private ArrayList<Token> tokens = new ArrayList<>();
+	private ArrayList<MatchAndReplace> matchAndReplaceList = new ArrayList<>();
 	private final StatusPanel statusPanel;
 
 	public Session(String name, String headersToReplace, boolean removeHeaders, String headersToRemove,
@@ -126,10 +125,7 @@ public class Session {
 				if (field.getDeclaringClass() == Session.class && field.getName().equals("statusPanel")) {
 					return true;
 				}
-				if (field.getDeclaringClass() == Token.class && field.getName().equals("requestResponse")) {
-					return true;
-				}
-				return false;
+				return field.getDeclaringClass() == Token.class && field.getName().equals("requestResponse");
 			}
 
 			@Override

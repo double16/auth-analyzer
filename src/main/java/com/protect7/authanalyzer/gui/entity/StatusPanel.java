@@ -27,9 +27,9 @@ public class StatusPanel extends JPanel {
 	private final String SESSION_STARTED_TEXT = "<html><span style='color:green; font-weight: bold'>&#x26AB;</span> Session Running</html>";
 	private final String SESSION_PAUSED_TEXT = "<html><span style='color:orange; font-weight: bold'>&#x26AB;</span> Session Paused</html>";
 	private boolean running = true;
-	private final HashMap<String, JLabel> tokenLabelMap = new HashMap<String, JLabel>();
-	private final HashMap<String, JButton> refreshButtonMap = new HashMap<String, JButton>();
-	private final HashMap<String, JButton> eraseButtonMap = new HashMap<String, JButton>();
+	private final HashMap<String, JLabel> tokenLabelMap = new HashMap<>();
+	private final HashMap<String, JButton> refreshButtonMap = new HashMap<>();
+	private final HashMap<String, JButton> eraseButtonMap = new HashMap<>();
 	private int amountOfFilteredRequests = 0;
 	private final ImageIcon refreshIcon = new ImageIcon(this.getClass().getClassLoader().getResource("refresh.png"));
 	private final ImageIcon eraseIcon = new ImageIcon(this.getClass().getClassLoader().getResource("erase.png"));
@@ -89,7 +89,7 @@ public class StatusPanel extends JPanel {
 			c.gridy++;
 			headerToRemoveValue.putClientProperty("html.disable", null);
 			add(headerToRemoveValue, c);
-			if (session.getHeadersToRemove().equals("")) {
+			if (session.getHeadersToRemove().isEmpty()) {
 				headerToRemoveValue.setText("No Headers specified");
 			} else {
 				headerToRemoveValue.setText(format(session.getHeadersToRemove(), session));
@@ -99,7 +99,7 @@ public class StatusPanel extends JPanel {
 		c.insets = new Insets(10, 0, 0, 0);
 		c.gridy++;
 		c.fill = GridBagConstraints.HORIZONTAL;
-		if (session.getTokens().size() == 0) {
+		if (session.getTokens().isEmpty()) {
 			JLabel dummyLabel = new JLabel("<html><p style='width:490px'>&nbsp;</p></html>");
 			dummyLabel.putClientProperty("html.disable", null);
 			c.gridwidth = 2;
@@ -147,7 +147,7 @@ public class StatusPanel extends JPanel {
 			}
 			c.gridy++;
 		}
-		if (session.getMatchAndReplaceList().size() > 0) {
+		if (!session.getMatchAndReplaceList().isEmpty()) {
 			c.gridwidth = 2;
 			c.gridx = 0;
 			JLabel matchLabel = new JLabel("<html><strong>Match:</strong></html>");
@@ -162,9 +162,9 @@ public class StatusPanel extends JPanel {
 		}
 		for (MatchAndReplace matchAndReplace : session.getMatchAndReplaceList()) {
 			c.gridx = 0;
-			add(new JLabel(formatMatchAndReplaceText(matchAndReplace.getMatch())), c);
+			add(new JLabel(formatMatchAndReplaceText(matchAndReplace.match())), c);
 			c.gridx = 1;
-			add(new JLabel(formatMatchAndReplaceText(matchAndReplace.getReplace())), c);
+			add(new JLabel(formatMatchAndReplaceText(matchAndReplace.replace())), c);
 			c.gridy++;
 		}
 	}
@@ -219,7 +219,7 @@ public class StatusPanel extends JPanel {
 	// Refreshes the displayed "Header(s) to Replace" of a running session (e.g.
 	// taken over from a PwnFox container)
 	public void updateHeadersToReplace(Session session) {
-		if (session.getHeadersToReplace().equals("")) {
+		if (session.getHeadersToReplace().isEmpty()) {
 			headerLabel.setText("                                  ");// Set ugly placeholder to keep match and replace
 			// distance
 			headerToReplaceValue.setVisible(false);
@@ -234,20 +234,20 @@ public class StatusPanel extends JPanel {
 	}
 
 	private String format(String text, Session session) {
-		String htmlString = "<html><p style='width:600px'>";
+		StringBuilder htmlString = new StringBuilder("<html><p style='width:600px'>");
 		for (String line : text.split("\n")) {
 			int maxLength = 100;
 			if (line.length() > maxLength) {
-				htmlString += line.substring(0, maxLength) + "...";
+				htmlString.append(line, 0, maxLength).append("...");
 			} else {
-				htmlString += line;
+				htmlString.append(line);
 			}
-			htmlString += "<br>";
+			htmlString.append("<br>");
 		}
-		htmlString += "</p></html>";
+		htmlString.append("</p></html>");
 		// String htmlString = "<html><p style='width:600px'>"+text.replace("<",
 		// "&lt;").replace("\n", "<br>")+"</p></html>";
-		return htmlString;
+		return htmlString.toString();
 	}
 
 	private String formatMatchAndReplaceText(String text) {

@@ -16,7 +16,7 @@ public class StatusCodeFilter extends RequestFilter {
 		if (onOffButton.isSelected() && response != null) {
 			String statusCode = String.valueOf(response.statusCode());
 			for (String stringLiteral : stringLiterals) {
-				if (statusCode.equals(stringLiteral.toLowerCase()) && !stringLiteral.trim().equals("")) {
+				if (statusCode.equals(stringLiteral.toLowerCase()) && !stringLiteral.trim().isEmpty()) {
 					incrementFiltered();
 					return true;
 				}

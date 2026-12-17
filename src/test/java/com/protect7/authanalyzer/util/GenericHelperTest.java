@@ -5,7 +5,6 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 import java.awt.Color;
-import java.util.ArrayList;
 import javax.swing.JLabel;
 import javax.swing.JTabbedPane;
 import org.junit.After;

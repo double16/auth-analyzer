@@ -30,10 +30,10 @@ public class CustomRowSorter extends TableRowSorter<RequestTableModel> {
 		setMaxSortKeys(1);
 		setSortKeys(Collections.singletonList(new RowSorter.SortKey(0, SortOrder.DESCENDING)));
 
-		RowFilter<Object, Object> filter = new RowFilter<Object, Object>() {
+		RowFilter<Object, Object> filter = new RowFilter<>() {
 
 			public boolean include(Entry<?, ?> entry) {
-				if (filterText.getText() != null && !filterText.getText().equals("")) {
+				if (filterText.getText() != null && !filterText.getText().isEmpty()) {
 					centerPanel.toggleSearchButtonText();
 					boolean doShow = false;
 					if (searchInPath.isSelected()) {
@@ -49,8 +49,8 @@ public class CustomRowSorter extends TableRowSorter<RequestTableModel> {
 							for (Session session : CurrentConfig.getCurrentConfig().getSessions()) {
 								AnalyzerRequestResponse analyzerRequestResponse = session.getRequestResponseMap()
 										.get(id);
-								if (analyzerRequestResponse.getRequestResponse().request() != null) {
-									String response = new String(analyzerRequestResponse.getRequestResponse().request()
+								if (analyzerRequestResponse.requestResponse().request() != null) {
+									String response = new String(analyzerRequestResponse.requestResponse().request()
 											.toByteArray().getBytes());
 									boolean contained = response.contains(filterText.getText());
 									if ((contained && !negativeSearch.isSelected())
@@ -70,8 +70,8 @@ public class CustomRowSorter extends TableRowSorter<RequestTableModel> {
 							for (Session session : CurrentConfig.getCurrentConfig().getSessions()) {
 								AnalyzerRequestResponse analyzerRequestResponse = session.getRequestResponseMap()
 										.get(id);
-								if (analyzerRequestResponse.getRequestResponse().response() != null) {
-									String response = new String(analyzerRequestResponse.getRequestResponse().response()
+								if (analyzerRequestResponse.requestResponse().response() != null) {
+									String response = new String(analyzerRequestResponse.requestResponse().response()
 											.toByteArray().getBytes());
 									boolean contained = response.contains(filterText.getText());
 									if ((contained && !negativeSearch.isSelected())

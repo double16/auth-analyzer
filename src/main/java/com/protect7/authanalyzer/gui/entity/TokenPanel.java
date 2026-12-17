@@ -4,8 +4,6 @@ import java.awt.Color;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.Insets;
-import java.awt.event.ActionEvent;
-import java.awt.event.ActionListener;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import javax.swing.ImageIcon;
@@ -44,7 +42,7 @@ public class TokenPanel extends JPanel {
 	private EnumSet<TokenLocation> tokenLocationSet = EnumSet.allOf(TokenLocation.class);
 	private EnumSet<AutoExtractLocation> autoExtractLocationSet = AutoExtractLocation.getDefaultSet();
 	private EnumSet<FromToExtractLocation> fromToExtractLocationSet = FromToExtractLocation.getDefaultSet();
-	private final ArrayList<JLabel> headerJLabelList = new ArrayList<JLabel>();
+	private final ArrayList<JLabel> headerJLabelList = new ArrayList<>();
 	private boolean caseSensitiveTokenName = true;
 	private boolean addTokenIfNotExists = false;
 	private boolean removeToken = false;
@@ -72,7 +70,7 @@ public class TokenPanel extends JPanel {
 		addHeader("Parameter Value", c);
 		String[] tokenValueItems = {OPTION_AUTO_EXTRACT, OPTION_STATIC_VALUE, OPTION_FROM_TO_STRING,
 				OPTION_PROMPT_FOR_INPUT};
-		tokenValueComboBox = new JComboBox<String>(tokenValueItems);
+		tokenValueComboBox = new JComboBox<>(tokenValueItems);
 		tokenValueComboBox.setToolTipText(TOOLTIP_VALUE_EXTRACTION);
 		tokenValueComboBox.putClientProperty("html.disable", null);
 		add(tokenValueComboBox, c);
@@ -97,13 +95,8 @@ public class TokenPanel extends JPanel {
 		removeButton.setIcon(new ImageIcon(this.getClass().getClassLoader().getResource("delete.png")));
 		add(removeButton, c);
 
-		tokenValueComboBox.addActionListener(new ActionListener() {
-
-			@Override
-			public void actionPerformed(ActionEvent e) {
-				valueComboBoxChanged(tokenValueComboBox.getSelectedItem().toString());
-			}
-		});
+		tokenValueComboBox
+				.addActionListener(e -> valueComboBoxChanged(tokenValueComboBox.getSelectedItem().toString()));
 	}
 
 	private void addHeader(String name, GridBagConstraints c) {
@@ -138,7 +131,7 @@ public class TokenPanel extends JPanel {
 			genericTextField.setToolTipText(TOOLTIP_FROM_TO_STRING);
 			genericTextField.putClientProperty("html.disable", null);
 			// Set Default Value for generic Text Field from to option
-			if (genericTextField.getText().equals("")) {
+			if (genericTextField.getText().isEmpty()) {
 				genericTextField.setText("from [] to []");
 			}
 		}
@@ -341,7 +334,7 @@ public class TokenPanel extends JPanel {
 				toString = split1To[1].substring(0, split1To[1].length() - 1);
 			}
 		}
-		if (fromString != null && toString != null && !fromString.equals("")) {
+		if (fromString != null && toString != null && !fromString.isEmpty()) {
 			String[] fromToArry = {fromString, toString};
 			// No no lines allowed in from string or to string
 			if (fromString.contains("\n") || toString.contains("\n")) {

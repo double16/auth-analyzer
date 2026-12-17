@@ -33,7 +33,7 @@ public class ContextMenuController implements ContextMenuItemsProvider {
 
 	@Override
 	public List<Component> provideMenuItems(ContextMenuEvent event) {
-		List<Component> menuItems = new ArrayList<Component>();
+		List<Component> menuItems = new ArrayList<>();
 		JMenu authAnalyzerMenu = new JMenu(Globals.EXTENSION_NAME);
 
 		List<HttpRequestResponse> selectedMessages = event.selectedRequestResponses();
@@ -120,17 +120,15 @@ public class ContextMenuController implements ContextMenuItemsProvider {
 		} else {
 			repeatRequests = new JMenuItem("Repeat All Requests (" + messages.size() + ")");
 		}
-		repeatRequests.addActionListener(e -> {
-			GenericHelper.repeatRequests(messages.toArray(new HttpRequestResponse[messages.size()]),
-					configurationPanel);
-		});
+		repeatRequests.addActionListener(
+				e -> GenericHelper.repeatRequests(messages.toArray(new HttpRequestResponse[0]), configurationPanel));
 		authAnalyzerMenu.add(repeatRequests);
 	}
 
 	private void addRepeatWithOptionsMenu(JMenu authAnalyzerMenu, List<HttpRequestResponse> messages) {
 		JMenuItem repeatRequests = new JMenuItem("Repeat Requests with Filter Options");
 		repeatRequests.addActionListener(e1 -> new RepeatRequestFilterDialog(authAnalyzerMenu, configurationPanel,
-				messages.toArray(new HttpRequestResponse[messages.size()])));
+				messages.toArray(new HttpRequestResponse[0])));
 		authAnalyzerMenu.add(repeatRequests);
 	}
 
@@ -140,7 +138,7 @@ public class ContextMenuController implements ContextMenuItemsProvider {
 			JMenuItem sessionItem = new JMenuItem("Session: " + sessionName);
 			sessionItem.addActionListener(e -> {
 				ArrayList<Token> tokens = ExtractionHelper
-						.extractTokensFromMessages(messages.toArray(new HttpRequestResponse[messages.size()]));
+						.extractTokensFromMessages(messages.toArray(new HttpRequestResponse[0]));
 				for (Token token : tokens) {
 					configurationPanel.getSessionPanelByName(sessionName).addToken(token);
 				}
@@ -154,7 +152,7 @@ public class ContextMenuController implements ContextMenuItemsProvider {
 		newSessionItem.addActionListener(e -> {
 			SessionPanel sessionPanel = configurationPanel.createSession(newSessionName, "");
 			ArrayList<Token> tokens = ExtractionHelper
-					.extractTokensFromMessages(messages.toArray(new HttpRequestResponse[messages.size()]));
+					.extractTokensFromMessages(messages.toArray(new HttpRequestResponse[0]));
 			for (Token token : tokens) {
 				sessionPanel.addToken(token);
 			}
@@ -186,7 +184,7 @@ public class ContextMenuController implements ContextMenuItemsProvider {
 		setHeaderMenu.addSeparator();
 		setHeaderMenu.add(newSessionItem);
 
-		if (configurationPanel.getSessionNames().size() > 0) {
+		if (!configurationPanel.getSessionNames().isEmpty()) {
 			JMenu appendHeaderMenu = new JMenu("Append Header");
 			authAnalyzerMenu.add(appendHeaderMenu);
 			for (String sessionName : configurationPanel.getSessionNames()) {
@@ -372,7 +370,7 @@ public class ContextMenuController implements ContextMenuItemsProvider {
 			String[] split = toTextMax.split(delimiter);
 			if (split.length > 1) {
 				String tmp = split[0] + delimiter;
-				if (tmp.length() < toTextCut.length() && tmp.length() >= MIN_CHAR_AMOUNT_TO) {
+				if (tmp.length() < toTextCut.length() && !tmp.isEmpty()) {
 					toTextCut = tmp;
 				}
 			}

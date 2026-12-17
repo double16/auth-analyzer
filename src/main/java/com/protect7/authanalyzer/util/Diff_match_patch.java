@@ -22,6 +22,7 @@ package com.protect7.authanalyzer.util;
 import java.io.UnsupportedEncodingException;
 import java.net.URLDecoder;
 import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.util.*;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -180,8 +181,8 @@ public class Diff_match_patch {
 		// Check for equality (speedup).
 		LinkedList<Diff> diffs;
 		if (text1.equals(text2)) {
-			diffs = new LinkedList<Diff>();
-			if (text1.length() != 0) {
+			diffs = new LinkedList<>();
+			if (!text1.isEmpty()) {
 				diffs.add(new Diff(Operation.EQUAL, text1));
 			}
 			return diffs;
@@ -203,10 +204,10 @@ public class Diff_match_patch {
 		diffs = diff_compute(text1, text2, checklines, deadline);
 
 		// Restore the prefix and suffix.
-		if (commonprefix.length() != 0) {
+		if (!commonprefix.isEmpty()) {
 			diffs.addFirst(new Diff(Operation.EQUAL, commonprefix));
 		}
-		if (commonsuffix.length() != 0) {
+		if (!commonsuffix.isEmpty()) {
 			diffs.addLast(new Diff(Operation.EQUAL, commonsuffix));
 		}
 
@@ -231,15 +232,15 @@ public class Diff_match_patch {
 	 * @return Linked List of Diff objects.
 	 */
 	private LinkedList<Diff> diff_compute(String text1, String text2, boolean checklines, long deadline) {
-		LinkedList<Diff> diffs = new LinkedList<Diff>();
+		LinkedList<Diff> diffs = new LinkedList<>();
 
-		if (text1.length() == 0) {
+		if (text1.isEmpty()) {
 			// Just add some text (speedup).
 			diffs.add(new Diff(Operation.INSERT, text2));
 			return diffs;
 		}
 
-		if (text2.length() == 0) {
+		if (text2.isEmpty()) {
 			// Just delete some text (speedup).
 			diffs.add(new Diff(Operation.DELETE, text1));
 			return diffs;
@@ -322,19 +323,19 @@ public class Diff_match_patch {
 		diffs.add(new Diff(Operation.EQUAL, ""));
 		int count_delete = 0;
 		int count_insert = 0;
-		String text_delete = "";
-		String text_insert = "";
+		StringBuilder text_delete = new StringBuilder();
+		StringBuilder text_insert = new StringBuilder();
 		ListIterator<Diff> pointer = diffs.listIterator();
 		Diff thisDiff = pointer.next();
 		while (thisDiff != null) {
 			switch (thisDiff.operation) {
 				case INSERT :
 					count_insert++;
-					text_insert += thisDiff.text;
+					text_insert.append(thisDiff.text);
 					break;
 				case DELETE :
 					count_delete++;
-					text_delete += thisDiff.text;
+					text_delete.append(thisDiff.text);
 					break;
 				case EQUAL :
 					// Upon reaching an equality, check for prior redundancies.
@@ -345,14 +346,15 @@ public class Diff_match_patch {
 							pointer.previous();
 							pointer.remove();
 						}
-						for (Diff subDiff : diff_main(text_delete, text_insert, false, deadline)) {
+						for (Diff subDiff : diff_main(text_delete.toString(), text_insert.toString(), false,
+								deadline)) {
 							pointer.add(subDiff);
 						}
 					}
 					count_insert = 0;
 					count_delete = 0;
-					text_delete = "";
-					text_insert = "";
+					text_delete = new StringBuilder();
+					text_insert = new StringBuilder();
 					break;
 			}
 			thisDiff = pointer.hasNext() ? pointer.next() : null;
@@ -479,7 +481,7 @@ public class Diff_match_patch {
 		}
 		// Diff took too long and hit the deadline or
 		// number of diffs equals number of characters, no commonality at all.
-		LinkedList<Diff> diffs = new LinkedList<Diff>();
+		LinkedList<Diff> diffs = new LinkedList<>();
 		diffs.add(new Diff(Operation.DELETE, text1));
 		diffs.add(new Diff(Operation.INSERT, text2));
 		return diffs;
@@ -528,8 +530,8 @@ public class Diff_match_patch {
 	 *         strings is intentionally blank.
 	 */
 	public LinesToCharsResult diff_linesToChars(String text1, String text2) {
-		List<String> lineArray = new ArrayList<String>();
-		Map<String, Integer> lineHash = new HashMap<String, Integer>();
+		List<String> lineArray = new ArrayList<>();
+		Map<String, Integer> lineHash = new HashMap<>();
 		// e.g. linearray[4] == "Hello\n"
 		// e.g. linehash.get("Hello\n") == 4
 
@@ -574,7 +576,7 @@ public class Diff_match_patch {
 			line = text.substring(lineStart, lineEnd + 1);
 
 			if (lineHash.containsKey(line)) {
-				chars.append(String.valueOf((char) (int) lineHash.get(line)));
+				chars.append((char) (int) lineHash.get(line));
 			} else {
 				if (lineArray.size() == maxLines) {
 					// Bail out at 65535 because
@@ -584,7 +586,7 @@ public class Diff_match_patch {
 				}
 				lineArray.add(line);
 				lineHash.put(line, lineArray.size() - 1);
-				chars.append(String.valueOf((char) (lineArray.size() - 1)));
+				chars.append((char) (lineArray.size() - 1));
 			}
 			lineStart = lineEnd + 1;
 		}
@@ -800,7 +802,7 @@ public class Diff_match_patch {
 			return;
 		}
 		boolean changes = false;
-		Deque<Diff> equalities = new ArrayDeque<Diff>(); // Double-ended queue of qualities.
+		Deque<Diff> equalities = new ArrayDeque<>(); // Double-ended queue of qualities.
 		String lastEquality = null; // Always equal to equalities.peek().text
 		ListIterator<Diff> pointer = diffs.listIterator();
 		// Number of characters that changed prior to the equality.
@@ -970,7 +972,7 @@ public class Diff_match_patch {
 				bestEdit = edit;
 				bestEquality2 = equality2;
 				bestScore = diff_cleanupSemanticScore(equality1, edit) + diff_cleanupSemanticScore(edit, equality2);
-				while (edit.length() != 0 && equality2.length() != 0 && edit.charAt(0) == equality2.charAt(0)) {
+				while (!edit.isEmpty() && !equality2.isEmpty() && edit.charAt(0) == equality2.charAt(0)) {
 					equality1 += edit.charAt(0);
 					edit = edit.substring(1) + equality2.charAt(0);
 					equality2 = equality2.substring(1);
@@ -986,7 +988,7 @@ public class Diff_match_patch {
 
 				if (!prevDiff.text.equals(bestEquality1)) {
 					// We have an improvement, save it back to the diff.
-					if (bestEquality1.length() != 0) {
+					if (!bestEquality1.isEmpty()) {
 						prevDiff.text = bestEquality1;
 					} else {
 						pointer.previous(); // Walk past nextDiff.
@@ -997,7 +999,7 @@ public class Diff_match_patch {
 						pointer.next(); // Walk past nextDiff.
 					}
 					thisDiff.text = bestEdit;
-					if (bestEquality2.length() != 0) {
+					if (!bestEquality2.isEmpty()) {
 						nextDiff.text = bestEquality2;
 					} else {
 						pointer.remove(); // Delete nextDiff.
@@ -1023,7 +1025,7 @@ public class Diff_match_patch {
 	 * @return The score.
 	 */
 	private int diff_cleanupSemanticScore(String one, String two) {
-		if (one.length() == 0 || two.length() == 0) {
+		if (one.isEmpty() || two.isEmpty()) {
 			// Edges are the best.
 			return 6;
 		}
@@ -1078,7 +1080,7 @@ public class Diff_match_patch {
 			return;
 		}
 		boolean changes = false;
-		Deque<Diff> equalities = new ArrayDeque<Diff>(); // Double-ended queue of equalities.
+		Deque<Diff> equalities = new ArrayDeque<>(); // Double-ended queue of equalities.
 		String lastEquality = null; // Always equal to equalities.peek().text
 		ListIterator<Diff> pointer = diffs.listIterator();
 		// Is there an insertion operation before the last equality.
@@ -1241,10 +1243,10 @@ public class Diff_match_patch {
 							}
 						}
 						// Insert the merged records.
-						if (text_delete.length() != 0) {
+						if (!text_delete.isEmpty()) {
 							pointer.add(new Diff(Operation.DELETE, text_delete));
 						}
-						if (text_insert.length() != 0) {
+						if (!text_insert.isEmpty()) {
 							pointer.add(new Diff(Operation.INSERT, text_insert));
 						}
 						// Step forward to the equality.
@@ -1265,7 +1267,7 @@ public class Diff_match_patch {
 			}
 			thisDiff = pointer.hasNext() ? pointer.next() : null;
 		}
-		if (diffs.getLast().text.length() == 0) {
+		if (diffs.getLast().text.isEmpty()) {
 			diffs.removeLast(); // Remove the dummy entry at the end.
 		}
 
@@ -1466,12 +1468,8 @@ public class Diff_match_patch {
 		for (Diff aDiff : diffs) {
 			switch (aDiff.operation) {
 				case INSERT :
-					try {
-						text.append("+").append(URLEncoder.encode(aDiff.text, "UTF-8").replace('+', ' ')).append("\t");
-					} catch (UnsupportedEncodingException e) {
-						// Not likely on modern system.
-						throw new Error("This system does not support UTF-8.", e);
-					}
+					text.append("+").append(URLEncoder.encode(aDiff.text, StandardCharsets.UTF_8).replace('+', ' '))
+							.append("\t");
 					break;
 				case DELETE :
 					text.append("-").append(aDiff.text.length()).append("\t");
@@ -1482,7 +1480,7 @@ public class Diff_match_patch {
 			}
 		}
 		String delta = text.toString();
-		if (delta.length() != 0) {
+		if (!delta.isEmpty()) {
 			// Strip off trailing tab character.
 			delta = delta.substring(0, delta.length() - 1);
 			delta = unescapeForEncodeUriCompatability(delta);
@@ -1503,11 +1501,11 @@ public class Diff_match_patch {
 	 *             If invalid input.
 	 */
 	public LinkedList<Diff> diff_fromDelta(String text1, String delta) throws IllegalArgumentException {
-		LinkedList<Diff> diffs = new LinkedList<Diff>();
+		LinkedList<Diff> diffs = new LinkedList<>();
 		int pointer = 0; // Cursor in text1
 		String[] tokens = delta.split("\t");
 		for (String token : tokens) {
-			if (token.length() == 0) {
+			if (token.isEmpty()) {
 				// Blank tokens are ok (from a trailing \t).
 				continue;
 			}
@@ -1519,10 +1517,7 @@ public class Diff_match_patch {
 					// decode would change all "+" to " "
 					param = param.replace("+", "%2B");
 					try {
-						param = URLDecoder.decode(param, "UTF-8");
-					} catch (UnsupportedEncodingException e) {
-						// Not likely on modern system.
-						throw new Error("This system does not support UTF-8.", e);
+						param = URLDecoder.decode(param, StandardCharsets.UTF_8);
 					} catch (IllegalArgumentException e) {
 						// Malformed URI sequence.
 						throw new IllegalArgumentException("Illegal escape in diff_fromDelta: " + param, e);
@@ -1586,11 +1581,11 @@ public class Diff_match_patch {
 			throw new IllegalArgumentException("Null inputs. (match_main)");
 		}
 
-		loc = Math.max(0, Math.min(loc, text.length()));
+		loc = Math.clamp(loc, 0, text.length());
 		if (text.equals(pattern)) {
 			// Shortcut (potentially not guaranteed by the algorithm)
 			return 0;
-		} else if (text.length() == 0) {
+		} else if (text.isEmpty()) {
 			// Nothing to match.
 			return -1;
 		} else if (loc + pattern.length() <= text.length()
@@ -1737,7 +1732,7 @@ public class Diff_match_patch {
 	 * @return Hash of character locations.
 	 */
 	protected Map<Character, Integer> match_alphabet(String pattern) {
-		Map<Character, Integer> s = new HashMap<Character, Integer>();
+		Map<Character, Integer> s = new HashMap<>();
 		char[] char_pattern = pattern.toCharArray();
 		for (char c : char_pattern) {
 			s.put(c, 0);
@@ -1762,7 +1757,7 @@ public class Diff_match_patch {
 	 *            Source text.
 	 */
 	protected void patch_addContext(Patch patch, String text) {
-		if (text.length() == 0) {
+		if (text.isEmpty()) {
 			return;
 		}
 		String pattern = text.substring(patch.start2, patch.start2 + patch.length1);
@@ -1781,13 +1776,13 @@ public class Diff_match_patch {
 
 		// Add the prefix.
 		String prefix = text.substring(Math.max(0, patch.start2 - padding), patch.start2);
-		if (prefix.length() != 0) {
+		if (!prefix.isEmpty()) {
 			patch.diffs.addFirst(new Diff(Operation.EQUAL, prefix));
 		}
 		// Add the suffix.
 		String suffix = text.substring(patch.start2 + patch.length1,
 				Math.min(text.length(), patch.start2 + patch.length1 + padding));
-		if (suffix.length() != 0) {
+		if (!suffix.isEmpty()) {
 			patch.diffs.addLast(new Diff(Operation.EQUAL, suffix));
 		}
 
@@ -1872,7 +1867,7 @@ public class Diff_match_patch {
 			throw new IllegalArgumentException("Null inputs. (patch_make)");
 		}
 
-		LinkedList<Patch> patches = new LinkedList<Patch>();
+		LinkedList<Patch> patches = new LinkedList<>();
 		if (diffs.isEmpty()) {
 			return patches; // Get rid of the null case.
 		}
@@ -1914,17 +1909,15 @@ public class Diff_match_patch {
 
 					if (aDiff.text.length() >= 2 * Patch_Margin && !patch.diffs.isEmpty()) {
 						// Time for a new patch.
-						if (!patch.diffs.isEmpty()) {
-							patch_addContext(patch, prepatch_text);
-							patches.add(patch);
-							patch = new Patch();
-							// Unlike Unidiff, our patch lists have a rolling context.
-							// https://github.com/google/diff-match-patch/wiki/Unidiff
-							// Update prepatch text & pos to reflect the application of the
-							// just completed patch.
-							prepatch_text = postpatch_text;
-							char_count1 = char_count2;
-						}
+						patch_addContext(patch, prepatch_text);
+						patches.add(patch);
+						patch = new Patch();
+						// Unlike Unidiff, our patch lists have a rolling context.
+						// https://github.com/google/diff-match-patch/wiki/Unidiff
+						// Update prepatch text & pos to reflect the application of the
+						// just completed patch.
+						prepatch_text = postpatch_text;
+						char_count1 = char_count2;
 					}
 					break;
 			}
@@ -1954,7 +1947,7 @@ public class Diff_match_patch {
 	 * @return Array of Patch objects.
 	 */
 	public LinkedList<Patch> patch_deepCopy(LinkedList<Patch> patches) {
-		LinkedList<Patch> patchesCopy = new LinkedList<Patch>();
+		LinkedList<Patch> patchesCopy = new LinkedList<>();
 		for (Patch aPatch : patches) {
 			Patch patchCopy = new Patch();
 			for (Diff aDiff : aPatch.diffs) {
@@ -2087,9 +2080,9 @@ public class Diff_match_patch {
 	 */
 	public String patch_addPadding(LinkedList<Patch> patches) {
 		short paddingLength = this.Patch_Margin;
-		String nullPadding = "";
+		StringBuilder nullPadding = new StringBuilder();
 		for (short x = 1; x <= paddingLength; x++) {
-			nullPadding += String.valueOf((char) x);
+			nullPadding.append((char) x);
 		}
 
 		// Bump all the patches forward.
@@ -2103,7 +2096,7 @@ public class Diff_match_patch {
 		LinkedList<Diff> diffs = patch.diffs;
 		if (diffs.isEmpty() || diffs.getFirst().operation != Operation.EQUAL) {
 			// Add nullPadding equality.
-			diffs.addFirst(new Diff(Operation.EQUAL, nullPadding));
+			diffs.addFirst(new Diff(Operation.EQUAL, nullPadding.toString()));
 			patch.start1 -= paddingLength; // Should be 0.
 			patch.start2 -= paddingLength; // Should be 0.
 			patch.length1 += paddingLength;
@@ -2124,7 +2117,7 @@ public class Diff_match_patch {
 		diffs = patch.diffs;
 		if (diffs.isEmpty() || diffs.getLast().operation != Operation.EQUAL) {
 			// Add nullPadding equality.
-			diffs.addLast(new Diff(Operation.EQUAL, nullPadding));
+			diffs.addLast(new Diff(Operation.EQUAL, nullPadding.toString()));
 			patch.length1 += paddingLength;
 			patch.length2 += paddingLength;
 		} else if (paddingLength > diffs.getLast().text.length()) {
@@ -2136,7 +2129,7 @@ public class Diff_match_patch {
 			patch.length2 += extraLength;
 		}
 
-		return nullPadding;
+		return nullPadding.toString();
 	}
 
 	/**
@@ -2173,7 +2166,7 @@ public class Diff_match_patch {
 				empty = true;
 				patch.start1 = start1 - precontext.length();
 				patch.start2 = start2 - precontext.length();
-				if (precontext.length() != 0) {
+				if (!precontext.isEmpty()) {
 					patch.length1 = patch.length2 = precontext.length();
 					patch.diffs.add(new Diff(Operation.EQUAL, precontext));
 				}
@@ -2225,7 +2218,7 @@ public class Diff_match_patch {
 				} else {
 					postcontext = diff_text1(bigpatch.diffs);
 				}
-				if (postcontext.length() != 0) {
+				if (!postcontext.isEmpty()) {
 					patch.length1 += postcontext.length();
 					patch.length2 += postcontext.length();
 					if (!patch.diffs.isEmpty() && patch.diffs.getLast().operation == Operation.EQUAL) {
@@ -2267,12 +2260,12 @@ public class Diff_match_patch {
 	 *             If invalid input.
 	 */
 	public List<Patch> patch_fromText(String textline) throws IllegalArgumentException {
-		List<Patch> patches = new LinkedList<Patch>();
-		if (textline.length() == 0) {
+		List<Patch> patches = new LinkedList<>();
+		if (textline.isEmpty()) {
 			return patches;
 		}
 		List<String> textList = Arrays.asList(textline.split("\n"));
-		LinkedList<String> text = new LinkedList<String>(textList);
+		LinkedList<String> text = new LinkedList<>(textList);
 		Patch patch;
 		Pattern patchHeader = Pattern.compile("^@@ -(\\d+),?(\\d*) \\+(\\d+),?(\\d*) @@$");
 		Matcher m;
@@ -2286,7 +2279,7 @@ public class Diff_match_patch {
 			patch = new Patch();
 			patches.add(patch);
 			patch.start1 = Integer.parseInt(m.group(1));
-			if (m.group(2).length() == 0) {
+			if (m.group(2).isEmpty()) {
 				patch.start1--;
 				patch.length1 = 1;
 			} else if (m.group(2).equals("0")) {
@@ -2297,7 +2290,7 @@ public class Diff_match_patch {
 			}
 
 			patch.start2 = Integer.parseInt(m.group(3));
-			if (m.group(4).length() == 0) {
+			if (m.group(4).isEmpty()) {
 				patch.start2--;
 				patch.length2 = 1;
 			} else if (m.group(4).equals("0")) {
@@ -2319,10 +2312,7 @@ public class Diff_match_patch {
 				line = text.getFirst().substring(1);
 				line = line.replace("+", "%2B"); // decode would change all "+" to " "
 				try {
-					line = URLDecoder.decode(line, "UTF-8");
-				} catch (UnsupportedEncodingException e) {
-					// Not likely on modern system.
-					throw new Error("This system does not support UTF-8.", e);
+					line = URLDecoder.decode(line, StandardCharsets.UTF_8);
 				} catch (IllegalArgumentException e) {
 					// Malformed URI sequence.
 					throw new IllegalArgumentException("Illegal escape in patch_fromText: " + line, e);
@@ -2422,13 +2412,9 @@ public class Diff_match_patch {
 				return false;
 			}
 			if (text == null) {
-				if (other.text != null) {
-					return false;
-				}
-			} else if (!text.equals(other.text)) {
-				return false;
-			}
-			return true;
+				return other.text == null;
+			} else
+				return text.equals(other.text);
 		}
 	}
 
@@ -2446,7 +2432,7 @@ public class Diff_match_patch {
 		 * Constructor. Initializes with an empty list of diffs.
 		 */
 		public Patch() {
-			this.diffs = new LinkedList<Diff>();
+			this.diffs = new LinkedList<>();
 		}
 
 		/**
@@ -2486,12 +2472,7 @@ public class Diff_match_patch {
 						text.append(' ');
 						break;
 				}
-				try {
-					text.append(URLEncoder.encode(aDiff.text, "UTF-8").replace('+', ' ')).append("\n");
-				} catch (UnsupportedEncodingException e) {
-					// Not likely on modern system.
-					throw new Error("This system does not support UTF-8.", e);
-				}
+				text.append(URLEncoder.encode(aDiff.text, StandardCharsets.UTF_8).replace('+', ' ')).append("\n");
 			}
 			return unescapeForEncodeUriCompatability(text.toString());
 		}

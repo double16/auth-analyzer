@@ -82,27 +82,14 @@ public class Token {
 		return name;
 	}
 	public String getUrlEncodedName() {
-		try {
-			return URLEncoder.encode(name, StandardCharsets.UTF_8.toString());
-		} catch (UnsupportedEncodingException e) {
-			e.printStackTrace();
-		}
-		return name;
+		return URLEncoder.encode(name, StandardCharsets.UTF_8);
 	}
 	public String getValue() {
 		if (urlEncoded && value != null) {
-			try {
-				return URLEncoder.encode(value, StandardCharsets.UTF_8.toString());
-			} catch (UnsupportedEncodingException e) {
-				e.printStackTrace();
-			}
+			return URLEncoder.encode(value, StandardCharsets.UTF_8);
 		}
 		if (urlDecoded && value != null) {
-			try {
-				return URLDecoder.decode(value, StandardCharsets.UTF_8.toString());
-			} catch (UnsupportedEncodingException e) {
-				e.printStackTrace();
-			}
+			return URLDecoder.decode(value, StandardCharsets.UTF_8);
 		}
 		return value;
 	}

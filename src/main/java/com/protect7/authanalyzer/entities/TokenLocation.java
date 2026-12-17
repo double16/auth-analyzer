@@ -11,7 +11,7 @@ public enum TokenLocation {
 		return this.name;
 	}
 
-	private TokenLocation(String name) {
+	TokenLocation(String name) {
 		this.name = name;
 	}
 

@@ -173,11 +173,9 @@ public class RequestController {
 		if (scopeUrl != null) {
 			burp.api.montoya.http.HttpService service = request.httpService();
 			String protocol = service.secure() ? "https" : "http";
-			if (service.host().equals(scopeUrl.getHost()) && protocol.equals(scopeUrl.getProtocol())
-					&& (request.pathWithoutQuery().equals(scopeUrl.getPath()) || scopeUrl.getPath().equals("")
-							|| scopeUrl.getPath().equals("/"))) {
-				return true;
-			}
+			return service.host().equals(scopeUrl.getHost()) && protocol.equals(scopeUrl.getProtocol())
+					&& (request.pathWithoutQuery().equals(scopeUrl.getPath()) || scopeUrl.getPath().isEmpty()
+							|| scopeUrl.getPath().equals("/"));
 		}
 		return false;
 	}

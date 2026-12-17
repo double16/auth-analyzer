@@ -1,10 +1,5 @@
 package com.protect7.authanalyzer.util;
 
-import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertTrue;
-
 import java.io.File;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -22,14 +17,14 @@ import burp.api.montoya.http.message.requests.HttpRequest;
 import burp.api.montoya.http.message.responses.HttpResponse;
 
 import com.protect7.authanalyzer.entities.AnalyzerRequestResponse;
-import com.protect7.authanalyzer.entities.MatchAndReplace;
 import com.protect7.authanalyzer.entities.OriginalRequestResponse;
 import com.protect7.authanalyzer.entities.Session;
-import com.protect7.authanalyzer.entities.Token;
 import com.protect7.authanalyzer.support.AbstractTest;
 import com.protect7.authanalyzer.support.StubMontoyaApi;
 import com.protect7.authanalyzer.util.DataExporter.MainColumn;
 import com.protect7.authanalyzer.util.DataExporter.SessionColumn;
+
+import static org.junit.Assert.*;
 
 public class DataExporterTest extends AbstractTest {
 
@@ -43,8 +38,11 @@ public class DataExporterTest extends AbstractTest {
 		String body = parts.length > 1 ? parts[1] : "";
 		HttpRequest request = HttpRequest.httpRequest(service(),
 				ByteArray.byteArray((requestLine + "\r\n\r\n" + body).getBytes(StandardCharsets.UTF_8)));
-		String rawResponse = "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\n\r\n"
-				+ "<html><body>RESPONSE BODY</body></html>";
+		String rawResponse = """
+				HTTP/1.1 200 OK\r
+				Content-Type: text/html\r
+				\r
+				<html><body>RESPONSE BODY</body></html>""";
 		HttpResponse response = HttpResponse.httpResponse(rawResponse);
 		return HttpRequestResponse.httpRequestResponse(request, response);
 	}
@@ -60,8 +58,8 @@ public class DataExporterTest extends AbstractTest {
 	}
 
 	private static Session makeSession(String name, int originalId) {
-		Session session = new Session(name, "", false, "", false, false, null, false, new ArrayList<Token>(),
-				new ArrayList<MatchAndReplace>(), null);
+		Session session = new Session(name, "", false, "", false, false, null, false, new ArrayList<>(),
+				new ArrayList<>(), null);
 		HttpRequestResponse message = makeMessage("GET /repeat HTTP/1.1");
 		session.putRequestResponse(originalId,
 				new AnalyzerRequestResponse(message, BypassConstants.SIMILAR, "info", 200, 12));
@@ -79,7 +77,7 @@ public class DataExporterTest extends AbstractTest {
 	}
 
 	private static String readFile(File file) throws Exception {
-		return new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8);
+		return Files.readString(file.toPath());
 	}
 
 	@Test
@@ -154,7 +152,7 @@ public class DataExporterTest extends AbstractTest {
 		boolean result = DataExporter.getDataExporter().createXML(file, new ArrayList<>(), new ArrayList<>(),
 				EnumSet.noneOf(MainColumn.class), EnumSet.noneOf(SessionColumn.class), false);
 		assertFalse(result);
-		assertTrue(((StubMontoyaApi) AuthAnalyzerExtension.api).logError.size() > 0);
+		assertTrue(!((StubMontoyaApi) AuthAnalyzerExtension.api).logError.isEmpty());
 	}
 
 	@Test
@@ -226,7 +224,7 @@ public class DataExporterTest extends AbstractTest {
 		boolean result = DataExporter.getDataExporter().createHTML(file, new ArrayList<>(), new ArrayList<>(),
 				EnumSet.noneOf(MainColumn.class), EnumSet.noneOf(SessionColumn.class));
 		assertFalse(result);
-		assertTrue(((StubMontoyaApi) AuthAnalyzerExtension.api).logError.size() > 0);
+		assertTrue(!((StubMontoyaApi) AuthAnalyzerExtension.api).logError.isEmpty());
 	}
 
 	@Test
@@ -256,7 +254,7 @@ public class DataExporterTest extends AbstractTest {
 	@Test
 	public void getDataExporterReturnsSameInstance() {
 		assertNotNull(DataExporter.getDataExporter());
-		assertEquals(DataExporter.getDataExporter(), DataExporter.getDataExporter());
+		assertSame(DataExporter.getDataExporter(), DataExporter.getDataExporter());
 	}
 
 	@Test

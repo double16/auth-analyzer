@@ -17,8 +17,8 @@ public class BypassCellRenderer extends DefaultTableCellRenderer {
 	public Component getTableCellRendererComponent(JTable table, Object value, boolean isSelected, boolean hasFocus,
 			int row, int column) {
 		Component c = super.getTableCellRendererComponent(table, value, isSelected, hasFocus, row, column);
-		if (value instanceof BypassConstants && !value.toString().equals(BypassConstants.NA.toString())) {
-			BypassConstants bypassConstant = (BypassConstants) value;
+		if (value instanceof BypassConstants bypassConstant
+				&& !value.toString().equals(BypassConstants.NA.toString())) {
 			if (bypassConstant == BypassConstants.SAME) {
 				if (!isSelected) {
 					c.setBackground(new Color(255, 51, 51, 80));

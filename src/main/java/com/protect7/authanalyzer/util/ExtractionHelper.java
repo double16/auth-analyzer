@@ -40,22 +40,15 @@ public class ExtractionHelper {
 		if (mimeType == null) {
 			return "";
 		}
-		switch (mimeType) {
-			case HTML :
-				return "HTML";
-			case JSON :
-				return "JSON";
-			case XML :
-				return "XML";
-			case PLAIN_TEXT :
-				return "TEXT";
-			case SCRIPT :
-				return "SCRIPT";
-			case CSS :
-				return "CSS";
-			default :
-				return mimeType.name();
-		}
+		return switch (mimeType) {
+			case HTML -> "HTML";
+			case JSON -> "JSON";
+			case XML -> "XML";
+			case PLAIN_TEXT -> "TEXT";
+			case SCRIPT -> "SCRIPT";
+			case CSS -> "CSS";
+			default -> mimeType.name();
+		};
 	}
 
 	public static boolean extractCurrentTokenValue(HttpResponse response, Token token) {
@@ -102,11 +95,11 @@ public class ExtractionHelper {
 		Elements csrfFields = doc.getElementsByAttributeValue("name", name);
 		for (Element element : csrfFields) {
 			String csrfValue = element.attr("value");
-			if (csrfValue != null && !csrfValue.equals("")) {
+			if (csrfValue != null && !csrfValue.isEmpty()) {
 				return csrfValue;
 			}
 			csrfValue = element.attr("content");
-			if (csrfValue != null && !csrfValue.equals("")) {
+			if (csrfValue != null && !csrfValue.isEmpty()) {
 				return csrfValue;
 			}
 		}
@@ -154,7 +147,7 @@ public class ExtractionHelper {
 						// Only single lines in extraction scope
 						String lineWithValue = responseAsString.substring(beginIndex).split("\n")[0];
 						String value = null;
-						if (token.getGrepToString().equals("")) {
+						if (token.getGrepToString().isEmpty()) {
 							value = lineWithValue;
 						} else {
 							if (lineWithValue.contains(token.getGrepToString())) {
@@ -214,7 +207,7 @@ public class ExtractionHelper {
 	}
 
 	public static ArrayList<Token> extractTokensFromMessages(HttpRequestResponse[] messages) {
-		HashMap<String, Token> tokenMap = new HashMap<String, Token>();
+		HashMap<String, Token> tokenMap = new HashMap<>();
 		String[] staticPatterns = Setting.getValueAsArray(Setting.Item.AUTOSET_PARAM_STATIC_PATTERNS);
 		String[] dynamicPatterns = Setting.getValueAsArray(Setting.Item.AUTOSET_PARAM_DYNAMIC_PATTERNS);
 		for (HttpRequestResponse message : messages) {
@@ -242,17 +235,9 @@ public class ExtractionHelper {
 						}
 						Token token = null;
 						String urlDecodedName;
-						try {
-							urlDecodedName = URLDecoder.decode(param.name(), StandardCharsets.UTF_8.toString());
-						} catch (UnsupportedEncodingException e) {
-							urlDecodedName = param.name();
-						}
+						urlDecodedName = URLDecoder.decode(param.name(), StandardCharsets.UTF_8);
 						String urlDecodedValue;
-						try {
-							urlDecodedValue = URLDecoder.decode(param.value(), StandardCharsets.UTF_8.toString());
-						} catch (UnsupportedEncodingException e) {
-							urlDecodedValue = param.value();
-						}
+						urlDecodedValue = URLDecoder.decode(param.value(), StandardCharsets.UTF_8);
 						if (param.type() == HttpParameterType.COOKIE) {
 							// Create Token with dynamic value
 							token = new TokenBuilder().setName(urlDecodedName)
@@ -307,7 +292,7 @@ public class ExtractionHelper {
 				}
 			}
 		}
-		ArrayList<Token> tokenList = new ArrayList<Token>(tokenMap.values());
+		ArrayList<Token> tokenList = new ArrayList<>(tokenMap.values());
 		tokenList.sort(Comparator.comparing(Token::sortString));
 		return tokenList;
 	}

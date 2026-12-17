@@ -13,7 +13,7 @@ public enum FromToExtractLocation {
 		return this.name;
 	}
 
-	private FromToExtractLocation(String name) {
+	FromToExtractLocation(String name) {
 		this.name = name;
 	}
 
