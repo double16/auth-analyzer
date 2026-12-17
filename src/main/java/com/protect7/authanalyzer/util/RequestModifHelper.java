@@ -206,6 +206,23 @@ public class RequestModifHelper {
 		return request;
 	}
 
+	private static String replaceAll(String text, String match, String replace) {
+		if (match.isEmpty()) {
+			return text;
+		}
+		StringBuilder result = new StringBuilder(text.length() + replace.length());
+		int lastIndex = 0;
+		int matchIndex = text.indexOf(match, lastIndex);
+		while (matchIndex != -1) {
+			result.append(text, lastIndex, matchIndex);
+			result.append(replace);
+			lastIndex = matchIndex + match.length();
+			matchIndex = text.indexOf(match, lastIndex);
+		}
+		result.append(text.substring(lastIndex));
+		return result.toString();
+	}
+
 	private static String applyMatchesAndReplaces(Session session, HttpRequest request) {
 		if (!session.getMatchAndReplaceList().isEmpty()) {
 			try {
@@ -220,13 +237,8 @@ public class RequestModifHelper {
 							AuthAnalyzerExtension.api.logging().logToError("Invalid Match and Replace regex \""
 									+ matchAndReplace.match() + "\": " + ex.getMessage());
 						}
-					} else {
-						int endIndex = requestAsString.indexOf(matchAndReplace.match());
-						while (endIndex != -1) {
-							requestAsString = requestAsString.substring(0, endIndex) + matchAndReplace.replace()
-									+ requestAsString.substring(endIndex + matchAndReplace.match().length());
-							endIndex = requestAsString.indexOf(matchAndReplace.match(), endIndex);
-						}
+					} else if (!matchAndReplace.match().isEmpty()) {
+						requestAsString = replaceAll(requestAsString, matchAndReplace.match(), matchAndReplace.replace());
 					}
 				}
 				return requestAsString;

@@ -646,4 +646,68 @@ public class RequestModifHelperTest extends AbstractTest {
 		assertTrue(cookieHeader.contains("real-name=abc"));
 		assertTrue(cookieHeader.contains("session=" + longValue));
 	}
+
+	@Test
+	public void getModifiedRequestAppliesNonRegexMatchAndReplaceWithoutHang() {
+		// match == replace used to loop forever
+		ArrayList<MatchAndReplace> macros = new ArrayList<>();
+		macros.add(new MatchAndReplace("old", "old"));
+		Session session = makeSession("s", new ArrayList<>(), macros);
+
+		HttpRequest request = makeRequest("GET /oldpath?token=old HTTP/1.1\r\n\r\n");
+		HttpRequest modified = RequestModifHelper.getModifiedRequest(request, session, new TokenPriority());
+		assertNotNull(modified);
+		assertTrue(modified.toString().contains("oldpath"));
+	}
+
+	@Test
+	public void getModifiedRequestReplacesAllNonOverlappingOccurrences() {
+		ArrayList<MatchAndReplace> macros = new ArrayList<>();
+		macros.add(new MatchAndReplace("aa", "b"));
+		Session session = makeSession("s", new ArrayList<>(), macros);
+
+		HttpRequest request = makeRequest("GET /aaaa HTTP/1.1\r\n\r\n");
+		HttpRequest modified = RequestModifHelper.getModifiedRequest(request, session, new TokenPriority());
+		assertNotNull(modified);
+		// non-overlapping left-to-right: aa aa -> b b
+		assertTrue(modified.toString().contains("/bb"));
+	}
+
+	@Test
+	public void getModifiedRequestReplacementContainingMatchTerminates() {
+		// replacement contains the match - a naive loop would iterate forever
+		ArrayList<MatchAndReplace> macros = new ArrayList<>();
+		macros.add(new MatchAndReplace("aa", "aaa"));
+		Session session = makeSession("s", new ArrayList<>(), macros);
+
+		HttpRequest request = makeRequest("GET /aa HTTP/1.1\r\n\r\n");
+		HttpRequest modified = RequestModifHelper.getModifiedRequest(request, session, new TokenPriority());
+		assertNotNull(modified);
+		assertTrue(modified.toString().contains("/aaa"));
+	}
+
+	@Test
+	public void getModifiedRequestDeletesMatchWithEmptyReplacement() {
+		ArrayList<MatchAndReplace> macros = new ArrayList<>();
+		macros.add(new MatchAndReplace("remove-me", ""));
+		Session session = makeSession("s", new ArrayList<>(), macros);
+
+		HttpRequest request = makeRequest("GET /remove-me?a=remove-me HTTP/1.1\r\n\r\n");
+		HttpRequest modified = RequestModifHelper.getModifiedRequest(request, session, new TokenPriority());
+		assertNotNull(modified);
+		assertFalse(modified.toString().contains("remove-me"));
+		assertTrue(modified.toString().contains("a="));
+	}
+
+	@Test
+	public void getModifiedRequestSkipsEmptyMatch() {
+		ArrayList<MatchAndReplace> macros = new ArrayList<>();
+		macros.add(new MatchAndReplace("", "x"));
+		Session session = makeSession("s", new ArrayList<>(), macros);
+
+		HttpRequest request = makeRequest("GET /keep HTTP/1.1\r\n\r\n");
+		HttpRequest modified = RequestModifHelper.getModifiedRequest(request, session, new TokenPriority());
+		assertNotNull(modified);
+		assertTrue(modified.toString().contains("keep"));
+	}
 }
