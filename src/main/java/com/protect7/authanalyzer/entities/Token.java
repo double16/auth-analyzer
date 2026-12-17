@@ -1,6 +1,5 @@
 package com.protect7.authanalyzer.entities;
 
-import java.io.UnsupportedEncodingException;
 import java.net.URLEncoder;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;

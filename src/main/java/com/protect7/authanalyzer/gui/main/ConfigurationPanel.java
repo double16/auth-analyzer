@@ -586,7 +586,7 @@ public class ConfigurationPanel extends JPanel {
 		sessionPanelMap.clear();
 		sessionTabbedPane.removeAll();
 		// Load Sessions
-		JsonArray storedSessionsArray = new JsonParser().parse(jsonString).getAsJsonObject().get("sessions")
+		JsonArray storedSessionsArray = JsonParser.parseString(jsonString).getAsJsonObject().get("sessions")
 				.getAsJsonArray();
 		for (JsonElement sessionEl : storedSessionsArray) {
 			JsonObject sessionObject = sessionEl.getAsJsonObject();
@@ -678,7 +678,7 @@ public class ConfigurationPanel extends JPanel {
 		}
 
 		// Load Filters
-		JsonArray storedFiltersArray = new JsonParser().parse(jsonString).getAsJsonObject().get("filters")
+		JsonArray storedFiltersArray = JsonParser.parseString(jsonString).getAsJsonObject().get("filters")
 				.getAsJsonArray();
 		for (JsonElement filterEl : storedFiltersArray) {
 			JsonObject filterObject = filterEl.getAsJsonObject();

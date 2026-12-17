@@ -1,7 +1,6 @@
 package com.protect7.authanalyzer.util;
 
 import java.io.StringReader;
-import java.io.UnsupportedEncodingException;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -197,7 +196,7 @@ public class ExtractionHelper {
 			String bodyAsString = response.bodyToString();
 			JsonReader reader = new JsonReader(new StringReader(bodyAsString));
 			reader.setLenient(true);
-			JsonElement jsonElement = new JsonParser().parse(reader);
+			JsonElement jsonElement = JsonParser.parseReader(reader);
 			return jsonElement;
 		} catch (Exception e) {
 			AuthAnalyzerExtension.api.logging()

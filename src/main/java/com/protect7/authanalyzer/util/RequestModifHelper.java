@@ -434,7 +434,7 @@ public class RequestModifHelper {
 			String bodyAsString = request.bodyToString();
 			JsonReader reader = new JsonReader(new StringReader(bodyAsString));
 			reader.setLenient(true);
-			jsonElement = new JsonParser().parse(reader);
+			jsonElement = JsonParser.parseReader(reader);
 		} catch (Exception e) {
 			AuthAnalyzerExtension.api.logging()
 					.logToError("Can not parse JSON Request Body. Error Message: " + e.getMessage());
