@@ -556,4 +556,98 @@ public class RequestModifHelperTest extends AbstractTest {
 		assertNotNull(modified);
 		assertTrue(modified.bodyToString().contains("secret"));
 	}
+
+	@Test
+	public void getModifiedRequestAppliesRegexMatchAndReplace() {
+		ArrayList<MatchAndReplace> macros = new ArrayList<MatchAndReplace>();
+		macros.add(new MatchAndReplace("token-(\\d+)", "token-$1-x", true));
+		Session session = makeSession("s", new ArrayList<Token>(), macros);
+
+		HttpRequest request = makeRequest("GET /path?token-123&other=1 HTTP/1.1\r\n\r\n");
+		HttpRequest modified = RequestModifHelper.getModifiedRequest(request, session, new TokenPriority());
+		assertNotNull(modified);
+		assertTrue(modified.toString().contains("token-123-x"));
+	}
+
+	@Test
+	public void getModifiedRequestWithInvalidRegexFallsBackToStringMatch() {
+		ArrayList<MatchAndReplace> macros = new ArrayList<MatchAndReplace>();
+		macros.add(new MatchAndReplace("([invalid", "x", true));
+		macros.add(new MatchAndReplace("old", "new", false));
+		Session session = makeSession("s", new ArrayList<Token>(), macros);
+
+		HttpRequest request = makeRequest("GET /old HTTP/1.1\r\n\r\n");
+		HttpRequest modified = RequestModifHelper.getModifiedRequest(request, session, new TokenPriority());
+		assertNotNull(modified);
+		assertTrue(modified.toString().contains("new"));
+	}
+
+	@Test
+	public void getModifiedRequestReplacesLongCookieValue() {
+		String longValue = "v".repeat(500);
+		ArrayList<Token> tokens = new ArrayList<Token>();
+		tokens.add(new TokenBuilder().setName("session").setValue(longValue)
+				.setTokenLocationSet(EnumSet.of(TokenLocation.COOKIE)).setIsUrlEncoded(false).build());
+		Session session = makeSession("s", tokens, new ArrayList<MatchAndReplace>());
+
+		HttpRequest request = makeRequest("GET /path HTTP/1.1\r\nCookie: session=short; other=1\r\n\r\n");
+		HttpRequest modified = RequestModifHelper.getModifiedRequest(request, session, new TokenPriority());
+		assertNotNull(modified);
+		String cookieHeader = modified.headerValue("Cookie");
+		assertNotNull(cookieHeader);
+		assertTrue(cookieHeader.contains("session=" + longValue));
+		assertTrue(cookieHeader.contains("other=1"));
+		assertFalse(cookieHeader.contains("session=short"));
+	}
+
+	@Test
+	public void getModifiedRequestRemovesCookie() {
+		ArrayList<Token> tokens = new ArrayList<Token>();
+		tokens.add(new TokenBuilder().setName("session").setValue(null)
+				.setTokenLocationSet(EnumSet.of(TokenLocation.COOKIE)).setIsRemove(true).setIsUrlEncoded(false)
+				.build());
+		Session session = makeSession("s", tokens, new ArrayList<MatchAndReplace>());
+
+		HttpRequest request = makeRequest("GET /path HTTP/1.1\r\nCookie: session=abc; other=1\r\n\r\n");
+		HttpRequest modified = RequestModifHelper.getModifiedRequest(request, session, new TokenPriority());
+		assertNotNull(modified);
+		String cookieHeader = modified.headerValue("Cookie");
+		assertNotNull(cookieHeader);
+		assertFalse(cookieHeader.contains("session="));
+		assertTrue(cookieHeader.contains("other=1"));
+	}
+
+	@Test
+	public void getModifiedRequestReplacesLongCookieValueWhenNotFirst() {
+		String longValue = "v".repeat(500);
+		ArrayList<Token> tokens = new ArrayList<Token>();
+		tokens.add(new TokenBuilder().setName("session").setValue(longValue)
+				.setTokenLocationSet(EnumSet.of(TokenLocation.COOKIE)).setIsUrlEncoded(false).build());
+		Session session = makeSession("s", tokens, new ArrayList<MatchAndReplace>());
+
+		HttpRequest request = makeRequest("GET /path HTTP/1.1\r\nCookie: other=1; session=short\r\n\r\n");
+		HttpRequest modified = RequestModifHelper.getModifiedRequest(request, session, new TokenPriority());
+		assertNotNull(modified);
+		String cookieHeader = modified.headerValue("Cookie");
+		assertNotNull(cookieHeader);
+		assertTrue(cookieHeader.contains("other=1; session=" + longValue));
+	}
+
+	@Test
+	public void getModifiedRequestAddsMissingCookieWithAliasMatch() {
+		String longValue = "v".repeat(500);
+		ArrayList<Token> tokens = new ArrayList<Token>();
+		tokens.add(new TokenBuilder().setName("session").setValue(longValue)
+				.setTokenLocationSet(EnumSet.of(TokenLocation.COOKIE)).setIsUrlEncoded(false).setAliases("real-name")
+				.setIsAddIfNotExists(true).build());
+		Session session = makeSession("s", tokens, new ArrayList<MatchAndReplace>());
+
+		HttpRequest request = makeRequest("GET /path HTTP/1.1\r\nCookie: real-name=abc\r\n\r\n");
+		HttpRequest modified = RequestModifHelper.getModifiedRequest(request, session, new TokenPriority());
+		assertNotNull(modified);
+		String cookieHeader = modified.headerValue("Cookie");
+		assertNotNull(cookieHeader);
+		assertTrue(cookieHeader.contains("real-name=abc"));
+		assertTrue(cookieHeader.contains("session=" + longValue));
+	}
 }

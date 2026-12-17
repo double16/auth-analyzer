@@ -19,9 +19,15 @@ import com.protect7.authanalyzer.util.CurrentConfig;
 public class HttpListener implements HttpHandler, ProxyRequestHandler {
 
 	private final CurrentConfig config = CurrentConfig.getCurrentConfig();
+	private final PwnFoxController pwnFoxController = new PwnFoxController();
 
 	@Override
 	public RequestToBeSentAction handleHttpRequestToBeSent(HttpRequestToBeSent request) {
+		if (request.toolSource().toolType() == ToolType.PROXY) {
+			// Only proxy requests, otherwise the repeated requests of the Auth Analyzer
+			// would overwrite the sessions
+			pwnFoxController.process(request);
+		}
 		return RequestToBeSentAction.continueWith(request);
 	}
 
