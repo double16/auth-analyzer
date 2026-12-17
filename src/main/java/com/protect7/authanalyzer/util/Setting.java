@@ -1,5 +1,8 @@
 package com.protect7.authanalyzer.util;
 
+import java.util.ArrayList;
+import java.util.List;
+
 import burp.AuthAnalyzerExtension;
 import com.protect7.authanalyzer.entities.Range;
 
@@ -12,14 +15,17 @@ public class Setting {
 		if (value == null) {
 			value = settingItem.defaultValue;
 		}
-		if (settingItem.getType() == Type.ARRAY) {
-			String[] values = value.split(DELIMITER);
-			for (int i = 0; i < values.length; i++) {
-				values[i] = values[i].trim();
-			}
-			return values;
+		if (settingItem.getType() != Type.ARRAY) {
+			return new String[]{};
 		}
-		return new String[]{};
+		List<String> values = new ArrayList<>();
+		for (String v : value == null ? new String[]{} : value.split(DELIMITER)) {
+			String trimmed = v.trim();
+			if (!trimmed.isEmpty()) {
+				values.add(trimmed);
+			}
+		}
+		return values.toArray(new String[0]);
 	}
 
 	public static boolean getValueAsBoolean(Item settingItem) {

@@ -36,6 +36,33 @@ public class SettingTest extends AbstractTest {
 	}
 
 	@Test
+	public void getValueAsArrayReturnsEmptyArrayWhenPersistedValueIsEmpty() {
+		((StubMontoyaApi) AuthAnalyzerExtension.api).preferencesMap
+				.put(Setting.Item.AUTOSET_PARAM_STATIC_PATTERNS.toString(), "");
+		String[] values = Setting.getValueAsArray(Setting.Item.AUTOSET_PARAM_STATIC_PATTERNS);
+		assertEquals(0, values.length);
+	}
+
+	@Test
+	public void getValueAsArrayDropsEmptySegments() {
+		((StubMontoyaApi) AuthAnalyzerExtension.api).preferencesMap
+				.put(Setting.Item.AUTOSET_PARAM_STATIC_PATTERNS.toString(), "token,, code ,  ,csrf");
+		String[] values = Setting.getValueAsArray(Setting.Item.AUTOSET_PARAM_STATIC_PATTERNS);
+		assertEquals(3, values.length);
+		assertEquals("token", values[0]);
+		assertEquals("code", values[1]);
+		assertEquals("csrf", values[2]);
+	}
+
+	@Test
+	public void getValueAsArrayReturnsEmptyArrayWhenPersistedValueIsBlankOnly() {
+		((StubMontoyaApi) AuthAnalyzerExtension.api).preferencesMap
+				.put(Setting.Item.AUTOSET_PARAM_STATIC_PATTERNS.toString(), "   ,  ,");
+		String[] values = Setting.getValueAsArray(Setting.Item.AUTOSET_PARAM_STATIC_PATTERNS);
+		assertEquals(0, values.length);
+	}
+
+	@Test
 	public void getValueAsArrayReturnsEmptyForNonArrayType() {
 		String[] values = Setting.getValueAsArray(Setting.Item.NUMBER_OF_THREADS);
 		assertEquals(0, values.length);
