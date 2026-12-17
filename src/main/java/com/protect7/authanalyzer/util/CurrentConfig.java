@@ -3,6 +3,7 @@ package com.protect7.authanalyzer.util;
 import java.util.ArrayList;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.atomic.AtomicInteger;
 import com.protect7.authanalyzer.controller.RequestController;
 import com.protect7.authanalyzer.entities.Session;
 import com.protect7.authanalyzer.entities.Token;
@@ -27,7 +28,7 @@ public class CurrentConfig {
 	private RequestTableModel tableModel = null;
 	private boolean running = false;
 	private boolean dropOriginal = false;
-	private volatile int mapId = 0;
+	private final AtomicInteger mapId = new AtomicInteger(0);
 	private boolean respectResponseCodeForSameStatus = true;
 	private boolean respectResponseCodeForSimilarStatus = true;
 	private int deviationForSimilarStatus = 5;
@@ -116,8 +117,7 @@ public class CurrentConfig {
 	}
 
 	public int getNextMapId() {
-		mapId++;
-		return mapId;
+		return mapId.incrementAndGet();
 	}
 
 	public void setDropOriginal(boolean dropOriginal) {

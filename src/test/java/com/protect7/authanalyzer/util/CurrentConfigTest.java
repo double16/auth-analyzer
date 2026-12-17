@@ -1,6 +1,10 @@
 package com.protect7.authanalyzer.util;
 
 import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CountDownLatch;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
@@ -90,6 +94,36 @@ public class CurrentConfigTest extends AbstractTest {
 		config.addSession(session);
 		config.addSession(makeSession("same-name"));
 		assertEquals(session, config.getSessionByName("same-name"));
+	}
+
+	@Test
+	public void getNextMapIdIsUniqueAcrossThreads() throws InterruptedException {
+		CurrentConfig config = CurrentConfig.getCurrentConfig();
+		int threadCount = 8;
+		int idsPerThread = 50;
+		Set<Integer> seen = ConcurrentHashMap.newKeySet();
+		CountDownLatch start = new CountDownLatch(1);
+		List<Thread> workers = new ArrayList<>();
+		for (int i = 0; i < threadCount; i++) {
+			workers.add(new Thread(() -> {
+				try {
+					start.await();
+					for (int j = 0; j < idsPerThread; j++) {
+						seen.add(config.getNextMapId());
+					}
+				} catch (InterruptedException e) {
+					Thread.currentThread().interrupt();
+				}
+			}));
+		}
+		for (Thread worker : workers) {
+			worker.start();
+		}
+		start.countDown();
+		for (Thread worker : workers) {
+			worker.join(10000);
+		}
+		assertEquals(threadCount * idsPerThread, seen.size());
 	}
 
 	@Test
