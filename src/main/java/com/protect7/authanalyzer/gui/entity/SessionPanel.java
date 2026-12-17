@@ -10,6 +10,7 @@ import java.awt.event.MouseEvent;
 import java.net.URISyntaxException;
 import java.net.URI;
 import java.util.ArrayList;
+import java.util.List;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
 import javax.swing.JLabel;
@@ -49,7 +50,7 @@ public class SessionPanel extends JPanel {
 	private final StatusPanel statusPanel = new StatusPanel();
 	private final GridBagConstraints c = new GridBagConstraints();
 	private final ArrayList<TokenPanel> tokenPanels = new ArrayList<>();
-	private ArrayList<MatchAndReplace> matchAndReplaceList = new ArrayList<>();
+	private List<MatchAndReplace> matchAndReplaceList = new ArrayList<>();
 	private final MainPanel mainPanel;
 
 	public SessionPanel(String sessionName, MainPanel mainPanel) {
@@ -320,12 +321,14 @@ public class SessionPanel extends JPanel {
 		return true;
 	}
 
-	public void setMatchAndReplaceList(ArrayList<MatchAndReplace> matchAndReplaceList) {
-		this.matchAndReplaceList = matchAndReplaceList;
+	public void setMatchAndReplaceList(List<MatchAndReplace> matchAndReplaceList) {
+		this.matchAndReplaceList = matchAndReplaceList == null
+				? new ArrayList<>()
+				: new ArrayList<>(matchAndReplaceList);
 		updateMatchAndReplaceButtonText();
 	}
 
-	public ArrayList<MatchAndReplace> getMatchAndReplaceList() {
+	public List<MatchAndReplace> getMatchAndReplaceList() {
 		return matchAndReplaceList;
 	}
 

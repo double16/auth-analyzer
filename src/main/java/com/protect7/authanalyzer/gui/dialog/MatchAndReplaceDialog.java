@@ -10,6 +10,7 @@ import java.io.Serial;
 import java.net.URL;
 import java.util.ArrayList;
 import java.util.Iterator;
+import java.util.List;
 import javax.swing.ImageIcon;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
@@ -30,7 +31,7 @@ public class MatchAndReplaceDialog extends JDialog {
 	private final int TEXTFIELD_WIDH = 25;
 	private final JPanel listPanel = (JPanel) getContentPane();
 	private final GridBagConstraints c = new GridBagConstraints();
-	private final ArrayList<MatchAndReplace> matchAndReplaceList;
+	private final List<MatchAndReplace> matchAndReplaceList;
 	private final String INFO_TEXT;
 	private final PlaceholderTextField matchInputText = new PlaceholderTextField(TEXTFIELD_WIDH);
 	private final PlaceholderTextField replaceInputText = new PlaceholderTextField(TEXTFIELD_WIDH);

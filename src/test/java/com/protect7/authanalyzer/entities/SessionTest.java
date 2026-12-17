@@ -7,6 +7,8 @@ import static org.junit.Assert.assertTrue;
 
 import java.net.URI;
 import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.CountDownLatch;
 
 import org.junit.Test;
 
@@ -85,6 +87,70 @@ public class SessionTest extends AbstractTest {
 		assertEquals(analyzer, session.getRequestResponseMap().get(1));
 		session.clearRequestResponseMap();
 		assertTrue(session.getRequestResponseMap().isEmpty());
+	}
+
+	@Test
+	public void tokensAreDefensivelyCopiedAndUnmodifiable() {
+		ArrayList<Token> tokens = new ArrayList<>();
+		tokens.add(new TokenBuilder().setName("csrf").setValue("v").build());
+		Session session = makeSession("s");
+		session.setTokens(tokens);
+		tokens.clear();
+		assertEquals(1, session.getTokens().size());
+		try {
+			session.getTokens().add(new TokenBuilder().setName("x").setValue("v").build());
+			assertTrue("getTokens() must return an unmodifiable view", false);
+		} catch (UnsupportedOperationException expected) {
+			// expected
+		}
+	}
+
+	@Test
+	public void matchAndReplaceListAreDefensivelyCopiedAndUnmodifiable() {
+		ArrayList<MatchAndReplace> rules = new ArrayList<>();
+		rules.add(new MatchAndReplace("a", "b", false));
+		Session session = makeSession("s");
+		session.setMatchAndReplaceList(rules);
+		rules.clear();
+		assertEquals(1, session.getMatchAndReplaceList().size());
+		try {
+			session.getMatchAndReplaceList().add(new MatchAndReplace("x", "y", false));
+			assertTrue("getMatchAndReplaceList() must return an unmodifiable view", false);
+		} catch (UnsupportedOperationException expected) {
+			// expected
+		}
+	}
+
+	@Test
+	public void requestResponseMapIsThreadSafeUnderConcurrentPuts() throws InterruptedException {
+		Session session = makeSession("s");
+		int threads = 8;
+		int putsPerThread = 25;
+		CountDownLatch start = new CountDownLatch(1);
+		java.util.concurrent.atomic.AtomicInteger nextKey = new java.util.concurrent.atomic.AtomicInteger();
+		List<Thread> workers = new ArrayList<>();
+		for (int i = 0; i < threads; i++) {
+			workers.add(new Thread(() -> {
+				try {
+					start.await();
+					for (int j = 0; j < putsPerThread; j++) {
+						int key = nextKey.getAndIncrement();
+						session.putRequestResponse(key, new AnalyzerRequestResponse(null,
+								com.protect7.authanalyzer.util.BypassConstants.NA, "info", -1, -1));
+					}
+				} catch (InterruptedException e) {
+					Thread.currentThread().interrupt();
+				}
+			}));
+		}
+		for (Thread worker : workers) {
+			worker.start();
+		}
+		start.countDown();
+		for (Thread worker : workers) {
+			worker.join(10000);
+		}
+		assertEquals(threads * putsPerThread, session.getRequestResponseMap().size());
 	}
 
 	@Test
