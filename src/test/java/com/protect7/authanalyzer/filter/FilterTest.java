@@ -2,6 +2,7 @@ package com.protect7.authanalyzer.filter;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
 import org.junit.Before;
@@ -13,6 +14,9 @@ import burp.api.montoya.http.HttpService;
 import burp.api.montoya.http.message.requests.HttpRequest;
 import burp.api.montoya.http.message.responses.HttpResponse;
 
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import com.protect7.authanalyzer.gui.util.HintCheckBox;
 import com.protect7.authanalyzer.support.AbstractTest;
 
@@ -159,6 +163,34 @@ public class FilterTest extends AbstractTest {
 		pathFilter.setFilterStringLiterals(new String[]{"a", "b"});
 		String json2 = pathFilter.toJson();
 		assertTrue(json2.contains("\"stringLiterals\":[\"a\",\"b\"]"));
+	}
+
+	@Test
+	public void toJsonEscapesStringLiterals() {
+		PathFilter filter = new PathFilter(9, "desc");
+		filter.registerOnOffButton(button);
+		button.setSelected(true);
+		filter.setFilterStringLiterals(new String[]{"a\"b", "c\\d", "e\nf", "g,h"});
+
+		String json = filter.toJson();
+		JsonArray literals = JsonParser.parseString(json).getAsJsonObject().getAsJsonArray("stringLiterals");
+		assertNotNull(literals);
+		assertEquals(4, literals.size());
+		assertEquals("a\"b", literals.get(0).getAsString());
+		assertEquals("c\\d", literals.get(1).getAsString());
+		assertEquals("e\nf", literals.get(2).getAsString());
+		assertEquals("g,h", literals.get(3).getAsString());
+	}
+
+	@Test
+	public void toJsonIncludesEmptyStringLiteralsArray() {
+		PathFilter filter = new PathFilter(9, "desc");
+		filter.registerOnOffButton(button);
+		filter.setFilterStringLiterals(new String[]{});
+
+		JsonObject root = JsonParser.parseString(filter.toJson()).getAsJsonObject();
+		assertTrue(root.has("stringLiterals"));
+		assertEquals(0, root.getAsJsonArray("stringLiterals").size());
 	}
 
 	@Test

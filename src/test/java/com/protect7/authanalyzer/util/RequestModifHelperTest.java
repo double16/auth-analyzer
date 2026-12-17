@@ -624,6 +624,39 @@ public class RequestModifHelperTest extends AbstractTest {
 	}
 
 	@Test
+	public void getModifiedJsonRequestLeavesPrimitiveBodyUnchanged() {
+		ArrayList<Token> tokens = new ArrayList<>();
+		tokens.add(new TokenBuilder().setName("csrf").setValue("secret")
+				.setTokenLocationSet(EnumSet.of(TokenLocation.JSON)).setIsUrlEncoded(false).setIsAddIfNotExists(true)
+				.build());
+		Session session = makeSession("s", tokens, new ArrayList<>());
+
+		HttpRequest request = makeRequest(
+				"POST / HTTP/1.1\r\nContent-Type: application/json\r\nContent-Length: 2\r\n\r\n42");
+		HttpRequest modified = RequestModifHelper.getModifiedRequest(request, session, new TokenPriority());
+		assertNotNull(modified);
+		assertTrue(modified.bodyToString().contains("42"));
+	}
+
+	@Test
+	public void getModifiedJsonRequestHandlesArrayBodyWithPrimitiveElements() {
+		ArrayList<Token> tokens = new ArrayList<>();
+		tokens.add(new TokenBuilder().setName("csrf").setValue("secret")
+				.setTokenLocationSet(EnumSet.of(TokenLocation.JSON)).setIsUrlEncoded(false).setIsAddIfNotExists(true)
+				.build());
+		Session session = makeSession("s", tokens, new ArrayList<>());
+
+		HttpRequest request = makeRequest(
+				"POST / HTTP/1.1\r\nContent-Type: application/json\r\nContent-Length: 12\r\n\r\n[42, \"a\"]");
+		HttpRequest modified = RequestModifHelper.getModifiedRequest(request, session, new TokenPriority());
+		assertNotNull(modified);
+		JsonArray body = JsonParser.parseString(modified.bodyToString()).getAsJsonArray();
+		assertEquals(2, body.size());
+		assertEquals(42, body.get(0).getAsInt());
+		assertEquals("a", body.get(1).getAsString());
+	}
+
+	@Test
 	public void getModifiedRequestAppliesRegexMatchAndReplace() {
 		ArrayList<MatchAndReplace> macros = new ArrayList<>();
 		macros.add(new MatchAndReplace("token-(\\d+)", "token-$1-x", true));

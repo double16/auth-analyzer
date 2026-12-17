@@ -460,9 +460,6 @@ public class RequestModifHelper {
 	}
 
 	private static boolean modifyJsonTokenValue(JsonElement jsonElement, Token token) {
-		if (jsonElement == null) {
-			return false;
-		}
 		boolean modified = false;
 		if (jsonElement.isJsonObject()) {
 			JsonObject jsonObject = jsonElement.getAsJsonObject();
