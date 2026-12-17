@@ -370,7 +370,7 @@ public class ContextMenuController implements ContextMenuItemsProvider {
 			String[] split = toTextMax.split(delimiter);
 			if (split.length > 1) {
 				String tmp = split[0] + delimiter;
-				if (tmp.length() < toTextCut.length() && !tmp.isEmpty()) {
+				if (tmp.length() < toTextCut.length()) {
 					toTextCut = tmp;
 				}
 			}

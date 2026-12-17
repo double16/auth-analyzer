@@ -83,11 +83,6 @@ public class GenericHelperTest extends AbstractTest {
 	}
 
 	@Test
-	public void instantiateHelper() {
-		assertTrue(new GenericHelper() instanceof GenericHelper);
-	}
-
-	@Test
 	public void animateBurpExtensionTabAnimatesMatchingTab() {
 		AuthAnalyzerExtension.mainPanel = new MainPanel();
 		JTabbedPane pane = new JTabbedPane();

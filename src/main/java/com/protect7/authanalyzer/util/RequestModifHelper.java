@@ -169,7 +169,7 @@ public class RequestModifHelper {
 						int endIndex = headerToReplace.indexOf(Globals.INSERTION_POINT_IDENTIFIER,
 								startIndex + Globals.INSERTION_POINT_IDENTIFIER.length())
 								+ Globals.INSERTION_POINT_IDENTIFIER.length();
-						if (startIndex != -1 && endIndex != -1) {
+						if (startIndex != -1) {
 							if (token.getValue() != null) {
 								headerToReplace = headerToReplace.substring(0, startIndex) + token.getValue()
 										+ headerToReplace.substring(endIndex);
