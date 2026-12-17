@@ -8,6 +8,7 @@ import java.util.HashMap;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Pattern;
 
 import javax.swing.JLabel;
 import javax.swing.JOptionPane;
@@ -22,13 +23,21 @@ import com.protect7.authanalyzer.entities.Token;
 import com.protect7.authanalyzer.entities.TokenLocation;
 import com.protect7.authanalyzer.entities.TokenPriority;
 import burp.AuthAnalyzerExtension;
+import burp.api.montoya.core.ByteArray;
 import burp.api.montoya.http.message.ContentType;
+import burp.api.montoya.http.message.HttpHeader;
 import burp.api.montoya.http.message.requests.HttpRequest;
 import burp.api.montoya.http.message.params.HttpParameter;
 import burp.api.montoya.http.message.params.HttpParameterType;
 import burp.api.montoya.http.message.params.ParsedHttpParameter;
 
 public class RequestModifHelper {
+
+	// Burp API has a limitation where updateParameter() fails for parameter values
+	// longer than ~420 characters
+	// For such cases, we need to manually manipulate the request instead of using
+	// the Burp API
+	private static final int BURP_API_MAX_PARAM_LENGTH = 420;
 
 	public static List<String> getModifiedHeaders(List<String> currentHeaders, Session session) {
 		List<String> headers = currentHeaders;
@@ -207,12 +216,23 @@ public class RequestModifHelper {
 			try {
 				String requestAsString = request.toString();
 				for (MatchAndReplace matchAndReplace : session.getMatchAndReplaceList()) {
-					int endIndex = requestAsString.indexOf(matchAndReplace.getMatch());
-					while (endIndex != -1) {
-						requestAsString = requestAsString.substring(0, endIndex) + matchAndReplace.getReplace()
-								+ requestAsString.substring(endIndex + matchAndReplace.getMatch().length(),
-										requestAsString.length());
-						endIndex = requestAsString.indexOf(matchAndReplace.getMatch(), endIndex);
+					if (matchAndReplace.isRegex()) {
+						try {
+							// Replacement may reference capturing groups via $1, $2, ...
+							requestAsString = Pattern.compile(matchAndReplace.getMatch()).matcher(requestAsString)
+									.replaceAll(matchAndReplace.getReplace());
+						} catch (Exception ex) {
+							AuthAnalyzerExtension.api.logging().logToError("Invalid Match and Replace regex \""
+									+ matchAndReplace.getMatch() + "\": " + ex.getMessage());
+						}
+					} else {
+						int endIndex = requestAsString.indexOf(matchAndReplace.getMatch());
+						while (endIndex != -1) {
+							requestAsString = requestAsString.substring(0, endIndex) + matchAndReplace.getReplace()
+									+ requestAsString.substring(endIndex + matchAndReplace.getMatch().length(),
+											requestAsString.length());
+							endIndex = requestAsString.indexOf(matchAndReplace.getMatch(), endIndex);
+						}
 					}
 				}
 				return requestAsString;
@@ -289,6 +309,9 @@ public class RequestModifHelper {
 					if (token.isRemove()) {
 						if (parameter.type() == HttpParameterType.JSON) {
 							modifiedRequest = getModifiedJsonRequest(request, token);
+						} else if (parameter.type() == HttpParameterType.COOKIE) {
+							// Use custom cookie handler for removal to avoid any Burp API limitations
+							modifiedRequest = getModifiedCookieRequest(modifiedRequest, token);
 						} else {
 							modifiedRequest = modifiedRequest.withRemovedParameters(parameter);
 						}
@@ -296,6 +319,10 @@ public class RequestModifHelper {
 						tokenPriority.setPriority(tokenPriority.getPriority() + 1);
 						if (parameter.type() == HttpParameterType.JSON) {
 							modifiedRequest = getModifiedJsonRequest(request, token);
+						} else if (parameter.type() == HttpParameterType.COOKIE
+								&& token.getValue().length() > BURP_API_MAX_PARAM_LENGTH) {
+							// Use custom cookie handler for values longer than Burp API can handle
+							modifiedRequest = getModifiedCookieRequest(modifiedRequest, token);
 						} else {
 							String parameterValue = token.getValue();
 							HttpParameter modifiedParameter = HttpParameter.parameter(parameter.name(), parameterValue,
@@ -322,6 +349,85 @@ public class RequestModifHelper {
 			modifiedRequest = modifiedRequest.withAddedParameters(newParameter);
 		}
 		return modifiedRequest;
+	}
+
+	private static HttpRequest getModifiedCookieRequest(HttpRequest request, Token token) {
+		if (!token.isRemove() && token.getValue() == null) {
+			return request;
+		}
+
+		List<String> headers = new ArrayList<String>();
+		headers.add(request.method() + " " + request.path() + " " + request.httpVersion());
+		for (HttpHeader header : request.headers()) {
+			headers.add(header.name() + ": " + header.value());
+		}
+		boolean cookieFound = false;
+
+		// Find and modify the Cookie header
+		for (int i = 0; i < headers.size(); i++) {
+			String header = headers.get(i);
+			if (header.toLowerCase().startsWith("cookie:")) {
+				String cookieHeader = header.substring(header.indexOf(":") + 1).trim(); // Remove "Cookie: " prefix
+				String[] cookies = cookieHeader.split(";");
+				StringBuilder newCookieHeader = new StringBuilder("Cookie: ");
+				boolean first = true;
+
+				for (String cookie : cookies) {
+					String trimmedCookie = cookie.trim();
+					// Check if this is the cookie we want to modify
+					if (trimmedCookie.startsWith(token.getName() + "=")
+							|| trimmedCookie.startsWith(token.getUrlEncodedName() + "=")
+							|| (!token.isCaseSensitiveTokenName()
+									&& trimmedCookie.toLowerCase().startsWith(token.getName().toLowerCase() + "="))) {
+						cookieFound = true;
+						// Only add if not removing
+						if (!token.isRemove()) {
+							if (!first) {
+								newCookieHeader.append("; ");
+							}
+							newCookieHeader.append(token.getName()).append("=").append(token.getValue());
+							first = false;
+						}
+					} else {
+						// Keep other cookies as-is
+						if (!first) {
+							newCookieHeader.append("; ");
+						}
+						newCookieHeader.append(trimmedCookie);
+						first = false;
+					}
+				}
+
+				headers.set(i, newCookieHeader.toString());
+				break;
+			}
+		}
+
+		// If cookie not found and not removing, add it to existing Cookie header or
+		// create new one
+		if (!cookieFound && !token.isRemove() && token.isAddIfNotExists()) {
+			boolean cookieHeaderExists = false;
+			for (int i = 0; i < headers.size(); i++) {
+				if (headers.get(i).toLowerCase().startsWith("cookie:")) {
+					headers.set(i, headers.get(i) + "; " + token.getName() + "=" + token.getValue());
+					cookieHeaderExists = true;
+					break;
+				}
+			}
+			// If no Cookie header exists, create one
+			if (!cookieHeaderExists) {
+				headers.add("Cookie: " + token.getName() + "=" + token.getValue());
+			}
+		}
+
+		// Rebuild the request with modified headers
+		String headerBlock = String.join("\r\n", headers);
+		byte[] headerBytes = (headerBlock + "\r\n\r\n").getBytes(StandardCharsets.UTF_8);
+		byte[] body = request.body().getBytes();
+		byte[] messageBytes = new byte[headerBytes.length + body.length];
+		System.arraycopy(headerBytes, 0, messageBytes, 0, headerBytes.length);
+		System.arraycopy(body, 0, messageBytes, headerBytes.length, body.length);
+		return HttpRequest.httpRequest(request.httpService(), ByteArray.byteArray(messageBytes));
 	}
 
 	private static HttpRequest getModifiedJsonRequest(HttpRequest request, Token token) {
