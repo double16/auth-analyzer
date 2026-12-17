@@ -12,7 +12,7 @@ public enum AutoExtractLocation {
 		return this.name;
 	}
 
-	private AutoExtractLocation(String name) {
+	AutoExtractLocation(String name) {
 		this.name = name;
 	}
 

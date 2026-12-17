@@ -5,7 +5,6 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 import java.awt.Color;
-import java.util.ArrayList;
 import javax.swing.JLabel;
 import javax.swing.JTabbedPane;
 import org.junit.After;
@@ -81,11 +80,6 @@ public class GenericHelperTest extends AbstractTest {
 	public void getBurpFrameReturnsNullInHeadlessEnvironment() {
 		// In headless CI mode no Burp frame exists; implementation must not throw
 		assertEquals(null, GenericHelper.getBurpFrame());
-	}
-
-	@Test
-	public void instantiateHelper() {
-		assertTrue(new GenericHelper() instanceof GenericHelper);
 	}
 
 	@Test

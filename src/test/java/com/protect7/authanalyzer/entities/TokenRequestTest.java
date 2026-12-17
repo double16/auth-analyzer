@@ -18,19 +18,19 @@ public class TokenRequestTest extends AbstractTest {
 
 		TokenRequest tokenRequest = new TokenRequest(42, request, service, 7);
 
-		assertEquals(42, tokenRequest.getId());
-		assertArrayEquals(request, tokenRequest.getRequest());
-		assertEquals(service, tokenRequest.getHttpService());
-		assertEquals(7, tokenRequest.getPriority());
+		assertEquals(42, tokenRequest.id());
+		assertArrayEquals(request, tokenRequest.request());
+		assertEquals(service, tokenRequest.httpService());
+		assertEquals(7, tokenRequest.priority());
 	}
 
 	@Test
 	public void handlesNullRequestAndService() {
 		TokenRequest tokenRequest = new TokenRequest(1, null, null, 0);
 
-		assertEquals(1, tokenRequest.getId());
-		assertEquals(null, tokenRequest.getRequest());
-		assertEquals(null, tokenRequest.getHttpService());
-		assertEquals(0, tokenRequest.getPriority());
+		assertEquals(1, tokenRequest.id());
+		assertEquals(null, tokenRequest.request());
+		assertEquals(null, tokenRequest.httpService());
+		assertEquals(0, tokenRequest.priority());
 	}
 }

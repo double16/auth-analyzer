@@ -94,8 +94,8 @@ public class SettingTest extends AbstractTest {
 		assertEquals("5", Setting.Item.NUMBER_OF_THREADS.getDefaultValue());
 		assertEquals(Setting.Type.INTEGER, Setting.Item.NUMBER_OF_THREADS.getType());
 		assertEquals("Number of Threads (for Request Processing)", Setting.Item.NUMBER_OF_THREADS.getDescription());
-		assertEquals(1, Setting.Item.NUMBER_OF_THREADS.getRange().getMinimum());
-		assertEquals(50, Setting.Item.NUMBER_OF_THREADS.getRange().getMaximum());
+		assertEquals(1, Setting.Item.NUMBER_OF_THREADS.getRange().minimum());
+		assertEquals(50, Setting.Item.NUMBER_OF_THREADS.getRange().maximum());
 		assertEquals("token,code,user,mail,pass,key,csrf,xsrf",
 				Setting.Item.AUTOSET_PARAM_STATIC_PATTERNS.getDefaultValue());
 		assertEquals(Setting.Type.ARRAY, Setting.Item.AUTOSET_PARAM_STATIC_PATTERNS.getType());

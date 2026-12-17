@@ -10,7 +10,7 @@ public enum BypassConstants {
 		return this.name;
 	}
 
-	private BypassConstants(String name) {
+	BypassConstants(String name) {
 		this.name = name;
 	}
 

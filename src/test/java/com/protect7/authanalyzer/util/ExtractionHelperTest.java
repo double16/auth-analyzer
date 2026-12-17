@@ -488,12 +488,16 @@ public class ExtractionHelperTest extends AbstractTest {
 		// must not throw; both runs should yield a viewstate token
 		boolean found1 = false, found2 = false;
 		for (Token token : tokens1) {
-			if ("viewstate".equals(token.getName()))
+			if ("viewstate".equals(token.getName())) {
 				found1 = true;
+				break;
+			}
 		}
 		for (Token token : tokens2) {
-			if ("viewstate".equals(token.getName()))
+			if ("viewstate".equals(token.getName())) {
 				found2 = true;
+				break;
+			}
 		}
 		assertTrue(found1 && found2);
 	}
@@ -527,8 +531,10 @@ public class ExtractionHelperTest extends AbstractTest {
 
 		boolean csrfToken = false;
 		for (Token token : tokens) {
-			if ("csrf".equals(token.getName()))
+			if ("csrf".equals(token.getName())) {
 				csrfToken = true;
+				break;
+			}
 		}
 		assertTrue("expected a csrf token from JSON array response", csrfToken);
 	}

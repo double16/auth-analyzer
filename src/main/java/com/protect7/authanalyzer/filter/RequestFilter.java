@@ -63,21 +63,22 @@ public abstract class RequestFilter {
 	}
 
 	public String toJson() {
-		String json = "{\"filterIndex\":" + filterIndex + ",\"isSelected\":" + onOffButton.isSelected();
+		StringBuilder json = new StringBuilder(
+				"{\"filterIndex\":" + filterIndex + ",\"isSelected\":" + onOffButton.isSelected());
 		if (!hasStringLiterals()) {
-			json = json + "}";
+			json.append("}");
 		} else {
-			json = json + ",\"stringLiterals\":[";
+			json.append(",\"stringLiterals\":[");
 			for (int i = 0; i < getFilterStringLiterals().length; i++) {
 				if (i == getFilterStringLiterals().length - 1) {
-					json = json + "\"" + getFilterStringLiterals()[i] + "\"";
+					json.append("\"").append(getFilterStringLiterals()[i]).append("\"");
 				} else {
-					json = json + "\"" + getFilterStringLiterals()[i] + "\",";
+					json.append("\"").append(getFilterStringLiterals()[i]).append("\",");
 				}
 			}
-			json = json + "]}";
+			json.append("]}");
 		}
-		return json;
+		return json.toString();
 	}
 
 	public String getInfoText() {

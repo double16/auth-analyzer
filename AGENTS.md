@@ -8,9 +8,9 @@
 - Always run unit tests to verify changes.
 - Test both positive and negative scenarios.
 - Do not rename files without a valid technical reason.
-- Always run the Maven Spotless task (`mvn spotless:check`, or `mvn spotless:apply` when fixing) after changes are made to ensure good coding standards.
+- Always run the Maven Spotless task (`mvn spotless:apply` will check and fix) after changes are made to ensure good coding standards.
 - Always ensure the Maven build task is run after final changes (`mvn -B clean verify`).
-- 
+
 ## Explicit prohibitions what agents must NOT do
 - Do not bump major versions of core dependencies without approval.
 - Do not rename files without a valid technical reason.

@@ -26,12 +26,12 @@ import burp.api.montoya.http.message.requests.HttpRequest;
  */
 public class StubMontoyaApi implements MontoyaApi {
 
-	public final Map<String, String> preferencesMap = new HashMap<String, String>();
-	public final List<String> logOutput = new ArrayList<String>();
-	public final List<String> logError = new ArrayList<String>();
-	public final List<HttpRequestResponse> siteMapEntries = new ArrayList<HttpRequestResponse>();
+	public final Map<String, String> preferencesMap = new HashMap<>();
+	public final List<String> logOutput = new ArrayList<>();
+	public final List<String> logError = new ArrayList<>();
+	public final List<HttpRequestResponse> siteMapEntries = new ArrayList<>();
 	public boolean[] scopeInScope = {true};
-	public List<HttpRequestResponse> sendRequestResponses = new ArrayList<HttpRequestResponse>();
+	public List<HttpRequestResponse> sendRequestResponses = new ArrayList<>();
 
 	@Override
 	public Persistence persistence() {
@@ -219,23 +219,23 @@ public class StubMontoyaApi implements MontoyaApi {
 		return new SiteMap() {
 			@Override
 			public List<HttpRequestResponse> requestResponses(burp.api.montoya.sitemap.SiteMapFilter filter) {
-				return new ArrayList<HttpRequestResponse>(siteMapEntries);
+				return new ArrayList<>(siteMapEntries);
 			}
 
 			@Override
 			public List<HttpRequestResponse> requestResponses() {
-				return new ArrayList<HttpRequestResponse>(siteMapEntries);
+				return new ArrayList<>(siteMapEntries);
 			}
 
 			@Override
 			public List<burp.api.montoya.scanner.audit.issues.AuditIssue> issues(
 					burp.api.montoya.sitemap.SiteMapFilter filter) {
-				return new ArrayList<burp.api.montoya.scanner.audit.issues.AuditIssue>();
+				return new ArrayList<>();
 			}
 
 			@Override
 			public List<burp.api.montoya.scanner.audit.issues.AuditIssue> issues() {
-				return new ArrayList<burp.api.montoya.scanner.audit.issues.AuditIssue>();
+				return new ArrayList<>();
 			}
 
 			@Override
@@ -318,7 +318,7 @@ public class StubMontoyaApi implements MontoyaApi {
 				if (sendRequestResponses.isEmpty()) {
 					return HttpRequestResponse.httpRequestResponse(request, null);
 				}
-				HttpRequestResponse response = sendRequestResponses.remove(0);
+				HttpRequestResponse response = sendRequestResponses.removeFirst();
 				return response;
 			}
 
@@ -340,13 +340,13 @@ public class StubMontoyaApi implements MontoyaApi {
 
 			@Override
 			public List<HttpRequestResponse> sendRequests(List<HttpRequest> requests) {
-				return new ArrayList<HttpRequestResponse>();
+				return new ArrayList<>();
 			}
 
 			@Override
 			public List<HttpRequestResponse> sendRequests(List<HttpRequest> requests,
 					burp.api.montoya.http.HttpMode httpMode) {
-				return new ArrayList<HttpRequestResponse>();
+				return new ArrayList<>();
 			}
 
 			@Override

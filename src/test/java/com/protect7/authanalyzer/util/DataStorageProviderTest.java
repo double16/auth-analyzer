@@ -16,10 +16,7 @@ import com.google.gson.Gson;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-
-import com.protect7.authanalyzer.entities.MatchAndReplace;
 import com.protect7.authanalyzer.entities.Session;
-import com.protect7.authanalyzer.entities.Token;
 import com.protect7.authanalyzer.filter.OnlyProxyFilter;
 import com.protect7.authanalyzer.gui.util.HintCheckBox;
 import com.protect7.authanalyzer.support.AbstractTest;
@@ -41,8 +38,8 @@ public class DataStorageProviderTest extends AbstractTest {
 	}
 
 	private static Session makeSession(String name) {
-		return new Session(name, "X-Original: 1", false, "X-Remove: 2", false, false, null, false,
-				new ArrayList<Token>(), new ArrayList<MatchAndReplace>(), null);
+		return new Session(name, "X-Original: 1", false, "X-Remove: 2", false, false, null, false, new ArrayList<>(),
+				new ArrayList<>(), null);
 	}
 
 	@Test
@@ -98,7 +95,8 @@ public class DataStorageProviderTest extends AbstractTest {
 
 		StubMontoyaApi api = (StubMontoyaApi) AuthAnalyzerExtension.api;
 		assertEquals(1, api.siteMapEntries.size());
-		assertTrue(api.siteMapEntries.get(0).request().url().startsWith("https://authanalyzer.storage.local/settings"));
+		assertTrue(api.siteMapEntries.getFirst().request().url()
+				.startsWith("https://authanalyzer.storage.local/settings"));
 	}
 
 	@Test

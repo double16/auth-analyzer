@@ -16,7 +16,7 @@ public class PathFilter extends RequestFilter {
 		if (onOffButton.isSelected() && request.pathWithoutQuery() != null) {
 			String url = request.pathWithoutQuery().toLowerCase();
 			for (String stringLiteral : stringLiterals) {
-				if (url.contains(stringLiteral.toLowerCase()) && !stringLiteral.trim().equals("")) {
+				if (url.contains(stringLiteral.toLowerCase()) && !stringLiteral.trim().isEmpty()) {
 					incrementFiltered();
 					return true;
 				}

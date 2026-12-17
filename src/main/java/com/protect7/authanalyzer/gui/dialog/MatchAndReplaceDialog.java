@@ -4,10 +4,10 @@ import java.awt.Component;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.Insets;
-import java.awt.event.ActionEvent;
-import java.awt.event.ActionListener;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
+import java.io.Serial;
+import java.net.URL;
 import java.util.ArrayList;
 import java.util.Iterator;
 import javax.swing.ImageIcon;
@@ -25,6 +25,7 @@ import com.protect7.authanalyzer.gui.util.PlaceholderTextField;
 
 public class MatchAndReplaceDialog extends JDialog {
 
+	@Serial
 	private static final long serialVersionUID = 7866009243313757748L;
 	private final int TEXTFIELD_WIDH = 25;
 	private final JPanel listPanel = (JPanel) getContentPane();
@@ -45,14 +46,10 @@ public class MatchAndReplaceDialog extends JDialog {
 		listPanel.setLayout(new GridBagLayout());
 		listPanel.setBorder(new EmptyBorder(10, 10, 10, 10));
 
-		addEntryButton.addActionListener(new ActionListener() {
-
-			@Override
-			public void actionPerformed(ActionEvent e) {
-				addMatchAndReplace(matchInputText.getText(), replaceInputText.getText(), regexCheckBox.isSelected());
-				updateMatchAndReplaceList();
-				SwingUtilities.getWindowAncestor((Component) e.getSource()).pack();
-			}
+		addEntryButton.addActionListener(e -> {
+			addMatchAndReplace(matchInputText.getText(), replaceInputText.getText(), regexCheckBox.isSelected());
+			updateMatchAndReplaceList();
+			SwingUtilities.getWindowAncestor((Component) e.getSource()).pack();
 		});
 		updateMatchAndReplaceList();
 		setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
@@ -101,20 +98,17 @@ public class MatchAndReplaceDialog extends JDialog {
 		c.gridy++;
 		for (MatchAndReplace matchAndReplace : matchAndReplaceList) {
 			c.gridx = 0;
-			listPanel.add(getFormattedLabel((matchAndReplace.isRegex() ? "[regex] " : "") + matchAndReplace.getMatch()),
-					c);
+			listPanel.add(getFormattedLabel((matchAndReplace.regex() ? "[regex] " : "") + matchAndReplace.match()), c);
 			c.gridx = 1;
-			listPanel.add(getFormattedLabel(matchAndReplace.getReplace()), c);
+			listPanel.add(getFormattedLabel(matchAndReplace.replace()), c);
 			JButton deleteEntryBtn = new JButton();
-			deleteEntryBtn.setIcon(new ImageIcon(this.getClass().getClassLoader().getResource("delete.png")));
-			deleteEntryBtn.addActionListener(new ActionListener() {
-
-				@Override
-				public void actionPerformed(ActionEvent e) {
-					removeGivenMatch(matchAndReplace.getMatch());
-					updateMatchAndReplaceList();
-					SwingUtilities.getWindowAncestor((Component) e.getSource()).pack();
-				}
+			URL deleteImage = this.getClass().getClassLoader().getResource("delete.png");
+			assert deleteImage != null;
+			deleteEntryBtn.setIcon(new ImageIcon(deleteImage));
+			deleteEntryBtn.addActionListener(e -> {
+				removeGivenMatch(matchAndReplace.match());
+				updateMatchAndReplaceList();
+				SwingUtilities.getWindowAncestor((Component) e.getSource()).pack();
 			});
 			c.gridx = 2;
 			listPanel.add(deleteEntryBtn, c);
@@ -140,7 +134,7 @@ public class MatchAndReplaceDialog extends JDialog {
 	}
 
 	private void addMatchAndReplace(String matchText, String replaceText, boolean regex) {
-		if (!matchText.equals("") && !replaceText.equals("")) {
+		if (!matchText.isEmpty() && !replaceText.isEmpty()) {
 			removeGivenMatch(matchText);
 			matchAndReplaceList.add(new MatchAndReplace(matchText, replaceText, regex));
 		}
@@ -150,7 +144,7 @@ public class MatchAndReplaceDialog extends JDialog {
 		Iterator<MatchAndReplace> it = matchAndReplaceList.iterator();
 		while (it.hasNext()) {
 			MatchAndReplace m = it.next();
-			if (m.getMatch().equals(match)) {
+			if (m.match().equals(match)) {
 				it.remove();
 				return true;
 			}

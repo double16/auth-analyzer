@@ -26,7 +26,7 @@ public class DataStorageProvider {
 		for (Session session : CurrentConfig.getCurrentConfig().getSessions()) {
 			Gson gson = new GsonBuilder().setExclusionStrategies(session.getExclusionStrategy()).create();
 			String sessionJsonAsString = gson.toJson(session);
-			JsonObject sessionElement = new JsonParser().parse(sessionJsonAsString).getAsJsonObject();
+			JsonObject sessionElement = JsonParser.parseString(sessionJsonAsString).getAsJsonObject();
 			sessionElement.addProperty("name", session.getName());
 			sessionArray.add(sessionElement);
 		}
@@ -36,7 +36,7 @@ public class DataStorageProvider {
 
 		JsonArray filterArray = new JsonArray();
 		for (RequestFilter filter : CurrentConfig.getCurrentConfig().getRequestFilterList()) {
-			JsonObject filterElement = new JsonParser().parse(filter.toJson()).getAsJsonObject();
+			JsonObject filterElement = JsonParser.parseString(filter.toJson()).getAsJsonObject();
 			filterArray.add(filterElement);
 		}
 		sessionsObject.add("filters", filterArray);

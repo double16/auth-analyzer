@@ -13,7 +13,7 @@ public class RequestResponsePanel extends JTabbedPane {
 
 	private static final long serialVersionUID = 5940984512441844430L;
 	public final String TITLE_ORIGINAL = "Original";
-	private final HashMap<String, SessionTabbedPane> sessionTabbedPaneMap = new HashMap<String, SessionTabbedPane>();
+	private final HashMap<String, SessionTabbedPane> sessionTabbedPaneMap = new HashMap<>();
 	private final CenterPanel centerPanel;
 	private final int paneId;
 	private int selectedIndex = 0;

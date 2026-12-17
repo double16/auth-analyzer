@@ -16,7 +16,7 @@ public class MethodFilter extends RequestFilter {
 		if (onOffButton.isSelected()) {
 			String requestMethod = request.method();
 			for (String method : stringLiterals) {
-				if (requestMethod.toLowerCase().equals(method.toLowerCase()) && !method.trim().equals("")) {
+				if (requestMethod.toLowerCase().equals(method.toLowerCase()) && !method.trim().isEmpty()) {
 					incrementFiltered();
 					return true;
 				}

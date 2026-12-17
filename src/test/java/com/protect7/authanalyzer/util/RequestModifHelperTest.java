@@ -2,7 +2,6 @@ package com.protect7.authanalyzer.util;
 
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.assertEquals;
 
@@ -17,7 +16,6 @@ import burp.AuthAnalyzerExtension;
 import burp.api.montoya.core.ByteArray;
 import burp.api.montoya.http.HttpService;
 import burp.api.montoya.http.message.requests.HttpRequest;
-import burp.api.montoya.http.message.responses.HttpResponse;
 
 import com.protect7.authanalyzer.entities.MatchAndReplace;
 import com.protect7.authanalyzer.entities.Session;
@@ -51,23 +49,23 @@ public class RequestModifHelperTest extends AbstractTest {
 
 	@Test
 	public void getModifiedHeadersReplacesInsertedHeader() {
-		Session session = makeSession("s", new ArrayList<Token>(), new ArrayList<MatchAndReplace>());
+		Session session = makeSession("s", new ArrayList<>(), new ArrayList<>());
 		String headersToReplace = "X-Test: $$mytoken$$";
 		session.setHeadersToReplace(headersToReplace);
 
 		Token token = token("mytoken", "abc", EnumSet.of(TokenLocation.BODY));
 		// need the header to contain the insertion point for the token name
 		// (the header "X-Test: $$mytoken$$" embeds "$$mytoken$$" -> replace with "abc")
-		List<String> lines = new ArrayList<String>();
+		List<String> lines = new ArrayList<>();
 		lines.add("GET / HTTP/1.1");
 		lines.add("X-Test: $$mytoken$$");
 
 		// simulate: headerToReplace list comes from session; token must be visible to
 		// getModifiedHeaders
-		ArrayList<Token> tokens = new ArrayList<Token>();
+		ArrayList<Token> tokens = new ArrayList<>();
 		tokens.add(token);
-		Session sessionWithToken = new Session("s", "", false, "", false, false, null, false, tokens,
-				new ArrayList<MatchAndReplace>(), null);
+		Session sessionWithToken = new Session("s", "", false, "", false, false, null, false, tokens, new ArrayList<>(),
+				null);
 		sessionWithToken.setHeadersToReplace("X-Test: $$mytoken$$");
 
 		List<String> modified = RequestModifHelper.getModifiedHeaders(lines, sessionWithToken);
@@ -77,12 +75,12 @@ public class RequestModifHelperTest extends AbstractTest {
 
 	@Test
 	public void getModifiedHeadersRemovesConfiguredHeadersByKey() {
-		ArrayList<Token> tokens = new ArrayList<Token>();
+		ArrayList<Token> tokens = new ArrayList<>();
 		Session session = new Session("s", "", true, "X-Remove: x\r\nX-Other: y", false, false, null, false, tokens,
-				new ArrayList<MatchAndReplace>(), null);
+				new ArrayList<>(), null);
 		session.setRemoveHeaders(true);
 
-		List<String> lines = new ArrayList<String>();
+		List<String> lines = new ArrayList<>();
 		lines.add("GET / HTTP/1.1");
 		lines.add("X-Remove: 1");
 		lines.add("X-Other: 2");
@@ -96,35 +94,35 @@ public class RequestModifHelperTest extends AbstractTest {
 
 	@Test
 	public void getModifiedHeadersSwitchesMethodToOptionsWhenCorsTested() {
-		Session session = makeSession("s", new ArrayList<Token>(), new ArrayList<MatchAndReplace>());
+		Session session = makeSession("s", new ArrayList<>(), new ArrayList<>());
 		session.setTestCors(true);
 
-		List<String> lines = new ArrayList<String>();
+		List<String> lines = new ArrayList<>();
 		lines.add("GET /path HTTP/1.1");
 
 		List<String> modified = RequestModifHelper.getModifiedHeaders(lines, session);
-		assertEquals("OPTIONS /path HTTP/1.1", modified.get(0));
+		assertEquals("OPTIONS /path HTTP/1.1", modified.getFirst());
 	}
 
 	@Test
 	public void getModifiedHeadersReplacesTokenInPath() {
-		ArrayList<Token> tokens = new ArrayList<Token>();
+		ArrayList<Token> tokens = new ArrayList<>();
 		tokens.add(token("mytoken", "abc123", EnumSet.of(TokenLocation.PATH)));
-		Session session = makeSession("s", tokens, new ArrayList<MatchAndReplace>());
+		Session session = makeSession("s", tokens, new ArrayList<>());
 
-		List<String> lines = new ArrayList<String>();
+		List<String> lines = new ArrayList<>();
 		lines.add("GET /mytoken/abc/xyz HTTP/1.1");
 
 		List<String> modified = RequestModifHelper.getModifiedHeaders(lines, session);
 		assertEquals(1, modified.size());
-		assertEquals("GET /mytoken/abc123/xyz HTTP/1.1", modified.get(0));
+		assertEquals("GET /mytoken/abc123/xyz HTTP/1.1", modified.getFirst());
 	}
 
 	@Test
 	public void getModifiedRequestReplacesUrlParameter() {
-		ArrayList<Token> tokens = new ArrayList<Token>();
+		ArrayList<Token> tokens = new ArrayList<>();
 		tokens.add(token("token", "new-value", EnumSet.of(TokenLocation.URL)));
-		Session session = makeSession("s", tokens, new ArrayList<MatchAndReplace>());
+		Session session = makeSession("s", tokens, new ArrayList<>());
 
 		HttpRequest request = makeRequest("GET /path?token=old&other=1 HTTP/1.1\r\n\r\n");
 		HttpRequest modified = RequestModifHelper.getModifiedRequest(request, session, new TokenPriority());
@@ -136,9 +134,9 @@ public class RequestModifHelperTest extends AbstractTest {
 
 	@Test
 	public void getModifiedRequestReplacesBodyParameter() {
-		ArrayList<Token> tokens = new ArrayList<Token>();
+		ArrayList<Token> tokens = new ArrayList<>();
 		tokens.add(token("token", "new-value", EnumSet.of(TokenLocation.BODY)));
-		Session session = makeSession("s", tokens, new ArrayList<MatchAndReplace>());
+		Session session = makeSession("s", tokens, new ArrayList<>());
 
 		HttpRequest request = makeRequest(
 				"POST / HTTP/1.1\r\nContent-Type: application/x-www-form-urlencoded\r\nContent-Length: 20\r\n\r\ntoken=old&other=1");
@@ -150,13 +148,12 @@ public class RequestModifHelperTest extends AbstractTest {
 
 	@Test
 	public void getModifiedRequestReplacesAliasNamedParameter() {
-		ArrayList<Token> tokens = new ArrayList<Token>();
-		Token token = token("secret", "new-value", EnumSet.of(TokenLocation.BODY));
-		token = new TokenBuilder().setName("secret").setValue("new-value")
+		ArrayList<Token> tokens = new ArrayList<>();
+		Token token = new TokenBuilder().setName("secret").setValue("new-value")
 				.setTokenLocationSet(EnumSet.of(TokenLocation.BODY)).setIsUrlEncoded(false).setAliases("real-name")
 				.build();
 		tokens.add(token);
-		Session session = makeSession("s", tokens, new ArrayList<MatchAndReplace>());
+		Session session = makeSession("s", tokens, new ArrayList<>());
 
 		HttpRequest request = makeRequest(
 				"POST / HTTP/1.1\r\nContent-Type: application/x-www-form-urlencoded\r\nContent-Length: 24\r\n\r\nreal-name=old&other=1");
@@ -167,12 +164,12 @@ public class RequestModifHelperTest extends AbstractTest {
 
 	@Test
 	public void getModifiedRequestWildcardReplacesAllParameters() {
-		ArrayList<Token> tokens = new ArrayList<Token>();
+		ArrayList<Token> tokens = new ArrayList<>();
 		Token wildcard = new TokenBuilder().setName("*").setValue("replaced")
 				.setTokenLocationSet(EnumSet.allOf(TokenLocation.class)).setIsUrlEncoded(false).setIsStaticValue(true)
 				.build();
 		tokens.add(wildcard);
-		Session session = makeSession("s", tokens, new ArrayList<MatchAndReplace>());
+		Session session = makeSession("s", tokens, new ArrayList<>());
 
 		HttpRequest request = makeRequest("GET /?token=old&other=other HTTP/1.1\r\n\r\n");
 		HttpRequest modified = RequestModifHelper.getModifiedRequest(request, session, new TokenPriority());
@@ -184,11 +181,11 @@ public class RequestModifHelperTest extends AbstractTest {
 
 	@Test
 	public void getModifiedRequestRemovesParameter() {
-		ArrayList<Token> tokens = new ArrayList<Token>();
+		ArrayList<Token> tokens = new ArrayList<>();
 		Token token = new TokenBuilder().setName("token").setValue(null)
 				.setTokenLocationSet(EnumSet.of(TokenLocation.URL)).setIsUrlEncoded(false).setIsRemove(true).build();
 		tokens.add(token);
-		Session session = makeSession("s", tokens, new ArrayList<MatchAndReplace>());
+		Session session = makeSession("s", tokens, new ArrayList<>());
 
 		HttpRequest request = makeRequest("GET /path?token=old&other=1 HTTP/1.1\r\n\r\n");
 		HttpRequest modified = RequestModifHelper.getModifiedRequest(request, session, new TokenPriority());
@@ -199,12 +196,12 @@ public class RequestModifHelperTest extends AbstractTest {
 
 	@Test
 	public void getModifiedRequestAddsMissingUrlParameter() {
-		ArrayList<Token> tokens = new ArrayList<Token>();
+		ArrayList<Token> tokens = new ArrayList<>();
 		Token token = new TokenBuilder().setName("token").setValue("new-value")
 				.setTokenLocationSet(EnumSet.of(TokenLocation.URL)).setIsUrlEncoded(false).setIsAddIfNotExists(true)
 				.build();
 		tokens.add(token);
-		Session session = makeSession("s", tokens, new ArrayList<MatchAndReplace>());
+		Session session = makeSession("s", tokens, new ArrayList<>());
 
 		HttpRequest request = makeRequest("GET /path?other=1 HTTP/1.1\r\n\r\n");
 		HttpRequest modified = RequestModifHelper.getModifiedRequest(request, session, new TokenPriority());
@@ -215,11 +212,11 @@ public class RequestModifHelperTest extends AbstractTest {
 
 	@Test
 	public void getModifiedRequestReplacesJsonBodyParameter() {
-		ArrayList<Token> tokens = new ArrayList<Token>();
+		ArrayList<Token> tokens = new ArrayList<>();
 		Token token = new TokenBuilder().setName("csrf").setValue("secret")
 				.setTokenLocationSet(EnumSet.of(TokenLocation.JSON)).setIsUrlEncoded(false).build();
 		tokens.add(token);
-		Session session = makeSession("s", tokens, new ArrayList<MatchAndReplace>());
+		Session session = makeSession("s", tokens, new ArrayList<>());
 
 		HttpRequest request = makeRequest(
 				"POST / HTTP/1.1\r\nContent-Type: application/json\r\nContent-Length: 40\r\n\r\n{\"csrf\":\"old\",\"other\":\"x\"}");
@@ -231,11 +228,11 @@ public class RequestModifHelperTest extends AbstractTest {
 
 	@Test
 	public void getModifiedRequestRemovesJsonBodyParameter() {
-		ArrayList<Token> tokens = new ArrayList<Token>();
+		ArrayList<Token> tokens = new ArrayList<>();
 		Token token = new TokenBuilder().setName("csrf").setValue(null)
 				.setTokenLocationSet(EnumSet.of(TokenLocation.JSON)).setIsUrlEncoded(false).setIsRemove(true).build();
 		tokens.add(token);
-		Session session = makeSession("s", tokens, new ArrayList<MatchAndReplace>());
+		Session session = makeSession("s", tokens, new ArrayList<>());
 
 		HttpRequest request = makeRequest(
 				"POST / HTTP/1.1\r\nContent-Type: application/json\r\nContent-Length: 40\r\n\r\n{\"csrf\":\"old\",\"other\":\"x\"}");
@@ -247,12 +244,12 @@ public class RequestModifHelperTest extends AbstractTest {
 
 	@Test
 	public void getModifiedRequestAddsMissingJsonParameter() {
-		ArrayList<Token> tokens = new ArrayList<Token>();
+		ArrayList<Token> tokens = new ArrayList<>();
 		Token token = new TokenBuilder().setName("csrf").setValue("secret")
 				.setTokenLocationSet(EnumSet.of(TokenLocation.JSON)).setIsUrlEncoded(false).setIsAddIfNotExists(true)
 				.build();
 		tokens.add(token);
-		Session session = makeSession("s", tokens, new ArrayList<MatchAndReplace>());
+		Session session = makeSession("s", tokens, new ArrayList<>());
 
 		HttpRequest request = makeRequest(
 				"POST / HTTP/1.1\r\nContent-Type: application/json\r\nContent-Length: 30\r\n\r\n{\"other\":\"x\"}");
@@ -263,9 +260,9 @@ public class RequestModifHelperTest extends AbstractTest {
 
 	@Test
 	public void getModifiedRequestAppliesMatchAndReplace() {
-		ArrayList<MatchAndReplace> macros = new ArrayList<MatchAndReplace>();
+		ArrayList<MatchAndReplace> macros = new ArrayList<>();
 		macros.add(new MatchAndReplace("old", "new"));
-		Session session = makeSession("s", new ArrayList<Token>(), macros);
+		Session session = makeSession("s", new ArrayList<>(), macros);
 
 		HttpRequest request = makeRequest("GET /oldpath?token=old&other=1 HTTP/1.1\r\n\r\n");
 		HttpRequest modified = RequestModifHelper.getModifiedRequest(request, session, new TokenPriority());
@@ -276,9 +273,9 @@ public class RequestModifHelperTest extends AbstractTest {
 
 	@Test
 	public void getModifiedRequestDoesNotMatchJsonWhenBodyIsNotJson() {
-		ArrayList<Token> tokens = new ArrayList<Token>();
+		ArrayList<Token> tokens = new ArrayList<>();
 		tokens.add(token("token", "new", EnumSet.of(TokenLocation.JSON)));
-		Session session = makeSession("s", tokens, new ArrayList<MatchAndReplace>());
+		Session session = makeSession("s", tokens, new ArrayList<>());
 
 		HttpRequest request = makeRequest(
 				"POST / HTTP/1.1\r\nContent-Type: application/json\r\nContent-Length: 30\r\n\r\nnot a json body");
@@ -294,10 +291,9 @@ public class RequestModifHelperTest extends AbstractTest {
 				.setTokenLocationSet(EnumSet.of(TokenLocation.JSON)).setIsUrlEncoded(false).build();
 		HttpRequest request = makeRequest(
 				"POST / HTTP/1.1\r\nContent-Type: application/json\r\nContent-Length: 30\r\n\r\n{\"num\":0}");
-		List<String> tokens = new ArrayList<String>(); // unused
-		ArrayList<Token> tokenList = new ArrayList<Token>();
+		ArrayList<Token> tokenList = new ArrayList<>();
 		tokenList.add(intToken);
-		Session session = makeSession("s", tokenList, new ArrayList<MatchAndReplace>());
+		Session session = makeSession("s", tokenList, new ArrayList<>());
 		HttpRequest modified = RequestModifHelper.getModifiedRequest(request, session, new TokenPriority());
 		assertNotNull(modified);
 		assertTrue(modified.bodyToString().contains("42"));
@@ -305,9 +301,9 @@ public class RequestModifHelperTest extends AbstractTest {
 		// boolean value
 		Token boolToken = new TokenBuilder().setName("flag").setValue("true")
 				.setTokenLocationSet(EnumSet.of(TokenLocation.JSON)).setIsUrlEncoded(false).build();
-		tokenList = new ArrayList<Token>();
+		tokenList = new ArrayList<>();
 		tokenList.add(boolToken);
-		session = makeSession("s", tokenList, new ArrayList<MatchAndReplace>());
+		session = makeSession("s", tokenList, new ArrayList<>());
 		request = makeRequest(
 				"POST / HTTP/1.1\r\nContent-Type: application/json\r\nContent-Length: 30\r\n\r\n{\"flag\":false}");
 		modified = RequestModifHelper.getModifiedRequest(request, session, new TokenPriority());
@@ -317,9 +313,9 @@ public class RequestModifHelperTest extends AbstractTest {
 		// null value
 		Token nullToken = new TokenBuilder().setName("nullish").setValue("null")
 				.setTokenLocationSet(EnumSet.of(TokenLocation.JSON)).setIsUrlEncoded(false).build();
-		tokenList = new ArrayList<Token>();
+		tokenList = new ArrayList<>();
 		tokenList.add(nullToken);
-		session = makeSession("s", tokenList, new ArrayList<MatchAndReplace>());
+		session = makeSession("s", tokenList, new ArrayList<>());
 		request = makeRequest(
 				"POST / HTTP/1.1\r\nContent-Type: application/json\r\nContent-Length: 30\r\n\r\n{\"nullish\":\"x\"}");
 		modified = RequestModifHelper.getModifiedRequest(request, session, new TokenPriority());
@@ -329,9 +325,9 @@ public class RequestModifHelperTest extends AbstractTest {
 
 	@Test
 	public void tokenPriorityIncrementsOnReplace() {
-		ArrayList<Token> tokens = new ArrayList<Token>();
+		ArrayList<Token> tokens = new ArrayList<>();
 		tokens.add(token("token", "new-value", EnumSet.of(TokenLocation.URL)));
-		Session session = makeSession("s", tokens, new ArrayList<MatchAndReplace>());
+		Session session = makeSession("s", tokens, new ArrayList<>());
 
 		TokenPriority priority = new TokenPriority();
 		HttpRequest request = makeRequest("GET /path?token=old HTTP/1.1\r\n\r\n");
@@ -341,68 +337,68 @@ public class RequestModifHelperTest extends AbstractTest {
 
 	@Test
 	public void getModifiedHeadersKeepsAppendixWhenPathContainsQuery() {
-		ArrayList<Token> tokens = new ArrayList<Token>();
+		ArrayList<Token> tokens = new ArrayList<>();
 		tokens.add(token("mytoken", "abc123", EnumSet.of(TokenLocation.PATH)));
-		Session session = makeSession("s", tokens, new ArrayList<MatchAndReplace>());
+		Session session = makeSession("s", tokens, new ArrayList<>());
 
-		List<String> lines = new ArrayList<String>();
+		List<String> lines = new ArrayList<>();
 		lines.add("GET /mytoken/abc/xyz?a=b HTTP/1.1");
 
 		List<String> modified = RequestModifHelper.getModifiedHeaders(lines, session);
-		assertEquals("GET /mytoken/abc123/xyz?a=b HTTP/1.1", modified.get(0));
+		assertEquals("GET /mytoken/abc123/xyz?a=b HTTP/1.1", modified.getFirst());
 	}
 
 	@Test
 	public void getModifiedHeadersReplacesCaseSensitiveTokenInPath() {
-		ArrayList<Token> tokens = new ArrayList<Token>();
+		ArrayList<Token> tokens = new ArrayList<>();
 		tokens.add(new TokenBuilder().setName("MyToken").setValue("abc123")
 				.setTokenLocationSet(EnumSet.of(TokenLocation.PATH)).setIsUrlEncoded(false)
 				.setIsCaseSensitiveTokenName(true).build());
-		Session session = makeSession("s", tokens, new ArrayList<MatchAndReplace>());
+		Session session = makeSession("s", tokens, new ArrayList<>());
 
-		List<String> lines = new ArrayList<String>();
+		List<String> lines = new ArrayList<>();
 		lines.add("GET /MyToken/xyz HTTP/1.1");
 
 		List<String> modified = RequestModifHelper.getModifiedHeaders(lines, session);
-		assertEquals("GET /MyToken/abc123 HTTP/1.1", modified.get(0));
+		assertEquals("GET /MyToken/abc123 HTTP/1.1", modified.getFirst());
 	}
 
 	@Test
 	public void getModifiedHeadersReplacesSemicolonSyntaxPathParameter() {
-		ArrayList<Token> tokens = new ArrayList<Token>();
+		ArrayList<Token> tokens = new ArrayList<>();
 		tokens.add(token("mytoken", "abc", EnumSet.of(TokenLocation.PATH)));
-		Session session = makeSession("s", tokens, new ArrayList<MatchAndReplace>());
+		Session session = makeSession("s", tokens, new ArrayList<>());
 
-		List<String> lines = new ArrayList<String>();
+		List<String> lines = new ArrayList<>();
 		lines.add("GET /path;mytoken=old;next HTTP/1.1");
 
 		List<String> modified = RequestModifHelper.getModifiedHeaders(lines, session);
-		assertEquals("GET /path;mytoken=abc;next HTTP/1.1", modified.get(0));
+		assertEquals("GET /path;mytoken=abc;next HTTP/1.1", modified.getFirst());
 	}
 
 	@Test
 	public void getModifiedHeadersDoesNotReplacePathTokenWithNullValue() {
-		ArrayList<Token> tokens = new ArrayList<Token>();
+		ArrayList<Token> tokens = new ArrayList<>();
 		tokens.add(new TokenBuilder().setName("mytoken").setValue(null)
 				.setTokenLocationSet(EnumSet.of(TokenLocation.PATH)).setIsUrlEncoded(false).build());
-		Session session = makeSession("s", tokens, new ArrayList<MatchAndReplace>());
+		Session session = makeSession("s", tokens, new ArrayList<>());
 
-		List<String> lines = new ArrayList<String>();
+		List<String> lines = new ArrayList<>();
 		lines.add("GET /mytoken/xyz HTTP/1.1");
 
 		List<String> modified = RequestModifHelper.getModifiedHeaders(lines, session);
-		assertEquals("GET /mytoken/xyz HTTP/1.1", modified.get(0));
+		assertEquals("GET /mytoken/xyz HTTP/1.1", modified.getFirst());
 	}
 
 	@Test
 	public void getModifiedHeadersKeepsOriginalHeaderForInsertionPointWithNullValue() {
-		ArrayList<Token> tokens = new ArrayList<Token>();
+		ArrayList<Token> tokens = new ArrayList<>();
 		tokens.add(new TokenBuilder().setName("mytoken").setValue(null)
 				.setTokenLocationSet(EnumSet.of(TokenLocation.BODY)).setIsUrlEncoded(false).build());
-		Session session = makeSession("s", tokens, new ArrayList<MatchAndReplace>());
+		Session session = makeSession("s", tokens, new ArrayList<>());
 		session.setHeadersToReplace("X-Test: $$mytoken$$");
 
-		List<String> lines = new ArrayList<String>();
+		List<String> lines = new ArrayList<>();
 		lines.add("GET / HTTP/1.1");
 
 		List<String> modified = RequestModifHelper.getModifiedHeaders(lines, session);
@@ -411,11 +407,11 @@ public class RequestModifHelperTest extends AbstractTest {
 
 	@Test
 	public void getModifiedHeadersReplacesDuplicateKeyHeadersByFirstOccurrence() {
-		ArrayList<Token> tokens = new ArrayList<Token>();
-		Session session = makeSession("s", tokens, new ArrayList<MatchAndReplace>());
+		ArrayList<Token> tokens = new ArrayList<>();
+		Session session = makeSession("s", tokens, new ArrayList<>());
 		session.setHeadersToReplace("X-Test: a\r\nX-Test: b");
 
-		List<String> lines = new ArrayList<String>();
+		List<String> lines = new ArrayList<>();
 		lines.add("GET / HTTP/1.1");
 		lines.add("X-Test: old");
 
@@ -425,11 +421,11 @@ public class RequestModifHelperTest extends AbstractTest {
 
 	@Test
 	public void getModifiedRequestReplacesCaseInsensitiveUrlParameter() {
-		ArrayList<Token> tokens = new ArrayList<Token>();
+		ArrayList<Token> tokens = new ArrayList<>();
 		tokens.add(new TokenBuilder().setName("token").setValue("new-value")
 				.setTokenLocationSet(EnumSet.of(TokenLocation.URL)).setIsUrlEncoded(false)
 				.setIsCaseSensitiveTokenName(false).build());
-		Session session = makeSession("s", tokens, new ArrayList<MatchAndReplace>());
+		Session session = makeSession("s", tokens, new ArrayList<>());
 
 		HttpRequest request = makeRequest("GET /?TOKEN=old HTTP/1.1\r\n\r\n");
 		HttpRequest modified = RequestModifHelper.getModifiedRequest(request, session, new TokenPriority());
@@ -439,11 +435,11 @@ public class RequestModifHelperTest extends AbstractTest {
 
 	@Test
 	public void getModifiedRequestDoesNotWildcardReplaceWhenNotStatic() {
-		ArrayList<Token> tokens = new ArrayList<Token>();
+		ArrayList<Token> tokens = new ArrayList<>();
 		tokens.add(new TokenBuilder().setName("*").setValue("replaced")
 				.setTokenLocationSet(EnumSet.allOf(TokenLocation.class)).setIsUrlEncoded(false).setIsStaticValue(false)
 				.build());
-		Session session = makeSession("s", tokens, new ArrayList<MatchAndReplace>());
+		Session session = makeSession("s", tokens, new ArrayList<>());
 
 		HttpRequest request = makeRequest("GET /?token=old&other=other HTTP/1.1\r\n\r\n");
 		HttpRequest modified = RequestModifHelper.getModifiedRequest(request, session, new TokenPriority());
@@ -454,11 +450,11 @@ public class RequestModifHelperTest extends AbstractTest {
 
 	@Test
 	public void getModifiedRequestAddsMissingBodyParameter() {
-		ArrayList<Token> tokens = new ArrayList<Token>();
+		ArrayList<Token> tokens = new ArrayList<>();
 		tokens.add(new TokenBuilder().setName("token").setValue("new-value")
 				.setTokenLocationSet(EnumSet.of(TokenLocation.BODY)).setIsUrlEncoded(false).setIsAddIfNotExists(true)
 				.build());
-		Session session = makeSession("s", tokens, new ArrayList<MatchAndReplace>());
+		Session session = makeSession("s", tokens, new ArrayList<>());
 
 		HttpRequest request = makeRequest(
 				"POST / HTTP/1.1\r\nContent-Type: application/x-www-form-urlencoded\r\nContent-Length: 11\r\n\r\nother=1");
@@ -469,11 +465,11 @@ public class RequestModifHelperTest extends AbstractTest {
 
 	@Test
 	public void getModifiedRequestAddsMissingMultipartBodyParameter() {
-		ArrayList<Token> tokens = new ArrayList<Token>();
+		ArrayList<Token> tokens = new ArrayList<>();
 		tokens.add(new TokenBuilder().setName("token").setValue("new-value")
 				.setTokenLocationSet(EnumSet.of(TokenLocation.BODY)).setIsUrlEncoded(false).setIsAddIfNotExists(true)
 				.build());
-		Session session = makeSession("s", tokens, new ArrayList<MatchAndReplace>());
+		Session session = makeSession("s", tokens, new ArrayList<>());
 
 		HttpRequest request = makeRequest(
 				"POST / HTTP/1.1\r\nContent-Type: multipart/form-data; boundary=----boundary\r\nContent-Length: 20\r\n\r\n--boundary\r\n");
@@ -484,10 +480,10 @@ public class RequestModifHelperTest extends AbstractTest {
 
 	@Test
 	public void getModifiedRequestRemovesBodyParameter() {
-		ArrayList<Token> tokens = new ArrayList<Token>();
+		ArrayList<Token> tokens = new ArrayList<>();
 		tokens.add(new TokenBuilder().setName("token").setValue(null)
 				.setTokenLocationSet(EnumSet.of(TokenLocation.BODY)).setIsUrlEncoded(false).setIsRemove(true).build());
-		Session session = makeSession("s", tokens, new ArrayList<MatchAndReplace>());
+		Session session = makeSession("s", tokens, new ArrayList<>());
 
 		HttpRequest request = makeRequest(
 				"POST / HTTP/1.1\r\nContent-Type: application/x-www-form-urlencoded\r\nContent-Length: 22\r\n\r\ntoken=old&other=1");
@@ -499,10 +495,10 @@ public class RequestModifHelperTest extends AbstractTest {
 
 	@Test
 	public void getModifiedJsonRequestLeavesRequestUnchangedWhenValueNullAndNotRemove() {
-		ArrayList<Token> tokens = new ArrayList<Token>();
+		ArrayList<Token> tokens = new ArrayList<>();
 		tokens.add(new TokenBuilder().setName("csrf").setValue(null).setTokenLocationSet(EnumSet.of(TokenLocation.JSON))
 				.setIsUrlEncoded(false).build());
-		Session session = makeSession("s", tokens, new ArrayList<MatchAndReplace>());
+		Session session = makeSession("s", tokens, new ArrayList<>());
 
 		HttpRequest request = makeRequest(
 				"POST / HTTP/1.1\r\nContent-Type: application/json\r\nContent-Length: 30\r\n\r\n{\"csrf\":\"old\"}");
@@ -513,11 +509,11 @@ public class RequestModifHelperTest extends AbstractTest {
 
 	@Test
 	public void getModifiedJsonRequestRecursesIntoNestedObjects() {
-		ArrayList<Token> tokens = new ArrayList<Token>();
+		ArrayList<Token> tokens = new ArrayList<>();
 		tokens.add(new TokenBuilder().setName("csrf").setValue("secret")
 				.setTokenLocationSet(EnumSet.of(TokenLocation.JSON)).setIsUrlEncoded(false).setIsAddIfNotExists(true)
 				.build());
-		Session session = makeSession("s", tokens, new ArrayList<MatchAndReplace>());
+		Session session = makeSession("s", tokens, new ArrayList<>());
 
 		HttpRequest request = makeRequest(
 				"POST / HTTP/1.1\r\nContent-Type: application/json\r\nContent-Length: 50\r\n\r\n{\"wrapper\":{\"csrf\":\"old\"}}");
@@ -529,11 +525,11 @@ public class RequestModifHelperTest extends AbstractTest {
 
 	@Test
 	public void getModifiedJsonRequestRecursesIntoArrayElements() {
-		ArrayList<Token> tokens = new ArrayList<Token>();
+		ArrayList<Token> tokens = new ArrayList<>();
 		tokens.add(new TokenBuilder().setName("csrf").setValue("secret")
 				.setTokenLocationSet(EnumSet.of(TokenLocation.JSON)).setIsUrlEncoded(false).setIsAddIfNotExists(true)
 				.build());
-		Session session = makeSession("s", tokens, new ArrayList<MatchAndReplace>());
+		Session session = makeSession("s", tokens, new ArrayList<>());
 
 		HttpRequest request = makeRequest(
 				"POST / HTTP/1.1\r\nContent-Type: application/json\r\nContent-Length: 60\r\n\r\n[{\"csrf\":\"old\"}]");
@@ -544,11 +540,11 @@ public class RequestModifHelperTest extends AbstractTest {
 
 	@Test
 	public void getModifiedJsonRequestMatchesCaseInsensitiveKey() {
-		ArrayList<Token> tokens = new ArrayList<Token>();
+		ArrayList<Token> tokens = new ArrayList<>();
 		tokens.add(new TokenBuilder().setName("csrf").setValue("secret")
 				.setTokenLocationSet(EnumSet.of(TokenLocation.JSON)).setIsUrlEncoded(false)
 				.setIsCaseSensitiveTokenName(false).build());
-		Session session = makeSession("s", tokens, new ArrayList<MatchAndReplace>());
+		Session session = makeSession("s", tokens, new ArrayList<>());
 
 		HttpRequest request = makeRequest(
 				"POST / HTTP/1.1\r\nContent-Type: application/json\r\nContent-Length: 30\r\n\r\n{\"CSRF\":\"old\"}");
@@ -559,9 +555,9 @@ public class RequestModifHelperTest extends AbstractTest {
 
 	@Test
 	public void getModifiedRequestAppliesRegexMatchAndReplace() {
-		ArrayList<MatchAndReplace> macros = new ArrayList<MatchAndReplace>();
+		ArrayList<MatchAndReplace> macros = new ArrayList<>();
 		macros.add(new MatchAndReplace("token-(\\d+)", "token-$1-x", true));
-		Session session = makeSession("s", new ArrayList<Token>(), macros);
+		Session session = makeSession("s", new ArrayList<>(), macros);
 
 		HttpRequest request = makeRequest("GET /path?token-123&other=1 HTTP/1.1\r\n\r\n");
 		HttpRequest modified = RequestModifHelper.getModifiedRequest(request, session, new TokenPriority());
@@ -571,10 +567,10 @@ public class RequestModifHelperTest extends AbstractTest {
 
 	@Test
 	public void getModifiedRequestWithInvalidRegexFallsBackToStringMatch() {
-		ArrayList<MatchAndReplace> macros = new ArrayList<MatchAndReplace>();
+		ArrayList<MatchAndReplace> macros = new ArrayList<>();
 		macros.add(new MatchAndReplace("([invalid", "x", true));
 		macros.add(new MatchAndReplace("old", "new", false));
-		Session session = makeSession("s", new ArrayList<Token>(), macros);
+		Session session = makeSession("s", new ArrayList<>(), macros);
 
 		HttpRequest request = makeRequest("GET /old HTTP/1.1\r\n\r\n");
 		HttpRequest modified = RequestModifHelper.getModifiedRequest(request, session, new TokenPriority());
@@ -585,10 +581,10 @@ public class RequestModifHelperTest extends AbstractTest {
 	@Test
 	public void getModifiedRequestReplacesLongCookieValue() {
 		String longValue = "v".repeat(500);
-		ArrayList<Token> tokens = new ArrayList<Token>();
+		ArrayList<Token> tokens = new ArrayList<>();
 		tokens.add(new TokenBuilder().setName("session").setValue(longValue)
 				.setTokenLocationSet(EnumSet.of(TokenLocation.COOKIE)).setIsUrlEncoded(false).build());
-		Session session = makeSession("s", tokens, new ArrayList<MatchAndReplace>());
+		Session session = makeSession("s", tokens, new ArrayList<>());
 
 		HttpRequest request = makeRequest("GET /path HTTP/1.1\r\nCookie: session=short; other=1\r\n\r\n");
 		HttpRequest modified = RequestModifHelper.getModifiedRequest(request, session, new TokenPriority());
@@ -602,11 +598,11 @@ public class RequestModifHelperTest extends AbstractTest {
 
 	@Test
 	public void getModifiedRequestRemovesCookie() {
-		ArrayList<Token> tokens = new ArrayList<Token>();
+		ArrayList<Token> tokens = new ArrayList<>();
 		tokens.add(new TokenBuilder().setName("session").setValue(null)
 				.setTokenLocationSet(EnumSet.of(TokenLocation.COOKIE)).setIsRemove(true).setIsUrlEncoded(false)
 				.build());
-		Session session = makeSession("s", tokens, new ArrayList<MatchAndReplace>());
+		Session session = makeSession("s", tokens, new ArrayList<>());
 
 		HttpRequest request = makeRequest("GET /path HTTP/1.1\r\nCookie: session=abc; other=1\r\n\r\n");
 		HttpRequest modified = RequestModifHelper.getModifiedRequest(request, session, new TokenPriority());
@@ -620,10 +616,10 @@ public class RequestModifHelperTest extends AbstractTest {
 	@Test
 	public void getModifiedRequestReplacesLongCookieValueWhenNotFirst() {
 		String longValue = "v".repeat(500);
-		ArrayList<Token> tokens = new ArrayList<Token>();
+		ArrayList<Token> tokens = new ArrayList<>();
 		tokens.add(new TokenBuilder().setName("session").setValue(longValue)
 				.setTokenLocationSet(EnumSet.of(TokenLocation.COOKIE)).setIsUrlEncoded(false).build());
-		Session session = makeSession("s", tokens, new ArrayList<MatchAndReplace>());
+		Session session = makeSession("s", tokens, new ArrayList<>());
 
 		HttpRequest request = makeRequest("GET /path HTTP/1.1\r\nCookie: other=1; session=short\r\n\r\n");
 		HttpRequest modified = RequestModifHelper.getModifiedRequest(request, session, new TokenPriority());
@@ -636,11 +632,11 @@ public class RequestModifHelperTest extends AbstractTest {
 	@Test
 	public void getModifiedRequestAddsMissingCookieWithAliasMatch() {
 		String longValue = "v".repeat(500);
-		ArrayList<Token> tokens = new ArrayList<Token>();
+		ArrayList<Token> tokens = new ArrayList<>();
 		tokens.add(new TokenBuilder().setName("session").setValue(longValue)
 				.setTokenLocationSet(EnumSet.of(TokenLocation.COOKIE)).setIsUrlEncoded(false).setAliases("real-name")
 				.setIsAddIfNotExists(true).build());
-		Session session = makeSession("s", tokens, new ArrayList<MatchAndReplace>());
+		Session session = makeSession("s", tokens, new ArrayList<>());
 
 		HttpRequest request = makeRequest("GET /path HTTP/1.1\r\nCookie: real-name=abc\r\n\r\n");
 		HttpRequest modified = RequestModifHelper.getModifiedRequest(request, session, new TokenPriority());

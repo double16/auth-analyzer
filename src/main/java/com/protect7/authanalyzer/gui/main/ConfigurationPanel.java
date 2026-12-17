@@ -4,10 +4,9 @@ import java.awt.Component;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.Insets;
-import java.awt.event.ActionEvent;
-import java.awt.event.ActionListener;
 import java.io.File;
 import java.io.FileWriter;
+import java.io.Serial;
 import java.lang.reflect.Type;
 import java.util.ArrayList;
 import java.util.EnumSet;
@@ -47,10 +46,6 @@ import com.protect7.authanalyzer.filter.StatusCodeFilter;
 import com.protect7.authanalyzer.gui.dialog.SettingsDialog;
 import com.protect7.authanalyzer.gui.entity.SessionPanel;
 import com.protect7.authanalyzer.gui.entity.TokenPanel;
-import com.protect7.authanalyzer.gui.listener.CloneSessionListener;
-import com.protect7.authanalyzer.gui.listener.DeleteSessionListener;
-import com.protect7.authanalyzer.gui.listener.NewSessionListener;
-import com.protect7.authanalyzer.gui.listener.RenameSessionListener;
 import com.protect7.authanalyzer.gui.util.HintCheckBox;
 import com.protect7.authanalyzer.gui.util.SessionTabbedPane;
 import com.protect7.authanalyzer.util.CurrentConfig;
@@ -60,6 +55,7 @@ import burp.AuthAnalyzerExtension;
 
 public class ConfigurationPanel extends JPanel {
 
+	@Serial
 	private static final long serialVersionUID = -4278008236240529083L;
 	private final CurrentConfig config = CurrentConfig.getCurrentConfig();
 	private final String ANALYZER_STOPPED_TEXT = "<html><span style='color:red; font-weight: bold'>&#x26AB;</span> Analyzer Stopped</html>";
@@ -82,53 +78,39 @@ public class ConfigurationPanel extends JPanel {
 
 	public ConfigurationPanel(MainPanel mainPanel) {
 		this.mainPanel = mainPanel;
-		sessionTabbedPane.addNewSessionListener(new NewSessionListener() {
-			@Override
-			public void newSession() {
-				String sessionName = JOptionPane.showInputDialog(sessionTabbedPane, "Enter Name of Session");
-				if (sessionName != null && isSessionNameValid(sessionName)) {
-					createSession(sessionName);
-				}
+		sessionTabbedPane.addNewSessionListener(() -> {
+			String sessionName = JOptionPane.showInputDialog(sessionTabbedPane, "Enter Name of Session");
+			if (sessionName != null && isSessionNameValid(sessionName)) {
+				createSession(sessionName);
 			}
 		});
 
-		sessionTabbedPane.addCloneSessionListener(new CloneSessionListener() {
-
-			@Override
-			public void cloneSession() {
-				String newSessionName = JOptionPane.showInputDialog(sessionTabbedPane, "Enter Name of New Session");
-				if (newSessionName != null && isSessionNameValid(newSessionName)) {
-					int currentIndex = sessionTabbedPane.getSelectedIndex();
-					String currentSessionName = sessionTabbedPane.getTitleAt(currentIndex);
-					doCloneSession(newSessionName, sessionPanelMap.get(currentSessionName));
-				}
+		sessionTabbedPane.addCloneSessionListener(() -> {
+			String newSessionName = JOptionPane.showInputDialog(sessionTabbedPane, "Enter Name of New Session");
+			if (newSessionName != null && isSessionNameValid(newSessionName)) {
+				int currentIndex = sessionTabbedPane.getSelectedIndex();
+				String currentSessionName = sessionTabbedPane.getTitleAt(currentIndex);
+				doCloneSession(newSessionName, sessionPanelMap.get(currentSessionName));
 			}
 		});
 
-		sessionTabbedPane.addRenameSessionListener(new RenameSessionListener() {
-			@Override
-			public void renameSession(String currentName) {
-				String sessionName = JOptionPane.showInputDialog(sessionTabbedPane, "Rename Current Session:",
-						currentName);
-				if (sessionName != null && isSessionNameValid(sessionName)) {
-					if (doModify()) {
-						sessionTabbedPane.setTitleAt(getTabbedPaneIndexForTitle(currentName), sessionName);
-						sessionPanelMap.put(sessionName, sessionPanelMap.get(currentName));
-						sessionPanelMap.remove(currentName);
-						sessionPanelMap.get(sessionName).setSessionName(sessionName);
-					}
-				}
-			}
-		});
-
-		sessionTabbedPane.addDeleteSessionListener(new DeleteSessionListener() {
-			@Override
-			public void deleteSession(String title) {
+		sessionTabbedPane.addRenameSessionListener(currentName -> {
+			String sessionName = JOptionPane.showInputDialog(sessionTabbedPane, "Rename Current Session:", currentName);
+			if (sessionName != null && isSessionNameValid(sessionName)) {
 				if (doModify()) {
-					sessionPanelMap.remove(title);
-					sessionTabbedPane.remove(getTabbedPaneIndexForTitle(title));
-					sessionTabbedPane.setSelectedIndex(0);
+					sessionTabbedPane.setTitleAt(getTabbedPaneIndexForTitle(currentName), sessionName);
+					sessionPanelMap.put(sessionName, sessionPanelMap.get(currentName));
+					sessionPanelMap.remove(currentName);
+					sessionPanelMap.get(sessionName).setSessionName(sessionName);
 				}
+			}
+		});
+
+		sessionTabbedPane.addDeleteSessionListener(title -> {
+			if (doModify()) {
+				sessionPanelMap.remove(title);
+				sessionTabbedPane.remove(getTabbedPaneIndexForTitle(title));
+				sessionTabbedPane.setSelectedIndex(0);
 			}
 		});
 
@@ -186,17 +168,13 @@ public class ConfigurationPanel extends JPanel {
 		filterPanel.add(queryFilterButton);
 		startStopButton.putClientProperty("html.disable", null);
 		startStopButton.setText(ANALYZER_STOPPED_TEXT);
-		startStopButton.addActionListener(new ActionListener() {
-
-			@Override
-			public void actionPerformed(ActionEvent e) {
-				try {
-					startStopButtonPressed();
-				} catch (Exception ex) {
-					AuthAnalyzerExtension.api.logging().logToError(ex);
-				}
-
+		startStopButton.addActionListener(e -> {
+			try {
+				startStopButtonPressed();
+			} catch (Exception ex) {
+				AuthAnalyzerExtension.api.logging().logToError(ex);
 			}
+
 		});
 
 		pauseButton.setText(PAUSE_TEXT);
@@ -306,15 +284,15 @@ public class ConfigurationPanel extends JPanel {
 				File selectedFile = chooser.getSelectedFile();
 				if (selectedFile != null) {
 					Scanner scanner;
-					String jsonString = "";
+					StringBuilder jsonString = new StringBuilder();
 					try {
 						scanner = new Scanner(selectedFile);
 						while (scanner.hasNextLine()) {
-							jsonString += scanner.nextLine();
+							jsonString.append(scanner.nextLine());
 						}
 						scanner.close();
 						sessionTabbedPane.removeAll();
-						loadSetup(jsonString);
+						loadSetup(jsonString.toString());
 						mainPanel.updateDividerLocation();
 						JOptionPane.showMessageDialog(this, "Setup successfully loaded");
 					} catch (Exception e) {
@@ -328,11 +306,7 @@ public class ConfigurationPanel extends JPanel {
 	}
 
 	private void dropOriginalButtonPressed() {
-		if (CurrentConfig.getCurrentConfig().isDropOriginal()) {
-			setDropOriginalRequest(false);
-		} else {
-			setDropOriginalRequest(true);
-		}
+		setDropOriginalRequest(!CurrentConfig.getCurrentConfig().isDropOriginal());
 	}
 
 	private void setDropOriginalRequest(boolean dropRequests) {
@@ -348,7 +322,7 @@ public class ConfigurationPanel extends JPanel {
 	}
 
 	private boolean isSessionNameValid(String sessionName) {
-		if (sessionName != null && !sessionName.equals("") && !sessionPanelMap.containsKey(sessionName)
+		if (sessionName != null && !sessionName.isEmpty() && !sessionPanelMap.containsKey(sessionName)
 				&& !sessionName.equals("Original")) {
 			return true;
 		} else {
@@ -463,7 +437,7 @@ public class ConfigurationPanel extends JPanel {
 	}
 
 	public ArrayList<String> getSessionNames() {
-		ArrayList<String> sessionNames = new ArrayList<String>();
+		ArrayList<String> sessionNames = new ArrayList<>();
 		for (int i = 0; i < sessionTabbedPane.getTabCount() - 1; i++) {
 			sessionNames.add(sessionTabbedPane.getTitleAt(i));
 		}
@@ -473,22 +447,19 @@ public class ConfigurationPanel extends JPanel {
 	private void addFilter(RequestFilter filter, HintCheckBox onOffButton, String inputDialogText) {
 		config.addRequestFilter(filter);
 		filter.registerOnOffButton(onOffButton);
-		onOffButton.addActionListener(new ActionListener() {
-			@Override
-			public void actionPerformed(ActionEvent e) {
-				if (onOffButton.isSelected() && filter.hasStringLiterals()) {
-					String[] inputArray = getInputArray(onOffButton, inputDialogText,
-							GenericHelper.getArrayAsString(filter.getFilterStringLiterals()));
-					if (inputArray != null) {
-						filter.setFilterStringLiterals(inputArray);
-					}
+		onOffButton.addActionListener(e -> {
+			if (onOffButton.isSelected() && filter.hasStringLiterals()) {
+				String[] inputArray = getInputArray(onOffButton, inputDialogText,
+						GenericHelper.getArrayAsString(filter.getFilterStringLiterals()));
+				if (inputArray != null) {
+					filter.setFilterStringLiterals(inputArray);
 				}
 			}
 		});
 	}
 
 	public void startStopButtonPressed() {
-		if (sessionPanelMap.size() == 0) {
+		if (sessionPanelMap.isEmpty()) {
 			JOptionPane.showMessageDialog(this, "No Session Created");
 		} else {
 			if (config.isRunning() || pauseButton.getText().equals(PLAY_TEXT)) {
@@ -557,7 +528,7 @@ public class ConfigurationPanel extends JPanel {
 		}
 		for (String session : sessionPanelMap.keySet()) {
 			SessionPanel sessionPanel = sessionPanelMap.get(session);
-			ArrayList<Token> tokenList = new ArrayList<Token>();
+			ArrayList<Token> tokenList = new ArrayList<>();
 			for (TokenPanel tokenPanel : sessionPanel.getTokenPanelList()) {
 				Token token = new TokenBuilder().setName(tokenPanel.getTokenName())
 						.setTokenLocationSet(tokenPanel.getTokenLocationSet())
@@ -573,7 +544,7 @@ public class ConfigurationPanel extends JPanel {
 						.setIsUrlEncoded(tokenPanel.isUrlEncoded()).setAliases(tokenPanel.getAliases()).build();
 				tokenList.add(token);
 			}
-			Session newSession = null;
+			Session newSession;
 			if (sessionListChanged) {
 				newSession = new Session(session, sessionPanel.getHeadersToReplaceText(),
 						sessionPanel.isRemoveHeaders(), sessionPanel.getHeadersToRemoveText(),
@@ -615,7 +586,7 @@ public class ConfigurationPanel extends JPanel {
 		sessionPanelMap.clear();
 		sessionTabbedPane.removeAll();
 		// Load Sessions
-		JsonArray storedSessionsArray = new JsonParser().parse(jsonString).getAsJsonObject().get("sessions")
+		JsonArray storedSessionsArray = JsonParser.parseString(jsonString).getAsJsonObject().get("sessions")
 				.getAsJsonArray();
 		for (JsonElement sessionEl : storedSessionsArray) {
 			JsonObject sessionObject = sessionEl.getAsJsonObject();
@@ -641,7 +612,7 @@ public class ConfigurationPanel extends JPanel {
 			}
 			if (sessionObject.get("matchAndReplaceList") != null) {
 				JsonArray matchAndReplaceArray = sessionObject.get("matchAndReplaceList").getAsJsonArray();
-				ArrayList<MatchAndReplace> matchAndReplaceList = new ArrayList<MatchAndReplace>();
+				ArrayList<MatchAndReplace> matchAndReplaceList = new ArrayList<>();
 				for (JsonElement matchAndReplaceElement : matchAndReplaceArray) {
 					JsonObject matchAndReplaceObject = matchAndReplaceElement.getAsJsonObject();
 					if (matchAndReplaceObject.get("match") != null && matchAndReplaceObject.get("replace") != null) {
@@ -707,7 +678,7 @@ public class ConfigurationPanel extends JPanel {
 		}
 
 		// Load Filters
-		JsonArray storedFiltersArray = new JsonParser().parse(jsonString).getAsJsonObject().get("filters")
+		JsonArray storedFiltersArray = JsonParser.parseString(jsonString).getAsJsonObject().get("filters")
 				.getAsJsonArray();
 		for (JsonElement filterEl : storedFiltersArray) {
 			JsonObject filterObject = filterEl.getAsJsonObject();

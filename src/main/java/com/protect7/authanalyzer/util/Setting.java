@@ -94,7 +94,7 @@ public class Setting {
 		private final String description;
 		private final Range range;
 
-		private Item(String defaultValue, Type type, String description, Range range) {
+		Item(String defaultValue, Type type, String description, Range range) {
 			this.defaultValue = defaultValue;
 			this.type = type;
 			this.description = description;
@@ -119,6 +119,6 @@ public class Setting {
 	}
 
 	public enum Type {
-		ARRAY(), STRING(), INTEGER(), BOOLEAN();
+		ARRAY(), STRING(), INTEGER(), BOOLEAN()
 	}
 }
