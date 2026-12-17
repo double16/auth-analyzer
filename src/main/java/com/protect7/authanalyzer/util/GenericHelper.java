@@ -5,6 +5,7 @@ import java.awt.Component;
 import java.awt.Frame;
 import javax.swing.JFrame;
 import javax.swing.JTabbedPane;
+import javax.swing.SwingUtilities;
 import javax.swing.Timer;
 import burp.AuthAnalyzerExtension;
 import burp.api.montoya.core.ToolType;
@@ -47,16 +48,31 @@ public class GenericHelper {
 		if (component == null) {
 			return;
 		}
-		Color foregroundColor = component.getForeground();
-		if (foregroundColor != null && foregroundColor.getRGB() != animationColor.getRGB()) {
-			component.setForeground(animationColor);
-			Timer timer = new Timer(5000, e -> component.setForeground(foregroundColor));
-			timer.setRepeats(false);
-			timer.start();
+		Runnable animate = () -> {
+			Color foregroundColor = component.getForeground();
+			if (foregroundColor != null && foregroundColor.getRGB() != animationColor.getRGB()) {
+				component.setForeground(animationColor);
+				Timer timer = new Timer(5000, e -> component.setForeground(foregroundColor));
+				timer.setRepeats(false);
+				timer.start();
+			}
+		};
+		if (SwingUtilities.isEventDispatchThread()) {
+			animate.run();
+		} else {
+			SwingUtilities.invokeLater(animate);
 		}
 	}
 
 	public static void animateBurpExtensionTab() {
+		if (SwingUtilities.isEventDispatchThread()) {
+			animateBurpExtensionTabOnEDT();
+		} else {
+			SwingUtilities.invokeLater(() -> animateBurpExtensionTabOnEDT());
+		}
+	}
+
+	private static void animateBurpExtensionTabOnEDT() {
 		if (AuthAnalyzerExtension.mainPanel.getParent() != null
 				&& AuthAnalyzerExtension.mainPanel.getParent() instanceof JTabbedPane burpTabbedPane) {
 			for (int i = 0; i < burpTabbedPane.getTabCount(); i++) {

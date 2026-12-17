@@ -1,5 +1,6 @@
 package com.protect7.authanalyzer.util;
 
+import java.awt.Component;
 import java.io.StringReader;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -308,7 +309,7 @@ public class RequestModifHelper {
 								+ "Enter Parameter Value<br>Session: " + session.getName() + "<br>Parameter Name: "
 								+ token.getName() + "<br>" + "Parameter Location: " + paramLocation + "<br></html>");
 						message.putClientProperty("html.disable", null);
-						String paramValue = JOptionPane.showInputDialog(session.getStatusPanel(), message);
+						String paramValue = showInputDialogOnEDT(session.getStatusPanel(), message);
 						token.setValue(paramValue);
 						session.getStatusPanel().updateTokenStatus(token);
 					}
@@ -434,6 +435,20 @@ public class RequestModifHelper {
 		System.arraycopy(headerBytes, 0, messageBytes, 0, headerBytes.length);
 		System.arraycopy(body, 0, messageBytes, headerBytes.length, body.length);
 		return HttpRequest.httpRequest(request.httpService(), ByteArray.byteArray(messageBytes));
+	}
+
+	private static String showInputDialogOnEDT(Component parent, JLabel message) {
+		if (java.awt.EventQueue.isDispatchThread()) {
+			return JOptionPane.showInputDialog(parent, message);
+		}
+		String[] result = new String[1];
+		try {
+			java.awt.EventQueue.invokeAndWait(() -> result[0] = JOptionPane.showInputDialog(parent, message));
+		} catch (Exception e) {
+			AuthAnalyzerExtension.api.logging().logToError("Could not show prompt-for-input dialog: " + e.getMessage());
+			return null;
+		}
+		return result[0];
 	}
 
 	private static HttpRequest getModifiedJsonRequest(HttpRequest request, Token token) {

@@ -11,6 +11,7 @@ import javax.swing.ImageIcon;
 import javax.swing.JButton;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
+import javax.swing.SwingUtilities;
 import com.protect7.authanalyzer.entities.MatchAndReplace;
 import com.protect7.authanalyzer.entities.Session;
 import com.protect7.authanalyzer.entities.Token;
@@ -26,7 +27,7 @@ public class StatusPanel extends JPanel {
 	private final JLabel amountOfFilteredRequestsLabel = new JLabel("");
 	private final String SESSION_STARTED_TEXT = "<html><span style='color:green; font-weight: bold'>&#x26AB;</span> Session Running</html>";
 	private final String SESSION_PAUSED_TEXT = "<html><span style='color:orange; font-weight: bold'>&#x26AB;</span> Session Paused</html>";
-	private boolean running = true;
+	private volatile boolean running = true;
 	private final HashMap<String, JLabel> tokenLabelMap = new HashMap<>();
 	private final HashMap<String, JButton> refreshButtonMap = new HashMap<>();
 	private final HashMap<String, JButton> eraseButtonMap = new HashMap<>();
@@ -219,6 +220,15 @@ public class StatusPanel extends JPanel {
 	// Refreshes the displayed "Header(s) to Replace" of a running session (e.g.
 	// taken over from a PwnFox container)
 	public void updateHeadersToReplace(Session session) {
+		Runnable update = () -> updateHeadersToReplaceOnEDT(session);
+		if (SwingUtilities.isEventDispatchThread()) {
+			update.run();
+		} else {
+			SwingUtilities.invokeLater(update);
+		}
+	}
+
+	private void updateHeadersToReplaceOnEDT(Session session) {
 		if (session.getHeadersToReplace().isEmpty()) {
 			headerLabel.setText("                                  ");// Set ugly placeholder to keep match and replace
 			// distance
@@ -262,23 +272,40 @@ public class StatusPanel extends JPanel {
 	}
 
 	public void incrementAmountOfFitleredRequests() {
-		amountOfFilteredRequests++;
-		amountOfFilteredRequestsLabel.setText("Amount of Filtered Requests: " + amountOfFilteredRequests);
-		GenericHelper.uiUpdateAnimation(amountOfFilteredRequestsLabel, Color.RED);
+		Runnable increment = () -> {
+			amountOfFilteredRequests++;
+			amountOfFilteredRequestsLabel.setText("Amount of Filtered Requests: " + amountOfFilteredRequests);
+			GenericHelper.uiUpdateAnimation(amountOfFilteredRequestsLabel, Color.RED);
+		};
+		if (SwingUtilities.isEventDispatchThread()) {
+			increment.run();
+		} else {
+			SwingUtilities.invokeLater(increment);
+		}
 	}
 
 	public void updateTokenStatus(Token token) {
-		JLabel tokenLabel = tokenLabelMap.get(token.getName());
-		tokenLabel.putClientProperty("html.disable", null);
-		tokenLabel.setText(getTokenText(token));
-		GenericHelper.uiUpdateAnimation(tokenLabel, new Color(0, 153, 0));
-		if (token.getValue() != null) {
-			if (refreshButtonMap.get(token.getName()) != null) {
-				refreshButtonMap.get(token.getName()).setEnabled(true);
+		Runnable update = () -> {
+			JLabel tokenLabel = tokenLabelMap.get(token.getName());
+			if (tokenLabel == null) {
+				return;
 			}
-			if (eraseButtonMap.get(token.getName()) != null) {
-				eraseButtonMap.get(token.getName()).setEnabled(true);
+			tokenLabel.putClientProperty("html.disable", null);
+			tokenLabel.setText(getTokenText(token));
+			GenericHelper.uiUpdateAnimation(tokenLabel, new Color(0, 153, 0));
+			if (token.getValue() != null) {
+				if (refreshButtonMap.get(token.getName()) != null) {
+					refreshButtonMap.get(token.getName()).setEnabled(true);
+				}
+				if (eraseButtonMap.get(token.getName()) != null) {
+					eraseButtonMap.get(token.getName()).setEnabled(true);
+				}
 			}
+		};
+		if (SwingUtilities.isEventDispatchThread()) {
+			update.run();
+		} else {
+			SwingUtilities.invokeLater(update);
 		}
 	}
 }
