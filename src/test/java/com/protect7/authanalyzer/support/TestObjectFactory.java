@@ -2,10 +2,8 @@ package com.protect7.authanalyzer.support;
 
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
-import java.util.ArrayList;
-import java.util.Iterator;
-import java.util.List;
-import java.util.Map;
+import java.time.ZonedDateTime;
+import java.util.*;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -15,6 +13,7 @@ import burp.api.montoya.core.HighlightColor;
 import burp.api.montoya.core.Marker;
 import burp.api.montoya.core.Range;
 import burp.api.montoya.http.HttpService;
+import burp.api.montoya.http.handler.TimingData;
 import burp.api.montoya.http.message.ContentType;
 import burp.api.montoya.http.message.Cookie;
 import burp.api.montoya.http.message.HttpHeader;
@@ -47,33 +46,13 @@ public final class TestObjectFactory implements MontoyaObjectFactory {
 	// HttpService
 	// ================================================================
 
-	static final class TestHttpService implements HttpService {
-		private final String host;
-		private final int port;
-		private final boolean secure;
+	record TestHttpService(String host, int port, boolean secure) implements HttpService {
 
-		TestHttpService(String host, int port, boolean secure) {
-			this.host = host;
-			this.port = port;
-			this.secure = secure;
-		}
-
-		@Override
-		public String host() {
-			return host;
-		}
-		@Override
-		public int port() {
-			return port;
-		}
-		@Override
-		public boolean secure() {
-			return secure;
-		}
 		@Override
 		public String ipAddress() {
 			return host;
 		}
+
 		@Override
 		public String toString() {
 			return host + ":" + port;
@@ -99,23 +78,12 @@ public final class TestObjectFactory implements MontoyaObjectFactory {
 	// HttpHeader
 	// ================================================================
 
-	static final class TestHttpHeader implements HttpHeader {
-		private final String name;
-		private final String value;
-
+	record TestHttpHeader(String name, String value) implements HttpHeader {
 		TestHttpHeader(String name, String value) {
 			this.name = name == null ? "" : name;
 			this.value = value == null ? "" : value;
 		}
 
-		@Override
-		public String name() {
-			return name;
-		}
-		@Override
-		public String value() {
-			return value;
-		}
 		@Override
 		public String toString() {
 			return name + ": " + value;
@@ -146,11 +114,7 @@ public final class TestObjectFactory implements MontoyaObjectFactory {
 	// HttpParameter / ParsedHttpParameter
 	// ================================================================
 
-	static final class TestHttpParameter implements ParsedHttpParameter {
-		private final HttpParameterType type;
-		private final String name;
-		private final String value;
-
+	record TestHttpParameter(HttpParameterType type, String name, String value) implements ParsedHttpParameter {
 		TestHttpParameter(HttpParameterType type, String name, String value) {
 			this.type = type;
 			this.name = name == null ? "" : name;
@@ -158,25 +122,15 @@ public final class TestObjectFactory implements MontoyaObjectFactory {
 		}
 
 		@Override
-		public HttpParameterType type() {
-			return type;
-		}
-		@Override
-		public String name() {
-			return name;
-		}
-		@Override
-		public String value() {
-			return value;
-		}
-		@Override
 		public Range nameOffsets() {
 			return new TestRange(0, 0);
 		}
+
 		@Override
 		public Range valueOffsets() {
 			return new TestRange(0, 0);
 		}
+
 		@Override
 		public String toString() {
 			return name + "=" + value;
@@ -369,12 +323,14 @@ public final class TestObjectFactory implements MontoyaObjectFactory {
 		}
 		@Override
 		public Iterator<Byte> iterator() {
-			return new Iterator<Byte>() {
+			return new Iterator<>() {
 				private int index = 0;
+
 				@Override
 				public boolean hasNext() {
 					return index < bytes.length;
 				}
+
 				@Override
 				public Byte next() {
 					return bytes[index++];
@@ -438,17 +394,8 @@ public final class TestObjectFactory implements MontoyaObjectFactory {
 		return new TestRange(startIndexInclusive, endIndexExclusive);
 	}
 
-	static final class TestMarker implements Marker {
-		private final Range range;
+	record TestMarker(Range range) implements Marker {
 
-		TestMarker(Range range) {
-			this.range = range;
-		}
-
-		@Override
-		public Range range() {
-			return range;
-		}
 	}
 
 	@Override
@@ -600,15 +547,7 @@ public final class TestObjectFactory implements MontoyaObjectFactory {
 			return new TestHttpRequest(service, method, path, version, headers, body);
 		}
 
-		private static class ParseResult {
-			final String method;
-			final String target;
-			final String version;
-			ParseResult(String method, String target, String version) {
-				this.method = method;
-				this.target = target;
-				this.version = version;
-			}
+		private record ParseResult(String method, String target, String version) {
 		}
 
 		private static ParseResult parseRequestLine(String line) {
@@ -630,7 +569,7 @@ public final class TestObjectFactory implements MontoyaObjectFactory {
 
 		private String urlEncode(String s) {
 			try {
-				return java.net.URLEncoder.encode(s == null ? "" : s, StandardCharsets.UTF_8.toString());
+				return java.net.URLEncoder.encode(s == null ? "" : s, StandardCharsets.UTF_8);
 			} catch (Exception e) {
 				return s == null ? "" : s;
 			}
@@ -638,7 +577,7 @@ public final class TestObjectFactory implements MontoyaObjectFactory {
 
 		private String urlDecode(String s) {
 			try {
-				return URLDecoder.decode(s == null ? "" : s, StandardCharsets.UTF_8.toString());
+				return URLDecoder.decode(s == null ? "" : s, StandardCharsets.UTF_8);
 			} catch (Exception e) {
 				return s == null ? "" : s;
 			}
@@ -715,14 +654,14 @@ public final class TestObjectFactory implements MontoyaObjectFactory {
 						queryParts.add(urlEncode(param.name()) + "=" + urlEncode(param.value()));
 						break;
 					case BODY :
-						if (bodyBuilder.length() > 0)
+						if (!bodyBuilder.isEmpty())
 							bodyBuilder.append("&");
-						bodyBuilder.append(urlEncode(param.name()) + "=" + urlEncode(param.value()));
+						bodyBuilder.append(urlEncode(param.name())).append("=").append(urlEncode(param.value()));
 						break;
 					case COOKIE :
-						if (cookieValue.length() > 0)
+						if (!cookieValue.isEmpty())
 							cookieValue.append("; ");
-						cookieValue.append(param.name() + "=" + param.value());
+						cookieValue.append(param.name()).append("=").append(param.value());
 						break;
 					case JSON :
 						jsonParams.add(param);
@@ -758,7 +697,7 @@ public final class TestObjectFactory implements MontoyaObjectFactory {
 					rebuiltBody = body;
 				}
 			} else if (contentType() == ContentType.URL_ENCODED || contentType() == ContentType.MULTIPART) {
-				rebuiltBody = bodyBuilder.length() == 0 ? "" : bodyBuilder.toString();
+				rebuiltBody = bodyBuilder.isEmpty() ? "" : bodyBuilder.toString();
 			}
 
 			String newPath = pathWithoutQuery;
@@ -767,7 +706,7 @@ public final class TestObjectFactory implements MontoyaObjectFactory {
 			}
 
 			TestHttpRequest copy = new TestHttpRequest(service, method, newPath, httpVersion, newHeaders, rebuiltBody);
-			if (cookieValue.length() > 0) {
+			if (!cookieValue.isEmpty()) {
 				copy.headers.add(new TestHttpHeader("Cookie", cookieValue.toString()));
 			}
 			int length = rebuiltBody == null ? 0 : rebuiltBody.getBytes(StandardCharsets.UTF_8).length;
@@ -983,7 +922,7 @@ public final class TestObjectFactory implements MontoyaObjectFactory {
 		}
 		@Override
 		public List<Marker> markers() {
-			return new ArrayList<Marker>();
+			return new ArrayList<>();
 		}
 		@Override
 		public boolean contains(String value, boolean matchCase) {
@@ -1049,7 +988,7 @@ public final class TestObjectFactory implements MontoyaObjectFactory {
 		}
 		@Override
 		public HttpRequest withAddedParameters(HttpParameter... parameters) {
-			return withAddedParameters(new ArrayList<HttpParameter>(java.util.Arrays.asList(parameters)));
+			return withAddedParameters(new ArrayList<>(java.util.Arrays.asList(parameters)));
 		}
 		@Override
 		public HttpRequest withRemovedParameters(List<? extends HttpParameter> parameters) {
@@ -1061,7 +1000,7 @@ public final class TestObjectFactory implements MontoyaObjectFactory {
 		}
 		@Override
 		public HttpRequest withRemovedParameters(HttpParameter... parameters) {
-			return withRemovedParameters(new ArrayList<HttpParameter>(java.util.Arrays.asList(parameters)));
+			return withRemovedParameters(new ArrayList<>(java.util.Arrays.asList(parameters)));
 		}
 		@Override
 		public HttpRequest withUpdatedParameters(List<? extends HttpParameter> parameters) {
@@ -1073,7 +1012,7 @@ public final class TestObjectFactory implements MontoyaObjectFactory {
 		}
 		@Override
 		public HttpRequest withUpdatedParameters(HttpParameter... parameters) {
-			return withUpdatedParameters(new ArrayList<HttpParameter>(java.util.Arrays.asList(parameters)));
+			return withUpdatedParameters(new ArrayList<>(java.util.Arrays.asList(parameters)));
 		}
 		@Override
 		public HttpRequest withTransformationApplied(
@@ -1112,7 +1051,7 @@ public final class TestObjectFactory implements MontoyaObjectFactory {
 		}
 		@Override
 		public HttpRequest withAddedHeaders(HttpHeader... newHeaders) {
-			return withAddedHeaders(new ArrayList<HttpHeader>(java.util.Arrays.asList(newHeaders)));
+			return withAddedHeaders(new ArrayList<>(java.util.Arrays.asList(newHeaders)));
 		}
 		@Override
 		public HttpRequest withUpdatedHeader(String name, String value) {
@@ -1144,7 +1083,7 @@ public final class TestObjectFactory implements MontoyaObjectFactory {
 		}
 		@Override
 		public HttpRequest withUpdatedHeaders(HttpHeader... newHeaders) {
-			return withUpdatedHeaders(new ArrayList<HttpHeader>(java.util.Arrays.asList(newHeaders)));
+			return withUpdatedHeaders(new ArrayList<>(java.util.Arrays.asList(newHeaders)));
 		}
 		@Override
 		public HttpRequest withRemovedHeader(String name) {
@@ -1169,7 +1108,7 @@ public final class TestObjectFactory implements MontoyaObjectFactory {
 		}
 		@Override
 		public HttpRequest withRemovedHeaders(HttpHeader... headersToRemove) {
-			return withRemovedHeaders(new ArrayList<HttpHeader>(java.util.Arrays.asList(headersToRemove)));
+			return withRemovedHeaders(new ArrayList<>(java.util.Arrays.asList(headersToRemove)));
 		}
 		@Override
 		public HttpRequest withMarkers(List<Marker> markersToSet) {
@@ -1177,7 +1116,7 @@ public final class TestObjectFactory implements MontoyaObjectFactory {
 		}
 		@Override
 		public HttpRequest withMarkers(Marker... markersToSet) {
-			return withMarkers(new ArrayList<Marker>(java.util.Arrays.asList(markersToSet)));
+			return withMarkers(new ArrayList<>(java.util.Arrays.asList(markersToSet)));
 		}
 		@Override
 		public HttpRequest withDefaultHeaders() {
@@ -1417,7 +1356,7 @@ public final class TestObjectFactory implements MontoyaObjectFactory {
 		}
 		@Override
 		public List<Marker> markers() {
-			return new ArrayList<Marker>();
+			return new ArrayList<>();
 		}
 		@Override
 		public boolean contains(String value, boolean matchCase) {
@@ -1493,7 +1432,7 @@ public final class TestObjectFactory implements MontoyaObjectFactory {
 		}
 		@Override
 		public HttpResponse withAddedHeaders(HttpHeader... newHeaders) {
-			return withAddedHeaders(new ArrayList<HttpHeader>(java.util.Arrays.asList(newHeaders)));
+			return withAddedHeaders(new ArrayList<>(java.util.Arrays.asList(newHeaders)));
 		}
 		@Override
 		public HttpResponse withUpdatedHeader(HttpHeader header) {
@@ -1526,7 +1465,7 @@ public final class TestObjectFactory implements MontoyaObjectFactory {
 		}
 		@Override
 		public HttpResponse withUpdatedHeaders(HttpHeader... newHeaders) {
-			return withUpdatedHeaders(new ArrayList<HttpHeader>(java.util.Arrays.asList(newHeaders)));
+			return withUpdatedHeaders(new ArrayList<>(java.util.Arrays.asList(newHeaders)));
 		}
 		@Override
 		public HttpResponse withRemovedHeader(HttpHeader header) {
@@ -1551,7 +1490,7 @@ public final class TestObjectFactory implements MontoyaObjectFactory {
 		}
 		@Override
 		public HttpResponse withRemovedHeaders(HttpHeader... headersToRemove) {
-			return withRemovedHeaders(new ArrayList<HttpHeader>(java.util.Arrays.asList(headersToRemove)));
+			return withRemovedHeaders(new ArrayList<>(java.util.Arrays.asList(headersToRemove)));
 		}
 		@Override
 		public HttpResponse withMarkers(List<Marker> markersToSet) {
@@ -1567,34 +1506,21 @@ public final class TestObjectFactory implements MontoyaObjectFactory {
 	// Cookie helper
 	// ================================================================
 
-	static final class TestCookie implements Cookie {
-		private final String name;
-		private final String value;
+	record TestCookie(String name, String value) implements Cookie {
 
-		TestCookie(String name, String value) {
-			this.name = name;
-			this.value = value;
-		}
-
-		@Override
-		public String name() {
-			return name;
-		}
-		@Override
-		public String value() {
-			return value;
-		}
 		@Override
 		public String domain() {
 			return "";
 		}
+
 		@Override
 		public String path() {
 			return "/";
 		}
+
 		@Override
-		public java.util.Optional<java.time.ZonedDateTime> expiration() {
-			return java.util.Optional.empty();
+		public Optional<ZonedDateTime> expiration() {
+			return Optional.empty();
 		}
 	}
 
@@ -1602,11 +1528,8 @@ public final class TestObjectFactory implements MontoyaObjectFactory {
 	// HttpRequestResponse
 	// ================================================================
 
-	static final class TestHttpRequestResponse implements HttpRequestResponse {
-		private final HttpRequest request;
-		private final HttpResponse response;
-		private final Annotations annotations;
-
+	record TestHttpRequestResponse(HttpRequest request, HttpResponse response,
+			Annotations annotations) implements HttpRequestResponse {
 		TestHttpRequestResponse(HttpRequest request, HttpResponse response, Annotations annotations) {
 			this.request = request;
 			this.response = response;
@@ -1614,77 +1537,80 @@ public final class TestObjectFactory implements MontoyaObjectFactory {
 		}
 
 		@Override
-		public HttpRequest request() {
-			return request;
-		}
-		@Override
-		public HttpResponse response() {
-			return response;
-		}
-		@Override
 		public HttpService httpService() {
 			return request == null ? null : request.httpService();
 		}
+
 		@Override
-		public Annotations annotations() {
-			return annotations;
+		public Optional<TimingData> timingData() {
+			return Optional.empty();
 		}
-		@Override
-		public java.util.Optional<burp.api.montoya.http.handler.TimingData> timingData() {
-			return java.util.Optional.empty();
-		}
+
 		@Override
 		public String url() {
 			return request == null ? null : request.url();
 		}
+
 		@Override
 		public boolean hasResponse() {
 			return response != null;
 		}
+
 		@Override
 		public ContentType contentType() {
 			return request == null ? ContentType.NONE : request.contentType();
 		}
+
 		@Override
 		public short statusCode() {
 			return response == null ? (short) -1 : response.statusCode();
 		}
+
 		@Override
 		public List<Marker> requestMarkers() {
-			return new ArrayList<Marker>();
+			return new ArrayList<>();
 		}
+
 		@Override
 		public List<Marker> responseMarkers() {
-			return new ArrayList<Marker>();
+			return new ArrayList<>();
 		}
+
 		@Override
 		public boolean contains(String value, boolean matchCase) {
 			return false;
 		}
+
 		@Override
-		public boolean contains(java.util.regex.Pattern pattern) {
+		public boolean contains(Pattern pattern) {
 			return false;
 		}
+
 		@Override
 		public HttpRequestResponse copyToTempFile() {
 			return this;
 		}
+
 		@Override
 		public HttpRequestResponse withAnnotations(Annotations annotationsToSet) {
 			return new TestHttpRequestResponse(request, response, annotationsToSet);
 		}
+
 		@Override
 		public HttpRequestResponse withRequestMarkers(List<Marker> requestMarkersToSet) {
 			return this;
 		}
+
 		@Override
 		public HttpRequestResponse withRequestMarkers(Marker... requestMarkersToSet) {
 			return this;
 		}
+
 		@Override
 		public HttpRequestResponse withResponseMarkers(List<Marker> responseMarkersToSet) {
 			return this;
 		}
+
 		@Override
 		public HttpRequestResponse withResponseMarkers(Marker... responseMarkersToSet) {
 			return this;
@@ -1727,8 +1653,8 @@ public final class TestObjectFactory implements MontoyaObjectFactory {
 		if (url == null)
 			throw new IllegalArgumentException("url must not be null");
 		try {
-			java.net.URL parsed = new java.net.URL(url);
-			String protocol = parsed.getProtocol();
+			java.net.URI parsed = new java.net.URI(url);
+			String protocol = parsed.getScheme();
 			boolean secure = "https".equalsIgnoreCase(protocol);
 			int port = parsed.getPort() != -1 ? parsed.getPort() : (secure ? 443 : 80);
 			String host = parsed.getHost();

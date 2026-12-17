@@ -14,8 +14,6 @@ import javax.swing.JSpinner;
 import javax.swing.SpinnerNumberModel;
 import javax.swing.WindowConstants;
 import javax.swing.border.EmptyBorder;
-import javax.swing.event.ChangeEvent;
-import javax.swing.event.ChangeListener;
 
 import com.protect7.authanalyzer.gui.util.PlaceholderTextField;
 import com.protect7.authanalyzer.util.Globals;
@@ -76,18 +74,12 @@ public class SettingsDialog extends JDialog {
 		}
 		if (item.getType() == Setting.Type.INTEGER) {
 			JSpinner integerField = new JSpinner();
-			((SpinnerNumberModel) integerField.getModel()).setMinimum(item.getRange().getMinimum());
-			((SpinnerNumberModel) integerField.getModel()).setMaximum(item.getRange().getMaximum());
+			((SpinnerNumberModel) integerField.getModel()).setMinimum(item.getRange().minimum());
+			((SpinnerNumberModel) integerField.getModel()).setMaximum(item.getRange().maximum());
 			((SpinnerNumberModel) integerField.getModel()).setStepSize(1);
 			int currentValue = Setting.getValueAsInteger(item);
-			integerField.setValue(new Integer(currentValue));
-			integerField.addChangeListener(new ChangeListener() {
-
-				@Override
-				public void stateChanged(ChangeEvent e) {
-					Setting.setValue(item, String.valueOf(integerField.getValue()));
-				}
-			});
+			integerField.setValue(currentValue);
+			integerField.addChangeListener(e -> Setting.setValue(item, String.valueOf(integerField.getValue())));
 			add(integerField);
 		}
 	}

@@ -37,17 +37,14 @@ public class CurrentConfig {
 	}
 
 	public void performAuthAnalyzerRequest(HttpRequestResponse messageInfo) {
-		analyzerThreadExecutor.execute(new Runnable() {
-			@Override
-			public void run() {
-				AuthAnalyzerExtension.mainPanel.getCenterPanel()
-						.updateAmountOfPendingRequests(analyzerThreadExecutor.getQueue().size());
-				getRequestController().analyze(messageInfo);
-				try {
-					Thread.sleep(delayBetweenRequestsInMilliseconds);
-				} catch (InterruptedException e) {
-					e.printStackTrace();
-				}
+		analyzerThreadExecutor.execute(() -> {
+			AuthAnalyzerExtension.mainPanel.getCenterPanel()
+					.updateAmountOfPendingRequests(analyzerThreadExecutor.getQueue().size());
+			getRequestController().analyze(messageInfo);
+			try {
+				Thread.sleep(delayBetweenRequestsInMilliseconds);
+			} catch (InterruptedException e) {
+				e.printStackTrace();
 			}
 		});
 		AuthAnalyzerExtension.mainPanel.getCenterPanel()

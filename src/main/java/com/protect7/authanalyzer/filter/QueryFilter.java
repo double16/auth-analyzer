@@ -17,7 +17,7 @@ public class QueryFilter extends RequestFilter {
 			if (request.query() != null && !request.query().isEmpty()) {
 				String query = request.query().toLowerCase();
 				for (String stringLiteral : stringLiterals) {
-					if (query.contains(stringLiteral.toLowerCase()) && !stringLiteral.trim().equals("")) {
+					if (query.contains(stringLiteral.toLowerCase()) && !stringLiteral.trim().isEmpty()) {
 						incrementFiltered();
 						return true;
 					}

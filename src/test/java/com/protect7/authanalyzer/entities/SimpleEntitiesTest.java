@@ -20,15 +20,15 @@ public class SimpleEntitiesTest extends AbstractTest {
 	@Test
 	public void rangeStoresBounds() {
 		Range range = new Range(1, 50);
-		assertEquals(1, range.getMinimum());
-		assertEquals(50, range.getMaximum());
+		assertEquals(1, range.minimum());
+		assertEquals(50, range.maximum());
 	}
 
 	@Test
 	public void matchAndReplaceStoresBothParts() {
 		MatchAndReplace mr = new MatchAndReplace("a", "b");
-		assertEquals("a", mr.getMatch());
-		assertEquals("b", mr.getReplace());
+		assertEquals("a", mr.match());
+		assertEquals("b", mr.replace());
 	}
 
 	@Test
@@ -97,10 +97,10 @@ public class SimpleEntitiesTest extends AbstractTest {
 		AnalyzerRequestResponse analyzer = new AnalyzerRequestResponse(requestResponse, BypassConstants.SAME, "info",
 				200, 42);
 
-		assertEquals(BypassConstants.SAME, analyzer.getStatus());
-		assertEquals("info", analyzer.getInfoText());
-		assertEquals(200, analyzer.getStatusCode());
-		assertEquals(42, analyzer.getResponseContentLength());
-		assertEquals(requestResponse, analyzer.getRequestResponse());
+		assertEquals(BypassConstants.SAME, analyzer.status());
+		assertEquals("info", analyzer.infoText());
+		assertEquals(200, analyzer.statusCode());
+		assertEquals(42, analyzer.responseContentLength());
+		assertEquals(requestResponse, analyzer.requestResponse());
 	}
 }

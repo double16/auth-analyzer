@@ -36,26 +36,31 @@ public class DataExporter {
 				HttpRequest originalRequest = originalRequestResponse == null
 						? null
 						: originalRequestResponse.request();
-				StringBuffer row = new StringBuffer();
+				StringBuilder row = new StringBuilder();
 				for (MainColumn column : mainColumns) {
-					row.append("<" + column.getName().replace(" ", "_") + ">"
-							+ setIntoCDATA(getCellValue(column, requestResponse.getId(), originalRequest,
-									originalRequestResponse, requestResponse.getComment()))
-							+ "</" + column.getName().replace(" ", "_") + ">\n");
+					String cellValue = getCellValue(column, requestResponse.getId(), originalRequest,
+							originalRequestResponse, requestResponse.getComment());
+					assert cellValue != null;
+					row.append("<").append(column.getName().replace(" ", "_")).append(">")
+							.append(setIntoCDATA(cellValue)).append("</").append(column.getName().replace(" ", "_"))
+							.append(">\n");
 				}
 				for (SessionColumn column : sessionColumns) {
 					if (column != SessionColumn.BYPASS_STATUS) {
 						String data;
 						if ((column == SessionColumn.REQUEST || column == SessionColumn.RESPONSE) && doBase64Encode) {
-							data = Base64.getEncoder().encodeToString(
-									getCellValue(column, requestResponse.getId(), originalRequestResponse, null)
-											.getBytes());
+							String cellValue = getCellValue(column, requestResponse.getId(), originalRequestResponse,
+									null);
+							assert cellValue != null;
+							data = Base64.getEncoder().encodeToString(cellValue.getBytes());
 						} else {
-							data = setIntoCDATA(
-									getCellValue(column, requestResponse.getId(), originalRequestResponse, null));
+							String cellValue = getCellValue(column, requestResponse.getId(), originalRequestResponse,
+									null);
+							assert cellValue != null;
+							data = setIntoCDATA(cellValue);
 						}
-						row.append("<Original_" + column.getName().replace(" ", "_") + ">" + data + "</Original_"
-								+ column.getName().replace(" ", "_") + ">\n");
+						row.append("<Original_").append(column.getName().replace(" ", "_")).append(">").append(data)
+								.append("</Original_").append(column.getName().replace(" ", "_")).append(">\n");
 					}
 				}
 				for (Session session : sessions) {
@@ -66,15 +71,16 @@ public class DataExporter {
 						if ((column == SessionColumn.REQUEST || column == SessionColumn.RESPONSE) && doBase64Encode) {
 							data = Base64.getEncoder()
 									.encodeToString(setIntoCDATA(getCellValue(column, requestResponse.getId(),
-											sessionRequestResponse.getRequestResponse(),
-											sessionRequestResponse.getStatus())).getBytes());
+											sessionRequestResponse.requestResponse(), sessionRequestResponse.status()))
+											.getBytes());
 						} else {
 							data = setIntoCDATA(getCellValue(column, requestResponse.getId(),
-									sessionRequestResponse.getRequestResponse(), sessionRequestResponse.getStatus()));
+									sessionRequestResponse.requestResponse(), sessionRequestResponse.status()));
 						}
-						row.append("<" + session.getName().replace(" ", "_") + "_" + column.getName().replace(" ", "_")
-								+ ">" + data + "</" + session.getName().replace(" ", "_") + "_"
-								+ column.getName().replace(" ", "_") + ">\n");
+						row.append("<").append(session.getName().replace(" ", "_")).append("_")
+								.append(column.getName().replace(" ", "_")).append(">").append(data).append("</")
+								.append(session.getName().replace(" ", "_")).append("_")
+								.append(column.getName().replace(" ", "_")).append(">\n");
 					}
 				}
 				row.deleteCharAt(row.length() - 1);
@@ -94,24 +100,27 @@ public class DataExporter {
 			ArrayList<Session> sessions, EnumSet<MainColumn> mainColumns, EnumSet<SessionColumn> sessionColumns) {
 		try {
 			FileWriter writer = new FileWriter(file);
-			writer.write("<html><style>\r\n" + "table{table-layout:auto;width:100%;font-family: Arial, sans-serif;}\r\n"
-					+ "th{padding-top:12px;padding-bottom:12px;text-align:left;background-color:#747272;color:white;}\r\n"
-					+ "tr:nth-child(even){background-color:#f2f2f2;}td,th{border:1px solid #ddd;padding:8px;}\r\n"
-					+ "div{max-width:600px;max-height:300px;overflow-y:auto;word-wrap:break-word;}\r\n"
-					+ "</style><table><tr>");
+			writer.write("""
+					<html><style>\r
+					table{table-layout:auto;width:100%;font-family: Arial, sans-serif;}\r
+					th{padding-top:12px;padding-bottom:12px;text-align:left;background-color:#747272;color:white;}\r
+					tr:nth-child(even){background-color:#f2f2f2;}td,th{border:1px solid #ddd;padding:8px;}\r
+					div{max-width:600px;max-height:300px;overflow-y:auto;word-wrap:break-word;}\r
+					</style><table><tr>""");
 			// Write Title
-			StringBuffer titleRow = new StringBuffer();
+			StringBuilder titleRow = new StringBuilder();
 			for (MainColumn column : mainColumns) {
-				titleRow.append("<th>" + encodeHTML(column.getName()) + "</th>");
+				titleRow.append("<th>").append(encodeHTML(column.getName())).append("</th>");
 			}
 			for (SessionColumn column : sessionColumns) {
 				if (column != SessionColumn.BYPASS_STATUS) {
-					titleRow.append("<th>" + encodeHTML("Original " + column.getName()) + "</th>");
+					titleRow.append("<th>").append(encodeHTML("Original " + column.getName())).append("</th>");
 				}
 			}
 			for (Session session : sessions) {
 				for (SessionColumn column : sessionColumns) {
-					titleRow.append("<th>" + encodeHTML(session.getName() + " " + column.getName()) + "</th>");
+					titleRow.append("<th>").append(encodeHTML(session.getName() + " " + column.getName()))
+							.append("</th>");
 				}
 			}
 			writer.write(titleRow.toString());
@@ -124,17 +133,18 @@ public class DataExporter {
 				HttpRequest originalRequest = originalRequestResponse == null
 						? null
 						: originalRequestResponse.request();
-				StringBuffer row = new StringBuffer();
+				StringBuilder row = new StringBuilder();
 				for (MainColumn column : mainColumns) {
-					row.append("<td><div>" + encodeHTML(getCellValue(column, requestResponse.getId(), originalRequest,
-							originalRequestResponse, requestResponse.getComment())) + "</div></td>");
+					String cellValue = getCellValue(column, requestResponse.getId(), originalRequest,
+							originalRequestResponse, requestResponse.getComment());
+					assert cellValue != null;
+					row.append("<td><div>").append(encodeHTML(cellValue)).append("</div></td>");
 				}
 				for (SessionColumn column : sessionColumns) {
 					if (column != SessionColumn.BYPASS_STATUS) {
-						row.append("<td><div>"
-								+ encodeHTML(
-										getCellValue(column, requestResponse.getId(), originalRequestResponse, null))
-								+ "</div></td>");
+						String cellValue = getCellValue(column, requestResponse.getId(), originalRequestResponse, null);
+						assert cellValue != null;
+						row.append("<td><div>").append(encodeHTML(cellValue)).append("</div></td>");
 					}
 				}
 				for (Session session : sessions) {
@@ -143,7 +153,8 @@ public class DataExporter {
 					for (SessionColumn column : sessionColumns) {
 						String startTag = "<td><div class='message'>";
 						String cellValue = getCellValue(column, requestResponse.getId(),
-								sessionRequestResponse.getRequestResponse(), sessionRequestResponse.getStatus());
+								sessionRequestResponse.requestResponse(), sessionRequestResponse.status());
+						assert cellValue != null;
 						String endTag = "</div></td>";
 						if (column == SessionColumn.BYPASS_STATUS) {
 							if (cellValue.equals(BypassConstants.SAME.getName())) {
@@ -156,7 +167,7 @@ public class DataExporter {
 								startTag = "<td style='background-color:rgba(0, 255, 0, 0.3)'><div class='message'>";
 							}
 						}
-						row.append(startTag + encodeHTML(cellValue) + endTag);
+						row.append(startTag).append(encodeHTML(cellValue)).append(endTag);
 					}
 				}
 				row.deleteCharAt(row.length() - 1);
@@ -174,7 +185,7 @@ public class DataExporter {
 	}
 
 	private String encodeHTML(String text) {
-		return text.replaceAll("<", "&lt;").replace("\n", "<br>");
+		return text.replace("<", "&lt;").replace("\n", "<br>");
 	}
 
 	private String setIntoCDATA(String text) {
@@ -252,7 +263,7 @@ public class DataExporter {
 			return this.name;
 		}
 
-		private MainColumn(String name) {
+		MainColumn(String name) {
 			this.name = name;
 		}
 	}
@@ -262,14 +273,14 @@ public class DataExporter {
 		BYPASS_STATUS("Bypass Status"), STATUS_CODE("Status Code"), CONTENT_LENGTH("Content Length"), REQUEST(
 				"Request"), RESPONSE("Response");
 
-		private String name;
+		private final String name;
 
 		// getter method
 		public String getName() {
 			return this.name;
 		}
 
-		private SessionColumn(String name) {
+		SessionColumn(String name) {
 			this.name = name;
 		}
 	}

@@ -11,7 +11,7 @@ import com.protect7.authanalyzer.util.CurrentConfig;
 public class RequestTableModel extends AbstractTableModel {
 
 	private static final long serialVersionUID = 1L;
-	private final ArrayList<OriginalRequestResponse> originalRequestResponseList = new ArrayList<OriginalRequestResponse>();
+	private final ArrayList<OriginalRequestResponse> originalRequestResponseList = new ArrayList<>();
 	private final CurrentConfig config = CurrentConfig.getCurrentConfig();
 	private final int STATIC_COLUMN_COUNT = 7;
 
@@ -22,13 +22,7 @@ public class RequestTableModel extends AbstractTableModel {
 	public synchronized void addNewRequestResponse(OriginalRequestResponse requestResponse) {
 		originalRequestResponseList.add(requestResponse);
 		final int index = originalRequestResponseList.size() - 1;
-		SwingUtilities.invokeLater(new Runnable() {
-
-			@Override
-			public void run() {
-				fireTableRowsInserted(index, index);
-			}
-		});
+		SwingUtilities.invokeLater(() -> fireTableRowsInserted(index, index));
 	}
 
 	public boolean isDuplicate(int id, String endpoint) {
@@ -42,12 +36,7 @@ public class RequestTableModel extends AbstractTableModel {
 
 	public void deleteRequestResponse(OriginalRequestResponse requestResponse) {
 		originalRequestResponseList.remove(requestResponse);
-		SwingUtilities.invokeLater(new Runnable() {
-			@Override
-			public void run() {
-				fireTableDataChanged();
-			}
-		});
+		SwingUtilities.invokeLater(this::fireTableDataChanged);
 	}
 
 	public void clearRequestMap() {
@@ -108,7 +97,7 @@ public class RequestTableModel extends AbstractTableModel {
 			tempColunmIndex++;
 			if (column == tempColunmIndex) {
 				return config.getSessions().get(i).getRequestResponseMap().get(originalRequestResponse.getId())
-						.getStatusCode();
+						.statusCode();
 			}
 		}
 		tempColunmIndex++;
@@ -119,14 +108,14 @@ public class RequestTableModel extends AbstractTableModel {
 			tempColunmIndex++;
 			if (column == tempColunmIndex) {
 				return config.getSessions().get(i).getRequestResponseMap().get(originalRequestResponse.getId())
-						.getResponseContentLength();
+						.responseContentLength();
 			}
 		}
 		for (int i = 0; i < config.getSessions().size(); i++) {
 			tempColunmIndex++;
 			if (column == tempColunmIndex) {
 				int lengthDiff = originalRequestResponse.getResponseContentLength() - config.getSessions().get(i)
-						.getRequestResponseMap().get(originalRequestResponse.getId()).getResponseContentLength();
+						.getRequestResponseMap().get(originalRequestResponse.getId()).responseContentLength();
 				return lengthDiff;
 			}
 		}
@@ -134,7 +123,7 @@ public class RequestTableModel extends AbstractTableModel {
 			tempColunmIndex++;
 			if (column == tempColunmIndex) {
 				return config.getSessions().get(i).getRequestResponseMap().get(originalRequestResponse.getId())
-						.getStatus();
+						.status();
 			}
 		}
 		tempColunmIndex++;

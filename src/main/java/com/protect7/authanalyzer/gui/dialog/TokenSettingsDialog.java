@@ -8,8 +8,6 @@ import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JSeparator;
 import javax.swing.JTextField;
-import javax.swing.event.DocumentListener;
-import javax.swing.event.DocumentEvent;
 
 import com.protect7.authanalyzer.entities.AutoExtractLocation;
 import com.protect7.authanalyzer.entities.FromToExtractLocation;
@@ -61,25 +59,20 @@ public class TokenSettingsDialog {
 		JCheckBox urlEncodeTokenValue = new JCheckBox("URL Encode Value");
 		urlEncodeTokenValue.setSelected(tokenPanel.isUrlEncoded());
 		urlEncodeTokenValue.setEnabled(!removeTokenCheckBox.isSelected());
-		urlEncodeTokenValue.addActionListener(e -> {
-			tokenPanel.setUrlEncoded(urlEncodeTokenValue.isSelected());
-		});
+		urlEncodeTokenValue.addActionListener(e -> tokenPanel.setUrlEncoded(urlEncodeTokenValue.isSelected()));
 		inputPanel.add(urlEncodeTokenValue);
 
 		// URL Decode Value
 		JCheckBox urlDecodeTokenValue = new JCheckBox("URL Decode Value");
 		urlDecodeTokenValue.setSelected(tokenPanel.isUrlDecoded());
 		urlDecodeTokenValue.setEnabled(!removeTokenCheckBox.isSelected());
-		urlDecodeTokenValue.addActionListener(e -> {
-			tokenPanel.setUrlDecoded(urlDecodeTokenValue.isSelected());
-		});
+		urlDecodeTokenValue.addActionListener(e -> tokenPanel.setUrlDecoded(urlDecodeTokenValue.isSelected()));
 		inputPanel.add(urlDecodeTokenValue);
 
 		JCheckBox caseSensitiveTokenNameCheckBox = new JCheckBox("Case Sensitive Parameter Name");
 		caseSensitiveTokenNameCheckBox.setSelected(tokenPanel.isCaseSensitiveTokenName());
-		caseSensitiveTokenNameCheckBox.addActionListener(e -> {
-			tokenPanel.setCaseSensitiveTokenName(caseSensitiveTokenNameCheckBox.isSelected());
-		});
+		caseSensitiveTokenNameCheckBox.addActionListener(
+				e -> tokenPanel.setCaseSensitiveTokenName(caseSensitiveTokenNameCheckBox.isSelected()));
 		inputPanel.add(caseSensitiveTokenNameCheckBox);
 
 		inputPanel.add(new JLabel(" "));
@@ -150,7 +143,7 @@ public class TokenSettingsDialog {
 
 			}
 			if (tokenPanel.isSelectedItem(tokenPanel.OPTION_FROM_TO_STRING)) {
-				final ArrayList<JCheckBox> locationCheckBoxList = new ArrayList<JCheckBox>();
+				final ArrayList<JCheckBox> locationCheckBoxList = new ArrayList<>();
 				for (FromToExtractLocation fromToExtractLocation : FromToExtractLocation.values()) {
 					JCheckBox locationCheckBox = new JCheckBox(fromToExtractLocation.getName());
 					locationCheckBox

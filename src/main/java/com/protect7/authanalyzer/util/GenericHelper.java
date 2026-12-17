@@ -3,9 +3,6 @@ package com.protect7.authanalyzer.util;
 import java.awt.Color;
 import java.awt.Component;
 import java.awt.Frame;
-import java.awt.event.ActionEvent;
-import java.awt.event.ActionListener;
-
 import javax.swing.JFrame;
 import javax.swing.JTabbedPane;
 import javax.swing.Timer;
@@ -53,13 +50,7 @@ public class GenericHelper {
 		Color foregroundColor = component.getForeground();
 		if (foregroundColor != null && foregroundColor.getRGB() != animationColor.getRGB()) {
 			component.setForeground(animationColor);
-			Timer timer = new Timer(5000, new ActionListener() {
-
-				@Override
-				public void actionPerformed(ActionEvent e) {
-					component.setForeground(foregroundColor);
-				}
-			});
+			Timer timer = new Timer(5000, e -> component.setForeground(foregroundColor));
 			timer.setRepeats(false);
 			timer.start();
 		}
@@ -67,8 +58,7 @@ public class GenericHelper {
 
 	public static void animateBurpExtensionTab() {
 		if (AuthAnalyzerExtension.mainPanel.getParent() != null
-				&& AuthAnalyzerExtension.mainPanel.getParent() instanceof JTabbedPane) {
-			JTabbedPane burpTabbedPane = (JTabbedPane) AuthAnalyzerExtension.mainPanel.getParent();
+				&& AuthAnalyzerExtension.mainPanel.getParent() instanceof JTabbedPane burpTabbedPane) {
 			for (int i = 0; i < burpTabbedPane.getTabCount(); i++) {
 				if (burpTabbedPane.getTitleAt(i).equals(Globals.EXTENSION_NAME)) {
 					Color animationColor = new Color(240, 110, 0);
@@ -94,17 +84,17 @@ public class GenericHelper {
 	}
 
 	public static String getArrayAsString(String[] array) {
-		String arrayAsString = "";
+		StringBuilder arrayAsString = new StringBuilder();
 		if (array != null) {
 			for (String arrayPart : array) {
-				if (arrayAsString.equals("")) {
-					arrayAsString = arrayPart;
+				if (arrayAsString.toString().isEmpty()) {
+					arrayAsString = new StringBuilder(arrayPart);
 				} else {
-					arrayAsString += ", " + arrayPart;
+					arrayAsString.append(", ").append(arrayPart);
 				}
 			}
 		}
-		return arrayAsString;
+		return arrayAsString.toString();
 	}
 
 	public static JFrame getBurpFrame() {

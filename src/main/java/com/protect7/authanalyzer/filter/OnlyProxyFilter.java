@@ -20,9 +20,7 @@ public class OnlyProxyFilter extends RequestFilter {
 			}
 		} else {
 			// Only allow Repeater beside of Proxy
-			if (toolType == ToolType.REPEATER || toolType == ToolType.PROXY) {
-				return false;
-			}
+			return toolType != ToolType.REPEATER && toolType != ToolType.PROXY;
 		}
 		return true;
 	}
