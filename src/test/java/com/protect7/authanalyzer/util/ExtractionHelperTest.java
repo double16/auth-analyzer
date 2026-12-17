@@ -115,9 +115,8 @@ public class ExtractionHelperTest extends AbstractTest {
 
 	@Test
 	public void extractCurrentTokenValueFindsTokenAfterUnmatchedNestedObject() {
-		HttpResponse response = responseFromRaw(
-				"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n"
-						+ "{\"nested\":{\"other\":\"x\"},\"csrf\":\"tok123\"}");
+		HttpResponse response = responseFromRaw("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n"
+				+ "{\"nested\":{\"other\":\"x\"},\"csrf\":\"tok123\"}");
 
 		Token token = new TokenBuilder().setName("csrf").setExtractName("csrf")
 				.setAutoExtractLocationSet(EnumSet.of(AutoExtractLocation.JSON)).setIsAutoExtract(true).build();
@@ -128,9 +127,8 @@ public class ExtractionHelperTest extends AbstractTest {
 
 	@Test
 	public void extractCurrentTokenValueFindsTokenAfterUnmatchedNestedArray() {
-		HttpResponse response = responseFromRaw(
-				"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n"
-						+ "{\"arr\":[{\"other\":\"x\"}],\"csrf\":\"tok456\"}");
+		HttpResponse response = responseFromRaw("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n"
+				+ "{\"arr\":[{\"other\":\"x\"}],\"csrf\":\"tok456\"}");
 
 		Token token = new TokenBuilder().setName("csrf").setExtractName("csrf")
 				.setAutoExtractLocationSet(EnumSet.of(AutoExtractLocation.JSON)).setIsAutoExtract(true).build();
@@ -141,9 +139,8 @@ public class ExtractionHelperTest extends AbstractTest {
 
 	@Test
 	public void extractCurrentTokenValueFindsTokenInLaterArrayElement() {
-		HttpResponse response = responseFromRaw(
-				"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n"
-						+ "[{\"other\":\"x\"},{\"csrf\":\"arr-value\"}]");
+		HttpResponse response = responseFromRaw("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n"
+				+ "[{\"other\":\"x\"},{\"csrf\":\"arr-value\"}]");
 
 		Token token = new TokenBuilder().setName("csrf").setExtractName("csrf")
 				.setAutoExtractLocationSet(EnumSet.of(AutoExtractLocation.JSON)).setIsAutoExtract(true).build();

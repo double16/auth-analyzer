@@ -238,7 +238,8 @@ public class RequestModifHelper {
 									+ matchAndReplace.match() + "\": " + ex.getMessage());
 						}
 					} else if (!matchAndReplace.match().isEmpty()) {
-						requestAsString = replaceAll(requestAsString, matchAndReplace.match(), matchAndReplace.replace());
+						requestAsString = replaceAll(requestAsString, matchAndReplace.match(),
+								matchAndReplace.replace());
 					}
 				}
 				return requestAsString;
@@ -459,12 +460,13 @@ public class RequestModifHelper {
 	}
 
 	private static boolean modifyJsonTokenValue(JsonElement jsonElement, Token token) {
+		if (jsonElement == null) {
+			return false;
+		}
+		boolean modified = false;
 		if (jsonElement.isJsonObject()) {
 			JsonObject jsonObject = jsonElement.getAsJsonObject();
-			for (Map.Entry<String, JsonElement> entry : jsonObject.entrySet()) {
-				if (entry.getValue().isJsonArray() || entry.getValue().isJsonObject()) {
-					modifyJsonTokenValue(entry.getValue(), token);
-				}
+			for (Map.Entry<String, JsonElement> entry : new ArrayList<>(jsonObject.entrySet())) {
 				if (entry.getValue().isJsonPrimitive()) {
 					if (entry.getKey().equals(token.getName()) || (!token.isCaseSensitiveTokenName()
 							&& entry.getKey().equalsIgnoreCase(token.getName()))) {
@@ -473,17 +475,23 @@ public class RequestModifHelper {
 						} else {
 							putJsonValue(jsonObject, entry.getKey(), token);
 						}
-						return true;
+						modified = true;
+					}
+				} else if (entry.getValue().isJsonArray() || entry.getValue().isJsonObject()) {
+					if (modifyJsonTokenValue(entry.getValue(), token)) {
+						modified = true;
 					}
 				}
 			}
+			return modified;
 		}
 		if (jsonElement.isJsonArray()) {
 			for (JsonElement arrayJsonEl : jsonElement.getAsJsonArray()) {
-				if (arrayJsonEl.isJsonObject()) {
-					modifyJsonTokenValue(arrayJsonEl.getAsJsonObject(), token);
+				if (modifyJsonTokenValue(arrayJsonEl, token)) {
+					modified = true;
 				}
 			}
+			return modified;
 		}
 		return false;
 	}

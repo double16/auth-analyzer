@@ -25,6 +25,9 @@ import com.protect7.authanalyzer.entities.TokenLocation;
 import com.protect7.authanalyzer.entities.TokenPriority;
 import com.protect7.authanalyzer.support.StubMontoyaApi;
 import com.protect7.authanalyzer.support.AbstractTest;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 
 public class RequestModifHelperTest extends AbstractTest {
 
@@ -551,6 +554,73 @@ public class RequestModifHelperTest extends AbstractTest {
 		HttpRequest modified = RequestModifHelper.getModifiedRequest(request, session, new TokenPriority());
 		assertNotNull(modified);
 		assertTrue(modified.bodyToString().contains("secret"));
+	}
+
+	@Test
+	public void getModifiedJsonRequestDoesNotDuplicateTopLevelKeyWhenNestedPatchApplies() {
+		ArrayList<Token> tokens = new ArrayList<>();
+		tokens.add(new TokenBuilder().setName("csrf").setValue("secret")
+				.setTokenLocationSet(EnumSet.of(TokenLocation.JSON)).setIsUrlEncoded(false).setIsAddIfNotExists(true)
+				.build());
+		Session session = makeSession("s", tokens, new ArrayList<>());
+
+		HttpRequest request = makeRequest(
+				"POST / HTTP/1.1\r\nContent-Type: application/json\r\nContent-Length: 50\r\n\r\n{\"nested\":{\"csrf\":\"old\"}}");
+		HttpRequest modified = RequestModifHelper.getModifiedRequest(request, session, new TokenPriority());
+		assertNotNull(modified);
+		JsonObject body = JsonParser.parseString(modified.bodyToString()).getAsJsonObject();
+		assertEquals("secret", body.getAsJsonObject("nested").get("csrf").getAsString());
+		assertFalse(body.has("csrf"));
+	}
+
+	@Test
+	public void getModifiedJsonRequestArrayRootPatchesNestedElement() {
+		ArrayList<Token> tokens = new ArrayList<>();
+		tokens.add(new TokenBuilder().setName("csrf").setValue("secret")
+				.setTokenLocationSet(EnumSet.of(TokenLocation.JSON)).setIsUrlEncoded(false).setIsAddIfNotExists(true)
+				.build());
+		Session session = makeSession("s", tokens, new ArrayList<>());
+
+		HttpRequest request = makeRequest(
+				"POST / HTTP/1.1\r\nContent-Type: application/json\r\nContent-Length: 60\r\n\r\n[{\"csrf\":\"old\"}]");
+		HttpRequest modified = RequestModifHelper.getModifiedRequest(request, session, new TokenPriority());
+		assertNotNull(modified);
+		JsonArray body = JsonParser.parseString(modified.bodyToString()).getAsJsonArray();
+		assertEquals("secret", body.get(0).getAsJsonObject().get("csrf").getAsString());
+	}
+
+	@Test
+	public void getModifiedJsonRequestSameLevelMatchWithAddIfNotExistsDoesNotDuplicateKey() {
+		ArrayList<Token> tokens = new ArrayList<>();
+		tokens.add(new TokenBuilder().setName("csrf").setValue("secret")
+				.setTokenLocationSet(EnumSet.of(TokenLocation.JSON)).setIsUrlEncoded(false).setIsAddIfNotExists(true)
+				.build());
+		Session session = makeSession("s", tokens, new ArrayList<>());
+
+		HttpRequest request = makeRequest(
+				"POST / HTTP/1.1\r\nContent-Type: application/json\r\nContent-Length: 30\r\n\r\n{\"csrf\":\"old\"}");
+		HttpRequest modified = RequestModifHelper.getModifiedRequest(request, session, new TokenPriority());
+		assertNotNull(modified);
+		JsonObject body = JsonParser.parseString(modified.bodyToString()).getAsJsonObject();
+		assertEquals("secret", body.get("csrf").getAsString());
+		assertEquals(1, body.size());
+	}
+
+	@Test
+	public void getModifiedJsonRequestRemovesNestedTokenWithoutCrashing() {
+		ArrayList<Token> tokens = new ArrayList<>();
+		tokens.add(
+				new TokenBuilder().setName("csrf").setIsRemove(true).setTokenLocationSet(EnumSet.of(TokenLocation.JSON))
+						.setIsUrlEncoded(false).setIsAddIfNotExists(true).build());
+		Session session = makeSession("s", tokens, new ArrayList<>());
+
+		HttpRequest request = makeRequest(
+				"POST / HTTP/1.1\r\nContent-Type: application/json\r\nContent-Length: 50\r\n\r\n{\"nested\":{\"csrf\":\"old\"}}");
+		HttpRequest modified = RequestModifHelper.getModifiedRequest(request, session, new TokenPriority());
+		assertNotNull(modified);
+		JsonObject body = JsonParser.parseString(modified.bodyToString()).getAsJsonObject();
+		assertFalse(body.getAsJsonObject("nested").has("csrf"));
+		assertFalse(body.has("csrf"));
 	}
 
 	@Test
