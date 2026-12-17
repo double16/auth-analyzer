@@ -1653,8 +1653,8 @@ public final class TestObjectFactory implements MontoyaObjectFactory {
 		if (url == null)
 			throw new IllegalArgumentException("url must not be null");
 		try {
-			java.net.URL parsed = new java.net.URL(url);
-			String protocol = parsed.getProtocol();
+			java.net.URI parsed = new java.net.URI(url);
+			String protocol = parsed.getScheme();
 			boolean secure = "https".equalsIgnoreCase(protocol);
 			int port = parsed.getPort() != -1 ? parsed.getPort() : (secure ? 443 : 80);
 			String host = parsed.getHost();

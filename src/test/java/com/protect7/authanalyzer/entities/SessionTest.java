@@ -5,7 +5,7 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
-import java.net.URL;
+import java.net.URI;
 import java.util.ArrayList;
 
 import org.junit.Test;
@@ -59,7 +59,7 @@ public class SessionTest extends AbstractTest {
 		session.setTabbedPaneResponseIndex(3);
 		assertEquals(3, session.getTabbedPaneResponseIndex());
 
-		session.setScopeUrl(new URL("https://example.com/"));
+		session.setScopeUrl(URI.create("https://example.com/"));
 		assertEquals("https://example.com/", session.getScopeUrl().toString());
 	}
 

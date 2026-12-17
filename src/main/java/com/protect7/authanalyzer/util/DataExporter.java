@@ -273,7 +273,7 @@ public class DataExporter {
 		BYPASS_STATUS("Bypass Status"), STATUS_CODE("Status Code"), CONTENT_LENGTH("Content Length"), REQUEST(
 				"Request"), RESPONSE("Response");
 
-		private String name;
+		private final String name;
 
 		// getter method
 		public String getName() {

@@ -198,7 +198,7 @@ public class ExtractionHelper {
 			String bodyAsString = response.bodyToString();
 			JsonReader reader = new JsonReader(new StringReader(bodyAsString));
 			reader.setStrictness(Strictness.LENIENT);
-            return JsonParser.parseReader(reader);
+			return JsonParser.parseReader(reader);
 		} catch (Exception e) {
 			AuthAnalyzerExtension.api.logging()
 					.logToError("Can not parse JSON Response. Error Message: " + e.getMessage());

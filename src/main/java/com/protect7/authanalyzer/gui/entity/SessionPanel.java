@@ -7,9 +7,8 @@ import java.awt.GridBagLayout;
 import java.awt.Insets;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
-import java.net.MalformedURLException;
+import java.net.URISyntaxException;
 import java.net.URI;
-import java.net.URL;
 import java.util.ArrayList;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
@@ -310,8 +309,8 @@ public class SessionPanel extends JPanel {
 		restrictToScopeText.setBackground(UIManager.getColor("TextArea.background"));
 		if (restrictToScope.isSelected()) {
 			try {
-				new URL(restrictToScopeText.getText());
-			} catch (MalformedURLException e) {
+				new URI(restrictToScopeText.getText());
+			} catch (URISyntaxException e) {
 				showValidationFailedDialog(
 						"The definied scope URL is not valid\nAffected Session: " + getSessionName());
 				restrictToScopeText.setBackground(GenericHelper.getErrorBgColor());
@@ -330,12 +329,12 @@ public class SessionPanel extends JPanel {
 		return matchAndReplaceList;
 	}
 
-	public URL getScopeUrl() {
+	public URI getScopeUrl() {
 		if (restrictToScope.isSelected()) {
 			try {
-				URL scopeUrl = new URL(restrictToScopeText.getText());
+				URI scopeUrl = new URI(restrictToScopeText.getText());
 				return scopeUrl;
-			} catch (MalformedURLException e) {
+			} catch (URISyntaxException e) {
 				return null;
 			}
 		}

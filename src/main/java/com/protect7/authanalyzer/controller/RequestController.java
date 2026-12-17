@@ -8,7 +8,7 @@ package com.protect7.authanalyzer.controller;
  * @author Simon Reinhart
  */
 
-import java.net.URL;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -169,11 +169,11 @@ public class RequestController {
 	}
 
 	private boolean scopeMatches(HttpRequest request, Session session) {
-		URL scopeUrl = session.getScopeUrl();
+		URI scopeUrl = session.getScopeUrl();
 		if (scopeUrl != null) {
 			burp.api.montoya.http.HttpService service = request.httpService();
 			String protocol = service.secure() ? "https" : "http";
-			return service.host().equals(scopeUrl.getHost()) && protocol.equals(scopeUrl.getProtocol())
+			return service.host().equals(scopeUrl.getHost()) && protocol.equals(scopeUrl.getScheme())
 					&& (request.pathWithoutQuery().equals(scopeUrl.getPath()) || scopeUrl.getPath().isEmpty()
 							|| scopeUrl.getPath().equals("/"));
 		}
