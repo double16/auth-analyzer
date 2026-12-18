@@ -272,4 +272,27 @@ public class GenericHelperTest extends AbstractTest {
 		config.getRequestFilterList().clear();
 		config.setRunning(false);
 	}
+
+	@Test
+	public void animateBurpExtensionTabDoesNothingWhenMainPanelIsNull() {
+		AuthAnalyzerExtension.mainPanel = null;
+
+		GenericHelper.animateBurpExtensionTab(); // must not throw
+
+		AuthAnalyzerExtension.mainPanel = new MainPanel();
+	}
+
+	@Test
+	public void animateBurpExtensionTabSkipsTabWithMatchingForeground() {
+		AuthAnalyzerExtension.mainPanel = new MainPanel();
+		JTabbedPane pane = new JTabbedPane();
+		pane.add(Globals.EXTENSION_NAME, AuthAnalyzerExtension.mainPanel);
+		pane.setForegroundAt(0, new Color(240, 110, 0));
+
+		Color defaultBackground = pane.getBackgroundAt(0);
+
+		GenericHelper.animateBurpExtensionTab(); // must not throw
+
+		assertEquals(defaultBackground, pane.getBackgroundAt(0));
+	}
 }

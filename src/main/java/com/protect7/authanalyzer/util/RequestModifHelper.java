@@ -137,11 +137,12 @@ public class RequestModifHelper {
 				}
 				if (startIndex1 != -1) {
 					startIndex1 = startIndex1 + urlPathParameter.length();
-					int endIndex1 = pathHeader.indexOf(";", startIndex1);
-					if (endIndex1 == -1) {
-						// Path Header was divided at '?' therefore endIndex is end of string of path
-						// header
-						endIndex1 = pathHeader.length();
+					int endIndex1 = pathHeader.length();
+					for (String delim : new String[]{"/", " ", ";"}) {
+						int delimIndex = pathHeader.indexOf(delim, startIndex1);
+						if (delimIndex != -1 && delimIndex < endIndex1) {
+							endIndex1 = delimIndex;
+						}
 					}
 					pathHeader = pathHeader.substring(0, startIndex1) + token.getValue()
 							+ pathHeader.substring(endIndex1);
@@ -335,6 +336,9 @@ public class RequestModifHelper {
 			}
 		}
 		if (!tokenExists && token.isAddIfNotExists()) {
+			if (token.doReplaceAtLocation(TokenLocation.COOKIE)) {
+				return getModifiedCookieRequest(modifiedRequest, token);
+			}
 			// Check type
 			ContentType requestType = request.contentType();
 			HttpParameterType parameterType = HttpParameterType.URL;

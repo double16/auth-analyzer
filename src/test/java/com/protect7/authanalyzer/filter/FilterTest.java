@@ -337,4 +337,54 @@ public class FilterTest extends AbstractTest {
 		assertEquals(42, filter.getFilterIndex());
 		assertEquals("My filter", filter.getDescription());
 	}
+
+	private static HttpRequest requestWithPath(String pathWithoutQuery) {
+		return (HttpRequest) java.lang.reflect.Proxy.newProxyInstance(FilterTest.class.getClassLoader(),
+				new Class<?>[]{HttpRequest.class}, (proxy, method, args) -> {
+					if (method.getName().equals("pathWithoutQuery"))
+						return pathWithoutQuery;
+					throw new UnsupportedOperationException(method.getName());
+				});
+	}
+
+	@Test
+	public void pathFilterHandlesNullPathWithoutQuery() {
+		PathFilter filter = new PathFilter(2, "desc");
+		filter.registerOnOffButton(button);
+		filter.setFilterStringLiterals(new String[]{"admin"});
+		button.setSelected(true);
+
+		assertFalse(filter.filterRequest(ToolType.PROXY, requestWithPath(null), null));
+	}
+
+	@Test
+	public void pathFilterSkipsLiteralThatIsWhitespaceOnlyEvenWhenContained() {
+		PathFilter filter = new PathFilter(2, "desc");
+		filter.registerOnOffButton(button);
+		filter.setFilterStringLiterals(new String[]{" "});
+		button.setSelected(true);
+
+		assertFalse(filter.filterRequest(ToolType.PROXY, requestWithPath("/foo bar"), null));
+	}
+
+	@Test
+	public void statusCodeFilterIgnoresWhenUnselected() {
+		StatusCodeFilter filter = new StatusCodeFilter(4, "desc");
+		filter.registerOnOffButton(button);
+		filter.setFilterStringLiterals(new String[]{"304"});
+		button.setSelected(false);
+
+		HttpResponse res304 = HttpResponse.httpResponse("HTTP/1.1 304 Not Modified\r\n\r\n");
+		assertFalse(filter.filterRequest(ToolType.PROXY, makeRequest("GET / HTTP/1.1\r\n\r\n"), res304));
+	}
+
+	@Test
+	public void queryFilterIgnoresWhenQueryIsEmpty() {
+		QueryFilter filter = new QueryFilter(3, "desc");
+		filter.registerOnOffButton(button);
+		filter.setFilterStringLiterals(new String[]{"secret"});
+		button.setSelected(true);
+
+		assertFalse(filter.filterRequest(ToolType.PROXY, makeRequest("GET /? HTTP/1.1\r\n\r\n"), null));
+	}
 }

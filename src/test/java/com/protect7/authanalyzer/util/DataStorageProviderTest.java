@@ -12,6 +12,9 @@ import org.junit.Before;
 import org.junit.Test;
 
 import burp.AuthAnalyzerExtension;
+import burp.api.montoya.http.message.HttpRequestResponse;
+import burp.api.montoya.http.message.requests.HttpRequest;
+import burp.api.montoya.http.message.responses.HttpResponse;
 import com.google.gson.Gson;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
@@ -167,5 +170,26 @@ public class DataStorageProviderTest extends AbstractTest {
 		JsonObject root = new Gson().fromJson(jsonString, JsonObject.class);
 		assertNotNull(root);
 		assertEquals(1, root.getAsJsonArray("sessions").size());
+	}
+
+	@Test
+	public void loadSetupIgnoresMessagesWithNonSettingsUrl() {
+		HttpRequest request = HttpRequest.httpRequestFromUrl("https://example.com/settings-other");
+		HttpResponse response = HttpResponse
+				.httpResponse("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n{\"other\":true}");
+		AuthAnalyzerExtension.api.siteMap().add(HttpRequestResponse.httpRequestResponse(request, response));
+
+		// unmatched entries must not leak into the result
+		assertNull(DataStorageProvider.loadSetup());
+
+		// and a matching entry alongside them still loads
+		CurrentConfig config = CurrentConfig.getCurrentConfig();
+		config.addSession(makeSession("session-1"));
+		DataStorageProvider.saveSetup();
+
+		String loaded = DataStorageProvider.loadSetup();
+		assertNotNull(loaded);
+		JsonObject root = JsonParser.parseString(loaded).getAsJsonObject();
+		assertEquals("session-1", root.getAsJsonArray("sessions").get(0).getAsJsonObject().get("name").getAsString());
 	}
 }

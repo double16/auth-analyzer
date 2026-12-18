@@ -610,4 +610,106 @@ public class ExtractionHelperTest extends AbstractTest {
 		}
 		assertTrue("expected a csrf token from JSON array response", csrfToken);
 	}
+
+	@Test
+	public void extractCurrentTokenValueIgnoresHtmlLocationWhenMimeIsNotHtml() {
+		HttpResponse response = responseFromRaw(
+				"HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\n\r\n<html><form><input name=\"csrf\" value=\"tok\"/></form></html>");
+
+		Token token = new TokenBuilder().setName("csrf").setExtractName("csrf")
+				.setAutoExtractLocationSet(EnumSet.of(AutoExtractLocation.HTML)).setIsAutoExtract(true).build();
+
+		assertFalse(ExtractionHelper.extractCurrentTokenValue(response, token));
+	}
+
+	@Test
+	public void extractCurrentTokenValueIgnoresJsonLocationWhenMimeIsNotJson() {
+		HttpResponse response = responseFromRaw(
+				"HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\n\r\n{\"csrf\":\"tok\"}");
+
+		Token token = new TokenBuilder().setName("csrf").setExtractName("csrf")
+				.setAutoExtractLocationSet(EnumSet.of(AutoExtractLocation.JSON)).setIsAutoExtract(true).build();
+
+		assertFalse(ExtractionHelper.extractCurrentTokenValue(response, token));
+	}
+
+	@Test
+	public void extractCurrentTokenValueFailsWhenJsonBodyIsMalformed() {
+		HttpResponse response = responseFromRaw("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n{");
+
+		Token token = new TokenBuilder().setName("csrf").setExtractName("csrf")
+				.setAutoExtractLocationSet(EnumSet.of(AutoExtractLocation.JSON)).setIsAutoExtract(true).build();
+
+		assertFalse(ExtractionHelper.extractCurrentTokenValue(response, token));
+	}
+
+	@Test
+	public void extractTokenWithFromToStringReturnsFalseWhenMimeMatchesNoFromToLocation() {
+		HttpResponse response = responseFromRaw("HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\n\r\nprefix=value");
+
+		Token token = new TokenBuilder().setName("tok").setExtractName("tok")
+				.setFromToExtractLocationSet(EnumSet.of(FromToExtractLocation.SCRIPT, FromToExtractLocation.BODY))
+				.setIsFromToString(true).setGrepFromString("prefix=").setGrepToString("").build();
+
+		assertFalse(ExtractionHelper.extractTokenWithFromToString(response, token));
+	}
+
+	@Test
+	public void extractTokensFromMessagesReusesAutoExtractFlagAcrossMessageRepetition() {
+		HttpRequest request = requestFromRaw("GET /?viewstate=v1 HTTP/1.1\r\n\r\n");
+		HttpRequestResponse message = HttpRequestResponse.httpRequestResponse(request,
+				responseFromRaw("HTTP/1.1 200 OK\r\nContent-Type: text/html\r\n\r\nbody"));
+
+		ArrayList<Token> tokens = ExtractionHelper
+				.extractTokensFromMessages(new HttpRequestResponse[]{message, message});
+
+		boolean found = false;
+		for (Token token : tokens) {
+			if ("viewstate".equals(token.getName())) {
+				found = true;
+				assertTrue(token.isAutoExtract());
+			}
+		}
+		assertTrue("expected a viewstate token", found);
+	}
+
+	@Test
+	public void extractTokensFromMessagesCreatesDynamicBodyTokenFromFormParam() {
+		HttpRequest request = requestFromRaw(
+				"POST / HTTP/1.1\r\nContent-Type: application/x-www-form-urlencoded\r\nContent-Length: 16\r\n\r\nviewstate=body-value");
+		HttpRequestResponse message = HttpRequestResponse.httpRequestResponse(request,
+				responseFromRaw("HTTP/1.1 200 OK\r\nContent-Type: text/html\r\n\r\nbody"));
+
+		ArrayList<Token> tokens = ExtractionHelper.extractTokensFromMessages(new HttpRequestResponse[]{message});
+
+		boolean found = false;
+		for (Token token : tokens) {
+			if ("viewstate".equals(token.getName())) {
+				found = true;
+				assertTrue(token.isAutoExtract());
+				assertTrue(token.getTokenLocationSet().contains(TokenLocation.BODY));
+			}
+		}
+		assertTrue("expected a viewstate token", found);
+	}
+
+	@Test
+	public void extractTokensFromMessagesCreatesDynamicJsonTokenFromJsonParam() {
+		HttpRequest request = requestFromRaw(
+				"POST / HTTP/1.1\r\nContent-Type: application/json\r\nContent-Length: 22\r\n\r\n{\"viewstate\":\"json-value\"}");
+		HttpRequestResponse message = HttpRequestResponse.httpRequestResponse(request,
+				responseFromRaw("HTTP/1.1 200 OK\r\nContent-Type: text/html\r\n\r\nbody"));
+
+		ArrayList<Token> tokens = ExtractionHelper.extractTokensFromMessages(new HttpRequestResponse[]{message});
+
+		boolean found = false;
+		for (Token token : tokens) {
+			if ("viewstate".equals(token.getName())) {
+				found = true;
+				assertTrue(token.isAutoExtract());
+				assertTrue(token.getTokenLocationSet().contains(TokenLocation.JSON));
+			}
+		}
+		assertTrue("expected a viewstate token", found);
+	}
 }

@@ -7,6 +7,8 @@
 
 ## Fixes
 
+- Fix semicolon-syntax path parameters (e.g. `;token=value`) dropping the HTTP version suffix from the request line when no query string follows the value.
+- Fix Add If Not Exists for cookie tokens adding a URL parameter instead of appending the cookie to the `Cookie` header.
 - Fix JSON token extraction missing tokens from nested arrays of arrays (e.g. `[[{...}]]`).
 - Fix `getValueAsInteger` throwing `NumberFormatException` on a non-numeric persisted value (now falls back to the item default).
 - Fix extension unloading leaving HTTP/proxy handlers, the context menu provider, and the analyzer thread pool running (all are now deregistered/released in `extensionUnloaded`).
