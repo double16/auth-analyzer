@@ -56,7 +56,11 @@ public class SessionRegistry {
 		if (provider == null) {
 			throw new IllegalArgumentException("Provider must not be null");
 		}
+		if (this.provider == provider) {
+			return;
+		}
 		this.provider = provider;
+		notifyListeners();
 	}
 
 	/**

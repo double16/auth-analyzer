@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.LinkedHashSet;
 import java.util.Scanner;
 import java.util.Set;
+import java.util.stream.Collectors;
 import javax.swing.BorderFactory;
 import javax.swing.BoxLayout;
 import javax.swing.JButton;
@@ -391,11 +392,11 @@ public class ConfigurationPanel extends JPanel implements ThemeAware {
 		if (AutoTabTitles.UNAUTH.equals(title)) {
 			panel.setHeadersToReplaceText("");
 			panel.setRemoveHeaders(true);
-			panel.setHeadersToRemoveText(authHeadersToRemove(registry.getProvider().csrfHeaderName()));
+			panel.setHeadersToRemoveText(authHeadersToRemove());
 		} else if (AutoTabTitles.INVALID.equals(title)) {
 			panel.setRemoveHeaders(false);
 			panel.setHeadersToRemoveText("");
-			panel.setHeadersToReplaceText(invalidHeaders(registry.getProvider().csrfHeaderName()));
+			panel.setHeadersToReplaceText(invalidHeaders());
 		} else {
 			panel.setRemoveHeaders(false);
 			panel.setHeadersToRemoveText("");
@@ -408,9 +409,9 @@ public class ConfigurationPanel extends JPanel implements ThemeAware {
 		if (AutoTabTitles.UNAUTH.equals(title)) {
 			panel.setHeadersToReplaceText("");
 			panel.setRemoveHeaders(true);
-			panel.setHeadersToRemoveText(authHeadersToRemove(registry.getProvider().csrfHeaderName()));
+			panel.setHeadersToRemoveText(authHeadersToRemove());
 		} else if (AutoTabTitles.INVALID.equals(title)) {
-			panel.setHeadersToReplaceText(invalidHeaders(registry.getProvider().csrfHeaderName()));
+			panel.setHeadersToReplaceText(invalidHeaders());
 			panel.setRemoveHeaders(false);
 			panel.setHeadersToRemoveText("");
 		} else {
@@ -433,12 +434,14 @@ public class ConfigurationPanel extends JPanel implements ThemeAware {
 		}
 	}
 
-	private static String authHeadersToRemove(String csrfHeaderName) {
-		return "Authorization:\n" + csrfHeaderName + ":\nCookie:";
+	private String authHeadersToRemove() {
+		return registry.getProvider().authHeadersToRemove().stream().map(name -> name + ":")
+				.collect(Collectors.joining("\n"));
 	}
 
-	private static String invalidHeaders(String csrfHeaderName) {
-		return "Authorization: X\n" + csrfHeaderName + ": X";
+	private String invalidHeaders() {
+		return registry.getProvider().authHeadersToReplace().stream().map(name -> name + ": X")
+				.collect(Collectors.joining("\n"));
 	}
 
 	/**

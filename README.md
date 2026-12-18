@@ -90,8 +90,10 @@ The **Token refresh** and **CSRF refresh** columns show only the URL paths of th
 ### Analyzer tab: auto tabs
 The Analyzer tab always contains the following auto-managed tabs (they are derived from the Sessions registry, never created by hand, and cannot be renamed or cloned):
 
-* `unauth` — removes all auth information (`Authorization:`, the CSRF header and `Cookie:`) from every request.
-* `invalid` — replaces the auth tokens with an invalid value (`Authorization: X` and `<csrf-header>: X`).
+* `unauth` — removes all auth information, as declared by the configured auth flow (the auth header, the auth flow's CSRF/token headers and `Cookie:`).
+* `invalid` — replaces the auth tokens with an invalid value (`<auth-header>: X` and `<csrf-header>: X`).
+
+Both tabs' headers are populated from the configured auth flow (`AuthFlowProvider`): the JWT-style flow uses `Authorization`, the configured CSRF header and `Cookie:` for `unauth` (remove-headers) and `Authorization` plus the CSRF header for `invalid` (replace-headers). A future Jython flow will supply the headers and cookies to use the same way.
 * one tab per discovered session — named after the username, with `Authorization: Bearer <token>` (plus the CSRF token, if any) set as `Header(s) to replace`.
 
 Auto tabs are rebuilt as sessions are discovered or removed: new tabs appear when a session is first seen, and disappear when the session is removed from the registry. Custom sessions created in the Analyzer tab are never touched by this sync and keep their own settings. A custom tab with the same name as a discovered session shadows the auto tab.

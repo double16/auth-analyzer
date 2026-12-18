@@ -1,6 +1,7 @@
 package com.protect7.authanalyzer.auth;
 
 import java.util.Base64;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 
@@ -34,6 +35,8 @@ public class JwtAuthFlowProvider implements AuthFlowProvider {
 	public static final String DEFAULT_CSRF_HEADER_NAME = "X-CSRF-Token";
 	public static final String DEFAULT_REFRESH_COOKIE_NAME = "refreshToken";
 	public static final String DEFAULT_REFRESH_JSON_FIELD = "refreshToken";
+	/** Header whose value is the session cookie. */
+	public static final String COOKIE_HEADER_NAME = "Cookie";
 
 	private final String usernameClaim;
 	private final String authHeaderName;
@@ -70,6 +73,16 @@ public class JwtAuthFlowProvider implements AuthFlowProvider {
 	@Override
 	public String csrfHeaderName() {
 		return csrfHeaderName;
+	}
+
+	@Override
+	public List<String> authHeadersToRemove() {
+		return List.of(authHeaderName, csrfHeaderName, COOKIE_HEADER_NAME);
+	}
+
+	@Override
+	public List<String> authHeadersToReplace() {
+		return List.of(authHeaderName, csrfHeaderName);
 	}
 
 	@Override

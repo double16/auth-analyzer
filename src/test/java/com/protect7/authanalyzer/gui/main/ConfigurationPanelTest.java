@@ -9,6 +9,7 @@ import static org.junit.Assert.assertTrue;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.protect7.authanalyzer.auth.JwtAuthFlowProvider;
 import com.protect7.authanalyzer.auth.SessionRegistry;
 import com.protect7.authanalyzer.gui.entity.StatusPanel;
 import com.protect7.authanalyzer.util.CurrentConfig;
@@ -343,6 +344,23 @@ public class ConfigurationPanelTest extends AbstractTest {
 		Field field = StatusPanel.class.getDeclaredField("headerToReplaceValue");
 		field.setAccessible(true);
 		return ((JLabel) field.get(autoPanel.getStatusPanel())).getText();
+	}
+
+	@Test
+	public void providerChangeRepopulatesUnauthAndInvalidHeaders() throws Exception {
+		SessionRegistry registry = SessionRegistry.getInstance();
+
+		registry.setProvider(
+				new JwtAuthFlowProvider("username", "X-Auth-Token", "X-Custom-CSRF", "refreshToken", "refreshToken"));
+		flushEvents();
+
+		var unauth = panel.getAutoSessionPanelByName("unauth");
+		assertNotNull(unauth);
+		assertEquals("X-Auth-Token:\nX-Custom-CSRF:\nCookie:", unauth.getHeadersToRemoveText());
+
+		var invalid = panel.getAutoSessionPanelByName("invalid");
+		assertNotNull(invalid);
+		assertEquals("X-Auth-Token: X\nX-Custom-CSRF: X", invalid.getHeadersToReplaceText());
 	}
 
 	private static void flushEvents() throws Exception {

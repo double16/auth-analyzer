@@ -2,6 +2,7 @@ package com.protect7.authanalyzer.auth;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotSame;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
@@ -244,7 +245,90 @@ public class SessionRegistryTest extends AbstractTest {
 	}
 
 	@Test
+	public void processMessageNullIsIgnored() {
+		AtomicInteger notifications = new AtomicInteger(0);
+		registry.addListener(notifications::incrementAndGet);
+
+		registry.processMessage(null);
+
+		assertEquals(0, notifications.get());
+		assertEquals(0, registry.size());
+	}
+
+	@Test
+	public void replaceAllNullIsIgnored() {
+		registry.addListener(() -> {
+		});
+		registry.clear();
+
+		registry.replaceAll(null);
+
+		assertEquals(0, registry.size());
+	}
+
+	@Test
+	public void removeWithNullAndUnknownIsIgnored() {
+		assertFalse(registry.remove(null));
+		assertFalse(registry.remove("nobody"));
+	}
+
+	@Test
+	public void addListenerNullIsIgnored() {
+		registry.addListener(null);
+		registry.removeListener(null);
+	}
+
+	@Test
+	public void staleMaterialNotifiesAfterMuchOlderInterval() {
+		AtomicInteger notifications = new AtomicInteger(0);
+		registry.addListener(notifications::incrementAndGet);
+
+		registry.replaceAll(List.of(new AuthMaterial("alice", "token-a", null, null, Instant.now().minusSeconds(60))));
+		registry.processMessage(buildMessage(jwt("{\"username\":\"alice\"}"), null));
+
+		// one notification from replaceAll plus one from the much-older unchanged
+		// material
+		assertEquals(2, notifications.get());
+	}
+
+	@Test
+	public void replaceAllSkipsNullMaterials() {
+		List<AuthMaterial> materials = new ArrayList<>();
+		materials.add(null);
+		materials.add(new AuthMaterial("alice", "token-a", null, null, Instant.now()));
+		registry.replaceAll(materials);
+
+		assertEquals(1, registry.size());
+		assertTrue(registry.get("alice").isPresent());
+	}
+
+	@Test
 	public void setProviderRejectsNull() {
 		assertThrows(IllegalArgumentException.class, () -> registry.setProvider(null));
+	}
+
+	@Test
+	public void setProviderNotifiesListeners() {
+		AtomicInteger notifications = new AtomicInteger(0);
+		registry.addListener(notifications::incrementAndGet);
+
+		AuthFlowProvider oldProvider = registry.getProvider();
+
+		registry.setProvider(new JwtAuthFlowProvider("sub"));
+
+		assertEquals(1, notifications.get());
+		assertNotSame(oldProvider, registry.getProvider());
+	}
+
+	@Test
+	public void setProviderWithSameInstanceDoesNotNotify() {
+		AtomicInteger notifications = new AtomicInteger(0);
+		registry.addListener(notifications::incrementAndGet);
+
+		AuthFlowProvider provider = new JwtAuthFlowProvider();
+		registry.setProvider(provider);
+		registry.setProvider(provider);
+
+		assertEquals(1, notifications.get());
 	}
 }

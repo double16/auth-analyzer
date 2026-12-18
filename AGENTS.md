@@ -4,7 +4,7 @@
 
 ## Testing and contribution
 - Always write unit tests and check that they pass for new and changed business logic.
-- Changed and new code should have at least 80% code and branch coverage per file.
+- Changed and new code should have at least 85% code and branch coverage per file.
 - Always run unit tests to verify changes.
 - Test both positive and negative scenarios.
 - Do not rename files without a valid technical reason.
