@@ -11,7 +11,6 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import javax.swing.Box;
 import javax.swing.JButton;
-import javax.swing.JDialog;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.WindowConstants;
@@ -19,10 +18,11 @@ import javax.swing.border.EmptyBorder;
 import com.protect7.authanalyzer.gui.main.ConfigurationPanel;
 import com.protect7.authanalyzer.gui.util.HintCheckBox;
 import com.protect7.authanalyzer.gui.util.PlaceholderTextField;
+import com.protect7.authanalyzer.gui.util.ThemeAwareDialog;
 import com.protect7.authanalyzer.util.GenericHelper;
 import burp.api.montoya.http.message.HttpRequestResponse;
 
-public class RepeatRequestFilterDialog extends JDialog {
+public class RepeatRequestFilterDialog extends ThemeAwareDialog {
 
 	private static final long serialVersionUID = -5771536154913129631L;
 	private String patternText = "";
