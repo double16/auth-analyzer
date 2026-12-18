@@ -117,10 +117,16 @@ public class GenericHelper {
 
 	public static JFrame getBurpFrame() {
 		for (Frame f : Frame.getFrames()) {
-			if (f.isVisible() && f.getTitle().startsWith(("Burp Suite"))) {
+			if (isBurpSuiteFrame(f.isVisible(), f.getTitle())) {
 				return (JFrame) f;
 			}
 		}
 		return null;
+	}
+
+	// Package-private for unit testing: the frame matching logic is decoupled from
+	// the live frame list
+	static boolean isBurpSuiteFrame(boolean visible, String title) {
+		return visible && title.startsWith("Burp Suite");
 	}
 }

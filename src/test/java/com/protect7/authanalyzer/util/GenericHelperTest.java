@@ -105,19 +105,19 @@ public class GenericHelperTest extends AbstractTest {
 	}
 
 	@Test
-	public void animateBurpExtensionTabDoesNothingWhenUnparented() {
+	public void animateBurpExtensionTabDoesNothingWhenUnparented() throws Exception {
 		AuthAnalyzerExtension.mainPanel = new MainPanel();
-		GenericHelper.animateBurpExtensionTab(); // must not throw
+		EventQueue.invokeAndWait(() -> GenericHelper.animateBurpExtensionTab()); // must not throw
 	}
 
 	@Test
-	public void animateBurpExtensionTabIgnoresOtherTabs() {
+	public void animateBurpExtensionTabIgnoresOtherTabs() throws Exception {
 		AuthAnalyzerExtension.mainPanel = new MainPanel();
 		JTabbedPane pane = new JTabbedPane();
 		pane.add("Other Tab", new JLabel("x"));
 		pane.add(Globals.EXTENSION_NAME, AuthAnalyzerExtension.mainPanel);
 
-		GenericHelper.animateBurpExtensionTab(); // must not throw
+		EventQueue.invokeAndWait(() -> GenericHelper.animateBurpExtensionTab()); // must not throw
 	}
 
 	@Test
@@ -222,22 +222,22 @@ public class GenericHelperTest extends AbstractTest {
 	}
 
 	@Test
-	public void animateBurpExtensionTabIgnoresParentThatIsNotTabbedPane() {
+	public void animateBurpExtensionTabIgnoresParentThatIsNotTabbedPane() throws Exception {
 		AuthAnalyzerExtension.mainPanel = new MainPanel();
 		javax.swing.JPanel plainPanel = new javax.swing.JPanel();
 		plainPanel.add(AuthAnalyzerExtension.mainPanel);
 
-		GenericHelper.animateBurpExtensionTab(); // must not throw
+		EventQueue.invokeAndWait(() -> GenericHelper.animateBurpExtensionTab()); // must not throw
 	}
 
 	@Test
-	public void animateBurpExtensionTabSkipsTabWithNullForeground() {
+	public void animateBurpExtensionTabSkipsTabWithNullForeground() throws Exception {
 		AuthAnalyzerExtension.mainPanel = new MainPanel();
 		JTabbedPane pane = new JTabbedPane();
 		pane.add(Globals.EXTENSION_NAME, AuthAnalyzerExtension.mainPanel);
 		pane.setForegroundAt(0, null);
 
-		GenericHelper.animateBurpExtensionTab(); // must not throw
+		EventQueue.invokeAndWait(() -> GenericHelper.animateBurpExtensionTab()); // must not throw
 	}
 
 	@Test
@@ -274,16 +274,24 @@ public class GenericHelperTest extends AbstractTest {
 	}
 
 	@Test
-	public void animateBurpExtensionTabDoesNothingWhenMainPanelIsNull() {
+	public void animateBurpExtensionTabDoesNothingWhenMainPanelIsNull() throws Exception {
 		AuthAnalyzerExtension.mainPanel = null;
 
-		GenericHelper.animateBurpExtensionTab(); // must not throw
+		EventQueue.invokeAndWait(() -> GenericHelper.animateBurpExtensionTab()); // must not throw
 
 		AuthAnalyzerExtension.mainPanel = new MainPanel();
 	}
 
 	@Test
-	public void animateBurpExtensionTabSkipsTabWithMatchingForeground() {
+	public void isBurpSuiteFrameRequiresVisibleMatchingTitle() {
+		assertTrue(GenericHelper.isBurpSuiteFrame(true, "Burp Suite Professional Edition"));
+		assertFalse(GenericHelper.isBurpSuiteFrame(true, "Burp"));
+		assertFalse(GenericHelper.isBurpSuiteFrame(true, "Wireshark"));
+		assertFalse(GenericHelper.isBurpSuiteFrame(false, "Burp Suite Professional Edition"));
+	}
+
+	@Test
+	public void animateBurpExtensionTabSkipsTabWithMatchingForeground() throws Exception {
 		AuthAnalyzerExtension.mainPanel = new MainPanel();
 		JTabbedPane pane = new JTabbedPane();
 		pane.add(Globals.EXTENSION_NAME, AuthAnalyzerExtension.mainPanel);
@@ -291,7 +299,7 @@ public class GenericHelperTest extends AbstractTest {
 
 		Color defaultBackground = pane.getBackgroundAt(0);
 
-		GenericHelper.animateBurpExtensionTab(); // must not throw
+		EventQueue.invokeAndWait(() -> GenericHelper.animateBurpExtensionTab()); // must not throw
 
 		assertEquals(defaultBackground, pane.getBackgroundAt(0));
 	}

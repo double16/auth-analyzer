@@ -85,6 +85,23 @@ public class FilterTest extends AbstractTest {
 	}
 
 	@Test
+	public void methodFilterSkipsWhitespaceOnlyLiteral() {
+		MethodFilter filter = new MethodFilter(1, "desc");
+		filter.registerOnOffButton(button);
+		filter.setFilterStringLiterals(new String[]{" "});
+		button.setSelected(true);
+
+		HttpRequest request = (HttpRequest) java.lang.reflect.Proxy.newProxyInstance(FilterTest.class.getClassLoader(),
+				new Class<?>[]{HttpRequest.class}, (proxy, method, args) -> {
+					if (method.getName().equals("method"))
+						return " ";
+					throw new UnsupportedOperationException(method.getName());
+				});
+
+		assertFalse(filter.filterRequest(ToolType.PROXY, request, null));
+	}
+
+	@Test
 	public void pathFilterFiltersOnPathMatch() {
 		PathFilter filter = new PathFilter(2, "desc");
 		filter.registerOnOffButton(button);

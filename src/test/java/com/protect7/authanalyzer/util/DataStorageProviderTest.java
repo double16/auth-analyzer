@@ -12,6 +12,7 @@ import org.junit.Before;
 import org.junit.Test;
 
 import burp.AuthAnalyzerExtension;
+import burp.api.montoya.core.ByteArray;
 import burp.api.montoya.http.message.HttpRequestResponse;
 import burp.api.montoya.http.message.requests.HttpRequest;
 import burp.api.montoya.http.message.responses.HttpResponse;
@@ -170,6 +171,41 @@ public class DataStorageProviderTest extends AbstractTest {
 		JsonObject root = new Gson().fromJson(jsonString, JsonObject.class);
 		assertNotNull(root);
 		assertEquals(1, root.getAsJsonArray("sessions").size());
+	}
+
+	@Test
+	public void loadSetupSkipsMessagesWithUnreadableBody() {
+		HttpRequest request = HttpRequest.httpRequestFromUrl("https://authanalyzer.storage.local/settings-2");
+		ByteArray throwingBody = (ByteArray) java.lang.reflect.Proxy.newProxyInstance(
+				DataStorageProviderTest.class.getClassLoader(), new Class<?>[]{ByteArray.class},
+				(proxy, method, args) -> {
+					if (method.getName().equals("getBytes")) {
+						throw new IllegalStateException("body unreadable");
+					}
+					throw new UnsupportedOperationException(method.getName());
+				});
+		HttpResponse throwingResponse = (HttpResponse) java.lang.reflect.Proxy.newProxyInstance(
+				DataStorageProviderTest.class.getClassLoader(), new Class<?>[]{HttpResponse.class},
+				(proxy, method, args) -> {
+					if (method.getName().equals("body")) {
+						return throwingBody;
+					}
+					throw new UnsupportedOperationException(method.getName());
+				});
+		AuthAnalyzerExtension.api.siteMap().add(HttpRequestResponse.httpRequestResponse(request, throwingResponse));
+
+		// a matching, readable entry alongside the unreadable one still loads
+		CurrentConfig config = CurrentConfig.getCurrentConfig();
+		config.addSession(makeSession("session-1"));
+		DataStorageProvider.saveSetup();
+
+		String loaded = DataStorageProvider.loadSetup();
+		assertNotNull(loaded);
+		JsonObject root = JsonParser.parseString(loaded).getAsJsonObject();
+		assertEquals("session-1", root.getAsJsonArray("sessions").get(0).getAsJsonObject().get("name").getAsString());
+
+		StubMontoyaApi api = (StubMontoyaApi) AuthAnalyzerExtension.api;
+		assertTrue(api.logError.stream().anyMatch(m -> m.contains("Could not load saved setup body")));
 	}
 
 	@Test
