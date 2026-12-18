@@ -1,7 +1,6 @@
 package com.protect7.authanalyzer.gui.main;
 
 import java.awt.BorderLayout;
-import java.awt.Color;
 import java.awt.Component;
 import java.awt.FlowLayout;
 import java.awt.GridBagConstraints;
@@ -14,8 +13,8 @@ import java.util.HashSet;
 import java.util.LinkedList;
 import java.util.List;
 import javax.swing.BorderFactory;
-import javax.swing.BoxLayout;
 import javax.swing.ImageIcon;
+import javax.swing.BoxLayout;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
 import javax.swing.JEditorPane;
@@ -42,6 +41,9 @@ import com.protect7.authanalyzer.gui.util.CustomRowSorter;
 import com.protect7.authanalyzer.gui.util.PlaceholderTextField;
 import com.protect7.authanalyzer.gui.util.RequestTableModel;
 import com.protect7.authanalyzer.gui.util.RequestTableModel.Column;
+import com.protect7.authanalyzer.gui.util.IconLoader;
+import com.protect7.authanalyzer.util.ThemeAware;
+import com.protect7.authanalyzer.util.ThemeHelper;
 import com.protect7.authanalyzer.util.BypassConstants;
 import com.protect7.authanalyzer.util.CurrentConfig;
 import com.protect7.authanalyzer.util.Diff_match_patch;
@@ -53,13 +55,16 @@ import burp.api.montoya.core.ByteArray;
 import burp.api.montoya.http.message.HttpRequestResponse;
 import burp.api.montoya.ui.editor.RawEditor;
 
-public class CenterPanel extends JPanel {
+public class CenterPanel extends JPanel implements ThemeAware {
 
 	private static final long serialVersionUID = 8472627619821851125L;
 	private final MainPanel mainPanel;
 	private final String TABLE_SETTINGS = "TABLE_SETTINGS";
 	private final CurrentConfig config = CurrentConfig.getCurrentConfig();
-	private final ImageIcon loaderImageIcon = new ImageIcon(this.getClass().getClassLoader().getResource("loader.gif"));
+	private ImageIcon loaderImageIcon = IconLoader.getIcon("loader.gif");
+	private final JButton filterButton;
+	private final JButton settingsButton;
+	private final JButton exportDataButton = new JButton("Export Table Data");
 	private final JTable table;
 	private final JPanel tablePanel = new JPanel(new BorderLayout());
 	private final ListSelectionModel selectionModel;
@@ -103,10 +108,10 @@ public class CenterPanel extends JPanel {
 		this.mainPanel = mainPanel;
 		setLayout(new BorderLayout());
 		table = new JTable();
-		tablePanel.setBorder(BorderFactory.createLineBorder(Color.gray));
+		tablePanel.setBorder(BorderFactory.createLineBorder(ThemeHelper.getBorderColor()));
 		JPanel tableControlPanel = new JPanel(new FlowLayout(FlowLayout.CENTER, 30, 5));
-		JButton filterButton = new JButton();
-		filterButton.setIcon(new ImageIcon(this.getClass().getClassLoader().getResource("filter.png")));
+		this.filterButton = new JButton();
+		filterButton.setIcon(IconLoader.getIcon("filter.png"));
 		filterButton.addActionListener(e -> showTableFilterDialog(tableControlPanel));
 		filterText = new PlaceholderTextField(20);
 		filterText.setPlaceholder("Enter Search Pattern...");
@@ -116,14 +121,14 @@ public class CenterPanel extends JPanel {
 		searchPanel.add(searchButton);
 		tableControlPanel.add(searchPanel);
 		tableControlPanel.add(filterButton);
-		JButton settingsButton = new JButton();
-		settingsButton.setIcon(new ImageIcon(this.getClass().getClassLoader().getResource("settings.png")));
+		this.settingsButton = new JButton();
+		settingsButton.setIcon(IconLoader.getIcon("settings.png"));
 		settingsButton.addActionListener(e -> showTableSettingsDialog(tableControlPanel));
 		tableControlPanel.add(settingsButton);
 		topPanel.add(tableControlPanel, BorderLayout.NORTH);
 		tableFilterInfoLabel.putClientProperty("html.disable", null);
 		topPanel.add(tableFilterInfoLabel, BorderLayout.CENTER);
-		pendingRequestsLabel.setForeground(new Color(240, 110, 0));
+		pendingRequestsLabel.setForeground(ThemeHelper.getPendingRequestsColor());
 		pendingRequestsLabel.setVisible(false);
 		topPanel.add(pendingRequestsLabel, BorderLayout.SOUTH);
 
@@ -141,7 +146,6 @@ public class CenterPanel extends JPanel {
 		clearTableButton = new JButton("Clear Table");
 		clearTableButton.addActionListener(e -> clearTablePressed());
 		tableConfigPanel.add(clearTableButton);
-		JButton exportDataButton = new JButton("Export Table Data");
 		exportDataButton.addActionListener(e -> {
 			exportDataButton.setIcon(loaderImageIcon);
 			new DataExportDialog(CenterPanel.this, exportDataButton);
@@ -236,9 +240,9 @@ public class CenterPanel extends JPanel {
 			});
 		});
 
-		messageViewPanel.setBorder(BorderFactory.createLineBorder(Color.GRAY));
-		tabbedPanel1.setBorder(BorderFactory.createLineBorder(Color.GRAY));
-		tabbedPanel2.setBorder(BorderFactory.createLineBorder(Color.GRAY));
+		messageViewPanel.setBorder(BorderFactory.createLineBorder(ThemeHelper.getBorderColor()));
+		tabbedPanel1.setBorder(BorderFactory.createLineBorder(ThemeHelper.getBorderColor()));
+		tabbedPanel2.setBorder(BorderFactory.createLineBorder(ThemeHelper.getBorderColor()));
 
 		splitPane = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, tablePanel, messageViewPanel);
 		splitPane.setDividerSize(5);
@@ -492,8 +496,8 @@ public class CenterPanel extends JPanel {
 
 	private void updateTableFilterInfo() {
 		if (table.getRowCount() < tableModel.getRowCount()) {
-			String text = "<html><h3 style='color:red;'>Table Filtered: " + table.getRowCount() + "/"
-					+ tableModel.getRowCount() + " Entries Visible...</h3></html>";
+			String text = "<html><h3 style='color:" + ThemeHelper.getHtmlStatusColor("red") + ";'>Table Filtered: "
+					+ table.getRowCount() + "/" + tableModel.getRowCount() + " Entries Visible...</h3></html>";
 			tableFilterInfoLabel.setText(text);
 			tableFilterInfoLabel.setVisible(true);
 		} else {
@@ -745,4 +749,25 @@ public class CenterPanel extends JPanel {
 		AuthAnalyzerExtension.api.persistence().preferences().setString(TABLE_SETTINGS, saveString);
 	}
 
+	@Override
+	public void refreshTheme() {
+		loaderImageIcon = IconLoader.getIcon("loader.gif");
+		if (exportDataButton.getIcon() != null) {
+			exportDataButton.setIcon(loaderImageIcon);
+		}
+		if (clearTableButton.getIcon() != null) {
+			clearTableButton.setIcon(loaderImageIcon);
+		}
+		if (searchButton.getIcon() != null) {
+			searchButton.setIcon(loaderImageIcon);
+		}
+		updateTableFilterInfo();
+		filterButton.setIcon(IconLoader.getIcon("filter.png"));
+		settingsButton.setIcon(IconLoader.getIcon("settings.png"));
+		tablePanel.setBorder(BorderFactory.createLineBorder(ThemeHelper.getBorderColor()));
+		messageViewPanel.setBorder(BorderFactory.createLineBorder(ThemeHelper.getBorderColor()));
+		tabbedPanel1.setBorder(BorderFactory.createLineBorder(ThemeHelper.getBorderColor()));
+		tabbedPanel2.setBorder(BorderFactory.createLineBorder(ThemeHelper.getBorderColor()));
+		pendingRequestsLabel.setForeground(ThemeHelper.getPendingRequestsColor());
+	}
 }

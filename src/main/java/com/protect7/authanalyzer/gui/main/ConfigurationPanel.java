@@ -50,16 +50,29 @@ import com.protect7.authanalyzer.gui.util.SessionTabbedPane;
 import com.protect7.authanalyzer.util.CurrentConfig;
 import com.protect7.authanalyzer.util.DataStorageProvider;
 import com.protect7.authanalyzer.util.GenericHelper;
+import com.protect7.authanalyzer.util.ThemeAware;
+import com.protect7.authanalyzer.util.ThemeHelper;
 import burp.AuthAnalyzerExtension;
 
-public class ConfigurationPanel extends JPanel {
+public class ConfigurationPanel extends JPanel implements ThemeAware {
 
 	@Serial
 	private static final long serialVersionUID = -4278008236240529083L;
 	private final CurrentConfig config = CurrentConfig.getCurrentConfig();
-	private final String ANALYZER_STOPPED_TEXT = "<html><span style='color:red; font-weight: bold'>&#x26AB;</span> Analyzer Stopped</html>";
-	private final String ANALYZER_STARTED_TEXT = "<html><span style='color:green; font-weight: bold'>&#x26AB;</span> Analyzer Running</html>";
-	private final String ANALYZER_PAUSED_TEXT = "<html><span style='color:orange; font-weight: bold'>&#x26AB;</span> Analyzer Paused</html>";
+	private String analyzerStoppedText() {
+		return "<html><span style='color:" + ThemeHelper.getHtmlStatusColor("red")
+				+ "; font-weight: bold'>&#x26AB;</span> Analyzer Stopped</html>";
+	}
+
+	private String analyzerStartedText() {
+		return "<html><span style='color:" + ThemeHelper.getHtmlStatusColor("green")
+				+ "; font-weight: bold'>&#x26AB;</span> Analyzer Running</html>";
+	}
+
+	private String analyzerPausedText() {
+		return "<html><span style='color:" + ThemeHelper.getHtmlStatusColor("orange")
+				+ "; font-weight: bold'>&#x26AB;</span> Analyzer Paused</html>";
+	}
 	private final String DROP_REQUEST_TEXT = "Drop Original Requests";
 	private final String STOP_DROP_REQUEST_TEXT = "Stop Drop Requests";
 	private final JButton startStopButton = new JButton();
@@ -166,7 +179,7 @@ public class ConfigurationPanel extends JPanel {
 				"Enter string literals for queries to be excluded. Comma separated.\r\neg: log, core");
 		filterPanel.add(queryFilterButton);
 		startStopButton.putClientProperty("html.disable", null);
-		startStopButton.setText(ANALYZER_STOPPED_TEXT);
+		startStopButton.setText(analyzerStoppedText());
 		startStopButton.addActionListener(e -> {
 			try {
 				startStopButtonPressed();
@@ -470,7 +483,7 @@ public class ConfigurationPanel extends JPanel {
 				dropOriginalButton.setEnabled(false);
 				setDropOriginalRequest(false);
 				config.setRunning(false);
-				startStopButton.setText(ANALYZER_STOPPED_TEXT);
+				startStopButton.setText(analyzerStoppedText());
 			} else {
 				// Validate all defined Tokens first
 				boolean success = true;
@@ -503,7 +516,7 @@ public class ConfigurationPanel extends JPanel {
 					pauseButton.setEnabled(true);
 					dropOriginalButton.setEnabled(true);
 					config.setRunning(true);
-					startStopButton.setText(ANALYZER_STARTED_TEXT);
+					startStopButton.setText(analyzerStartedText());
 					sessionListChanged = false;
 				}
 			}
@@ -916,12 +929,12 @@ public class ConfigurationPanel extends JPanel {
 		if (config.isRunning()) {
 			config.setRunning(false);
 			pauseButton.setText(PLAY_TEXT);
-			startStopButton.setText(ANALYZER_PAUSED_TEXT);
+			startStopButton.setText(analyzerPausedText());
 			pauseButton.setToolTipText("Currently Paused");
 		} else {
 			config.setRunning(true);
 			pauseButton.setText(PAUSE_TEXT);
-			startStopButton.setText(ANALYZER_STARTED_TEXT);
+			startStopButton.setText(analyzerStartedText());
 			pauseButton.setToolTipText("Currently Running");
 		}
 	}
@@ -941,5 +954,16 @@ public class ConfigurationPanel extends JPanel {
 			inputs[i] = userInputParts[i].trim();
 		}
 		return inputs;
+	}
+
+	@Override
+	public void refreshTheme() {
+		if (pauseButton.getText().equals(PLAY_TEXT)) {
+			startStopButton.setText(analyzerPausedText());
+		} else if (config.isRunning()) {
+			startStopButton.setText(analyzerStartedText());
+		} else {
+			startStopButton.setText(analyzerStoppedText());
+		}
 	}
 }

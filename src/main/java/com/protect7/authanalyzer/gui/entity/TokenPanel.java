@@ -6,7 +6,6 @@ import java.awt.GridBagLayout;
 import java.awt.Insets;
 import java.util.ArrayList;
 import java.util.EnumSet;
-import javax.swing.ImageIcon;
 import javax.swing.JButton;
 import javax.swing.JComboBox;
 import javax.swing.JLabel;
@@ -18,8 +17,10 @@ import com.protect7.authanalyzer.entities.TokenLocation;
 import com.protect7.authanalyzer.gui.dialog.TokenSettingsDialog;
 import com.protect7.authanalyzer.gui.util.PlaceholderTextArea;
 import com.protect7.authanalyzer.util.GenericHelper;
+import com.protect7.authanalyzer.util.ThemeAware;
+import com.protect7.authanalyzer.gui.util.IconLoader;
 
-public class TokenPanel extends JPanel {
+public class TokenPanel extends JPanel implements ThemeAware {
 
 	private static final long serialVersionUID = 7682542523017826799L;
 	public final String OPTION_AUTO_EXTRACT = "Auto Extract";
@@ -36,6 +37,7 @@ public class TokenPanel extends JPanel {
 	private final String TOOLTIP_PROMPT_FOR_INPUT = "<html>Value can be entered manually if request has a Parameter with corresponding name</html>";
 	private final PlaceholderTextArea nameTextField;
 	private final JButton removeButton;
+	private final JButton settingsButton;
 	private final JComboBox<String> tokenValueComboBox;
 	private final PlaceholderTextArea genericTextField;
 	private String placeholderCache = "";
@@ -85,14 +87,14 @@ public class TokenPanel extends JPanel {
 		add(genericTextField, c);
 
 		c.gridx++;
-		JButton settingsButton = new JButton();
-		settingsButton.setIcon(new ImageIcon(this.getClass().getClassLoader().getResource("settings.png")));
+		settingsButton = new JButton();
+		settingsButton.setIcon(IconLoader.getIcon("settings.png"));
 		settingsButton.addActionListener(e -> new TokenSettingsDialog(this));
 		add(settingsButton, c);
 
 		c.gridx++;
 		removeButton = new JButton();
-		removeButton.setIcon(new ImageIcon(this.getClass().getClassLoader().getResource("delete.png")));
+		removeButton.setIcon(IconLoader.getIcon("delete.png"));
 		add(removeButton, c);
 
 		tokenValueComboBox
@@ -411,5 +413,11 @@ public class TokenPanel extends JPanel {
 
 	public void setUrlDecoded(boolean urlDecoded) {
 		this.urlDecoded = urlDecoded;
+	}
+
+	@Override
+	public void refreshTheme() {
+		settingsButton.setIcon(IconLoader.getIcon("settings.png"));
+		removeButton.setIcon(IconLoader.getIcon("delete.png"));
 	}
 }

@@ -7,14 +7,11 @@ import java.awt.Insets;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.io.Serial;
-import java.net.URL;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
-import javax.swing.ImageIcon;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
-import javax.swing.JDialog;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.SwingUtilities;
@@ -23,8 +20,11 @@ import javax.swing.border.EmptyBorder;
 import com.protect7.authanalyzer.entities.MatchAndReplace;
 import com.protect7.authanalyzer.gui.entity.SessionPanel;
 import com.protect7.authanalyzer.gui.util.PlaceholderTextField;
+import javax.swing.ImageIcon;
+import com.protect7.authanalyzer.gui.util.IconLoader;
+import com.protect7.authanalyzer.gui.util.ThemeAwareDialog;
 
-public class MatchAndReplaceDialog extends JDialog {
+public class MatchAndReplaceDialog extends ThemeAwareDialog {
 
 	@Serial
 	private static final long serialVersionUID = 7866009243313757748L;
@@ -38,6 +38,7 @@ public class MatchAndReplaceDialog extends JDialog {
 	private final JCheckBox regexCheckBox = new JCheckBox("Regex");
 	private final JButton addEntryButton = new JButton("\u2795");
 	private final JButton okButton = new JButton("OK");
+	private final List<JButton> deleteButtons = new ArrayList<>();
 
 	public MatchAndReplaceDialog(SessionPanel sessionPanel) {
 		matchAndReplaceList = sessionPanel.getMatchAndReplaceList();
@@ -74,6 +75,7 @@ public class MatchAndReplaceDialog extends JDialog {
 
 	private void updateMatchAndReplaceList() {
 		listPanel.removeAll();
+		deleteButtons.clear();
 		c.fill = GridBagConstraints.HORIZONTAL;
 		c.insets = new Insets(0, 5, 20, 0);
 		c.gridx = 0;
@@ -103,9 +105,8 @@ public class MatchAndReplaceDialog extends JDialog {
 			c.gridx = 1;
 			listPanel.add(getFormattedLabel(matchAndReplace.replace()), c);
 			JButton deleteEntryBtn = new JButton();
-			URL deleteImage = this.getClass().getClassLoader().getResource("delete.png");
-			assert deleteImage != null;
-			deleteEntryBtn.setIcon(new ImageIcon(deleteImage));
+			deleteEntryBtn.setIcon(IconLoader.getIcon("delete.png"));
+			deleteButtons.add(deleteEntryBtn);
 			deleteEntryBtn.addActionListener(e -> {
 				removeGivenMatch(matchAndReplace.match());
 				updateMatchAndReplaceList();
@@ -153,4 +154,12 @@ public class MatchAndReplaceDialog extends JDialog {
 		return false;
 	}
 
+	@Override
+	public void refreshTheme() {
+		super.refreshTheme();
+		ImageIcon deleteImage = IconLoader.getIcon("delete.png");
+		for (JButton deleteEntryBtn : deleteButtons) {
+			deleteEntryBtn.setIcon(deleteImage);
+		}
+	}
 }

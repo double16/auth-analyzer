@@ -1,12 +1,13 @@
 ## Features
-
+- Add light/dark mode support: UI colors, icons, HTML status chips and the Burp extension tab highlight now follow Burp Suite's theme setting.
+- Refresh the UI live when the light/dark theme is changed in Burp Suite while the extension is running (main window and open dialogs).
 - Refactored to use Montoya API
 - Require Java 21 (matches current Burp Suite's recommended runtime).
 - Add regex capabilities for Match and Replace (matching and replacement with `$1`/`$2` capture groups).
 - Add PwnFox container session support: auto create/update sessions from `X-PwnFox-Color` headers (or Burp highlight fallback) with configurable headers to take over.
 
 ## Fixes
-
+- Fix the extension tab highlight restoring the previous foreground color as the tab background (now restores both background and foreground) after the animation ends.
 - Fix semicolon-syntax path parameters (e.g. `;token=value`) dropping the HTTP version suffix from the request line when no query string follows the value.
 - Fix Add If Not Exists for cookie tokens adding a URL parameter instead of appending the cookie to the `Cookie` header.
 - Fix JSON token extraction missing tokens from nested arrays of arrays (e.g. `[[{...}]]`).

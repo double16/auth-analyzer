@@ -1,12 +1,11 @@
 package com.protect7.authanalyzer.filter;
 
-import java.awt.Color;
-
 import com.google.gson.Gson;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import com.protect7.authanalyzer.gui.util.HintCheckBox;
 import com.protect7.authanalyzer.util.GenericHelper;
+import com.protect7.authanalyzer.util.ThemeHelper;
 import burp.api.montoya.core.ToolType;
 import burp.api.montoya.http.message.requests.HttpRequest;
 import burp.api.montoya.http.message.responses.HttpResponse;
@@ -35,7 +34,7 @@ public abstract class RequestFilter {
 		if (onOffButton != null) {
 			String textWihtoutFilterAmount = onOffButton.getText().split(" \\(")[0];
 			onOffButton.setText(textWihtoutFilterAmount + " (Filtered: " + amountOfFilteredRequests + ")");
-			GenericHelper.uiUpdateAnimation(onOffButton, new Color(240, 110, 0));
+			GenericHelper.uiUpdateAnimation(onOffButton, ThemeHelper.getPendingRequestsColor());
 		}
 	}
 

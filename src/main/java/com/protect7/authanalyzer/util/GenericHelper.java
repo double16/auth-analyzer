@@ -79,26 +79,32 @@ public class GenericHelper {
 				&& mainPanel.getParent() instanceof JTabbedPane burpTabbedPane) {
 			for (int i = 0; i < burpTabbedPane.getTabCount(); i++) {
 				if (burpTabbedPane.getTitleAt(i).equals(Globals.EXTENSION_NAME)) {
-					Color animationColor = new Color(240, 110, 0);
-					Color currentColor = burpTabbedPane.getForegroundAt(i);
+					Color animationColor = ThemeHelper.getTabHighlightColor();
+					Color textColor = ThemeHelper.getTabHighlightTextColor();
+					Color backgroundColor = burpTabbedPane.getBackgroundAt(i);
+					Color foregroundColor = burpTabbedPane.getForegroundAt(i);
 					final int id = i;
-					if (currentColor != null && currentColor.getRGB() != animationColor.getRGB()) {
-						burpTabbedPane.setBackgroundAt(i, animationColor);
-						Timer timer = new Timer(5000, e -> {
-							// JTabbedPane Title Color must be changed with 'setBackgorundAt' for some
-							// reason
-							burpTabbedPane.setBackgroundAt(id, currentColor);
-						});
-						timer.setRepeats(false);
-						timer.start();
+					boolean alreadyHighlighted = (backgroundColor != null
+							&& backgroundColor.getRGB() == animationColor.getRGB())
+							|| (foregroundColor != null && foregroundColor.getRGB() == animationColor.getRGB());
+					if (alreadyHighlighted) {
+						continue;
 					}
+					burpTabbedPane.setBackgroundAt(i, animationColor);
+					burpTabbedPane.setForegroundAt(i, textColor);
+					Timer timer = new Timer(5000, e -> {
+						burpTabbedPane.setBackgroundAt(id, backgroundColor);
+						burpTabbedPane.setForegroundAt(id, foregroundColor);
+					});
+					timer.setRepeats(false);
+					timer.start();
 				}
 			}
 		}
 	}
 
 	public static Color getErrorBgColor() {
-		return new Color(255, 102, 102);
+		return ThemeHelper.getErrorBgColor();
 	}
 
 	public static String getArrayAsString(String[] array) {

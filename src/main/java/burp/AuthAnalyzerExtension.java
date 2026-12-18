@@ -3,6 +3,11 @@ package burp;
 import burp.api.montoya.BurpExtension;
 import burp.api.montoya.MontoyaApi;
 import burp.api.montoya.core.Registration;
+import burp.api.montoya.ui.Theme;
+
+import java.beans.PropertyChangeListener;
+import javax.swing.SwingUtilities;
+import javax.swing.UIManager;
 
 import com.protect7.authanalyzer.controller.HttpListener;
 import com.protect7.authanalyzer.gui.util.AuthAnalyzerMenu;
@@ -10,6 +15,7 @@ import com.protect7.authanalyzer.gui.main.MainPanel;
 import com.protect7.authanalyzer.util.CurrentConfig;
 import com.protect7.authanalyzer.util.DataStorageProvider;
 import com.protect7.authanalyzer.util.Globals;
+import com.protect7.authanalyzer.util.ThemeHelper;
 
 public class AuthAnalyzerExtension implements BurpExtension {
 
@@ -18,11 +24,19 @@ public class AuthAnalyzerExtension implements BurpExtension {
 	private Registration menuRegistration;
 	private Registration httpHandlerRegistration;
 	private Registration proxyRequestHandlerRegistration;
+	private PropertyChangeListener themeChangeListener;
 
 	@Override
 	public void initialize(MontoyaApi api) {
 		AuthAnalyzerExtension.api = api;
 		api.extension().setName(Globals.EXTENSION_NAME);
+		ThemeHelper.setThemeProvider(() -> api.userInterface().currentTheme() == Theme.DARK);
+		themeChangeListener = evt -> {
+			if ("lookAndFeel".equals(evt.getPropertyName())) {
+				refreshThemedComponents();
+			}
+		};
+		UIManager.addPropertyChangeListener(themeChangeListener);
 		mainPanel = new MainPanel();
 		api.userInterface().registerSuiteTab(Globals.EXTENSION_NAME, mainPanel);
 		menuRegistration = api.userInterface().menuBar().registerMenu(new AuthAnalyzerMenu(Globals.EXTENSION_NAME));
@@ -36,6 +50,11 @@ public class AuthAnalyzerExtension implements BurpExtension {
 	}
 
 	public void extensionUnloaded() {
+		if (themeChangeListener != null) {
+			UIManager.removePropertyChangeListener(themeChangeListener);
+			themeChangeListener = null;
+		}
+		ThemeHelper.resetThemeProvider();
 		deregisterRegistration(menuRegistration);
 		menuRegistration = null;
 		deregisterRegistration(httpHandlerRegistration);
@@ -52,6 +71,18 @@ public class AuthAnalyzerExtension implements BurpExtension {
 			DataStorageProvider.saveSetup();
 		} catch (Exception e) {
 			api.logging().logToOutput("INFO: Session Setup not stored due to invalid data.");
+		}
+	}
+
+	private void refreshThemedComponents() {
+		if (mainPanel == null) {
+			return;
+		}
+		Runnable refresh = () -> ThemeHelper.refreshThemeTree(mainPanel);
+		if (SwingUtilities.isEventDispatchThread()) {
+			refresh.run();
+		} else {
+			SwingUtilities.invokeLater(refresh);
 		}
 	}
 
