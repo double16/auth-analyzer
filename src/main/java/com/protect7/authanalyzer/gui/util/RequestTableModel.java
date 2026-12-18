@@ -175,7 +175,7 @@ public class RequestTableModel extends AbstractTableModel {
 			return Column.Code.toString();
 		}
 		if (column >= FIRST_SESSION_COLUMN && column < commentColumn()) {
-			return config.getSessions().get(column - FIRST_SESSION_COLUMN).getName() + " " + Column.Signal;
+			return config.getSessions().get(column - FIRST_SESSION_COLUMN).getName();
 		}
 		if (column == commentColumn()) {
 			return Column.Comment.toString();

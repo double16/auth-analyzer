@@ -126,7 +126,7 @@ public class RequestTableModelTest extends AbstractTest {
 
 		assertEquals("SAME (content)", model.getValueAt(0, 5));
 		assertEquals(7, model.getColumnCount());
-		assertEquals("sess Signal", model.getColumnName(5));
+		assertEquals("sess", model.getColumnName(5));
 		assertEquals("Comment", model.getColumnName(6));
 	}
 
