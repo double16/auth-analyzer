@@ -139,7 +139,6 @@ public class CenterPanel extends JPanel implements ThemeAware {
 		initTableWithModel();
 		table.setDefaultRenderer(Integer.class, new BypassCellRenderer());
 		table.setDefaultRenderer(String.class, new BypassCellRenderer());
-		table.setDefaultRenderer(BypassConstants.class, new BypassCellRenderer());
 		tablePanel.add(new JScrollPane(table), BorderLayout.CENTER);
 
 		JPanel tableConfigPanel = new JPanel();

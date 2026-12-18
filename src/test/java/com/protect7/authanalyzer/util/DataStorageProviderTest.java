@@ -1,6 +1,7 @@
 package com.protect7.authanalyzer.util;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
@@ -13,6 +14,10 @@ import org.junit.Test;
 
 import burp.AuthAnalyzerExtension;
 import burp.api.montoya.core.ByteArray;
+import com.protect7.authanalyzer.auth.AuthMaterial;
+import com.protect7.authanalyzer.auth.SessionRegistry;
+import com.protect7.authanalyzer.gui.main.MainPanel;
+import javax.swing.SwingUtilities;
 import burp.api.montoya.http.message.HttpRequestResponse;
 import burp.api.montoya.http.message.requests.HttpRequest;
 import burp.api.montoya.http.message.responses.HttpResponse;
@@ -227,5 +232,250 @@ public class DataStorageProviderTest extends AbstractTest {
 		assertNotNull(loaded);
 		JsonObject root = JsonParser.parseString(loaded).getAsJsonObject();
 		assertEquals("session-1", root.getAsJsonArray("sessions").get(0).getAsJsonObject().get("name").getAsString());
+	}
+
+	@Test
+	public void getSetupAsJsonStringIncludesAuthSessions() {
+		SessionRegistry registry = SessionRegistry.getInstance();
+		registry.replaceAll(java.util.List.of(new AuthMaterial("alice", "token-alice", "csrf-a", "refresh-a",
+				java.time.Instant.ofEpochSecond(1_700_000_000))));
+
+		String jsonString = DataStorageProvider.getSetupAsJsonString();
+		JsonObject root = JsonParser.parseString(jsonString).getAsJsonObject();
+		JsonArray authSessions = root.getAsJsonArray("authSessions");
+		assertNotNull(authSessions);
+		assertEquals(1, authSessions.size());
+
+		JsonObject entry = authSessions.get(0).getAsJsonObject();
+		assertEquals("alice", entry.get("username").getAsString());
+		assertEquals("token-alice", entry.get("authToken").getAsString());
+		assertEquals("csrf-a", entry.get("csrfToken").getAsString());
+		assertEquals("refresh-a", entry.get("refreshToken").getAsString());
+		assertEquals("2023-11-14T22:13:20Z", entry.get("lastSeen").getAsString());
+	}
+
+	@Test
+	public void getSetupAsJsonStringIncludesRefreshPaths() {
+		SessionRegistry registry = SessionRegistry.getInstance();
+		registry.replaceAll(java.util.List.of(new AuthMaterial("alice", "token-alice", "csrf-a", null,
+				java.time.Instant.ofEpochSecond(1_700_000_000), "/token-refresh", null, "/csrf-refresh", null)));
+
+		String jsonString = DataStorageProvider.getSetupAsJsonString();
+		JsonObject root = JsonParser.parseString(jsonString).getAsJsonObject();
+		JsonArray authSessions = root.getAsJsonArray("authSessions");
+		assertNotNull(authSessions);
+		assertEquals(1, authSessions.size());
+		JsonObject entry = authSessions.get(0).getAsJsonObject();
+		assertEquals("/token-refresh", entry.get("tokenRefreshPath").getAsString());
+		assertEquals("/csrf-refresh", entry.get("csrfRefreshPath").getAsString());
+	}
+
+	@Test
+	public void loadAuthSessionsRoundTripsRefreshPaths() {
+		SessionRegistry registry = SessionRegistry.getInstance();
+		registry.replaceAll(java.util.List.of(new AuthMaterial("alice", "token-alice", "csrf-a", null,
+				java.time.Instant.ofEpochSecond(1_700_000_000), "/token-refresh", null, "/csrf-refresh", null)));
+
+		DataStorageProvider.saveSetup();
+		registry.clear();
+
+		java.util.List<AuthMaterial> loaded = DataStorageProvider.loadAuthSessions();
+		assertEquals(1, loaded.size());
+		assertEquals("/token-refresh", loaded.get(0).getTokenRefreshPath().orElse(null));
+		assertEquals("/csrf-refresh", loaded.get(0).getCsrfRefreshPath().orElse(null));
+	}
+
+	@Test
+	public void loadAuthSessionsRoundTripsPersistedMaterials() {
+		SessionRegistry registry = SessionRegistry.getInstance();
+		registry.replaceAll(java.util.List.of(
+				new AuthMaterial("alice", "token-alice", "csrf-a", null,
+						java.time.Instant.ofEpochSecond(1_700_000_000)),
+				new AuthMaterial("bob", "token-bob", null, "refresh-b",
+						java.time.Instant.ofEpochSecond(1_700_000_100))));
+
+		DataStorageProvider.saveSetup();
+		registry.clear();
+
+		java.util.List<AuthMaterial> loaded = DataStorageProvider.loadAuthSessions();
+		assertEquals(2, loaded.size());
+
+		java.util.Map<String, AuthMaterial> byUsername = new java.util.HashMap<>();
+		for (AuthMaterial material : loaded) {
+			byUsername.put(material.getUsername(), material);
+		}
+
+		AuthMaterial alice = byUsername.get("alice");
+		assertNotNull(alice);
+		assertEquals("token-alice", alice.getAuthToken());
+		assertEquals("csrf-a", alice.getCsrfToken().orElse(null));
+		assertFalse(alice.getRefreshToken().isPresent());
+		assertEquals(java.time.Instant.ofEpochSecond(1_700_000_000), alice.getLastSeenAt());
+
+		AuthMaterial bob = byUsername.get("bob");
+		assertNotNull(bob);
+		assertEquals("token-bob", bob.getAuthToken());
+		assertFalse(bob.getCsrfToken().isPresent());
+		assertEquals("refresh-b", bob.getRefreshToken().orElse(null));
+	}
+
+	@Test
+	public void loadAuthSessionsSkipsMalformedEntries() {
+		String raw = "{\"authSessions\":["
+				+ "{\"username\":\"alice\",\"authToken\":\"token-alice\",\"csrfToken\":\"csrf-a\"},"
+				+ "{\"username\":\"\",\"authToken\":\"token-no-user\"}," + "{\"username\":\"mallory\"},"
+				+ "{\"authToken\":\"token-no-user\"}" + "]}";
+
+		HttpRequest request = HttpRequest.httpRequestFromUrl("https://authanalyzer.storage.local/settings");
+		HttpResponse response = HttpResponse
+				.httpResponse("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n" + raw);
+		AuthAnalyzerExtension.api.siteMap().add(HttpRequestResponse.httpRequestResponse(request, response));
+
+		java.util.List<AuthMaterial> loaded = DataStorageProvider.loadAuthSessions();
+		assertEquals(1, loaded.size());
+		assertEquals("alice", loaded.get(0).getUsername());
+	}
+
+	@Test
+	public void getSetupAsJsonStringExcludesAutoSessionsRegistryFallback() {
+		SessionRegistry registry = SessionRegistry.getInstance();
+		registry.replaceAll(java.util.List.of(
+				new AuthMaterial("alice", "token-alice", null, null, java.time.Instant.ofEpochSecond(1_700_000_000))));
+
+		CurrentConfig config = CurrentConfig.getCurrentConfig();
+		config.addSession(makeSession("alice"));
+		config.addSession(makeSession("custom-1"));
+
+		String jsonString = DataStorageProvider.getSetupAsJsonString();
+		JsonObject root = JsonParser.parseString(jsonString).getAsJsonObject();
+		JsonArray sessions = root.getAsJsonArray("sessions");
+		assertNotNull(sessions);
+		assertEquals(1, sessions.size());
+		assertEquals("custom-1", sessions.get(0).getAsJsonObject().get("name").getAsString());
+
+		JsonArray authSessions = root.getAsJsonArray("authSessions");
+		assertNotNull(authSessions);
+		assertEquals(1, authSessions.size());
+		assertEquals("alice", authSessions.get(0).getAsJsonObject().get("username").getAsString());
+	}
+
+	@Test
+	public void getSetupAsJsonStringExcludesAutoSessionsPanelDerived() throws Exception {
+		AuthAnalyzerExtension.mainPanel = new MainPanel();
+		try {
+			SessionRegistry registry = SessionRegistry.getInstance();
+			registry.replaceAll(java.util.List.of(new AuthMaterial("alice", "token-alice", null, null,
+					java.time.Instant.ofEpochSecond(1_700_000_000))));
+			SwingUtilities.invokeAndWait(() -> {
+			});
+
+			CurrentConfig config = CurrentConfig.getCurrentConfig();
+			// The fresh main panel created one custom session; the registry-derived
+			// auto session is also present in the config
+			assertNotNull(config.getSessionByName("alice"));
+
+			String jsonString = DataStorageProvider.getSetupAsJsonString();
+			JsonObject root = JsonParser.parseString(jsonString).getAsJsonObject();
+			JsonArray sessions = root.getAsJsonArray("sessions");
+			assertNotNull(sessions);
+			for (var element : sessions) {
+				assertNotEquals("alice", element.getAsJsonObject().get("name").getAsString());
+				assertNotEquals("unauth", element.getAsJsonObject().get("name").getAsString());
+				assertNotEquals("invalid", element.getAsJsonObject().get("name").getAsString());
+			}
+
+			JsonArray authSessions = root.getAsJsonArray("authSessions");
+			assertNotNull(authSessions);
+			assertEquals(1, authSessions.size());
+			assertEquals("alice", authSessions.get(0).getAsJsonObject().get("username").getAsString());
+		} finally {
+			AuthAnalyzerExtension.mainPanel.dispose();
+			AuthAnalyzerExtension.mainPanel = null;
+		}
+	}
+
+	@Test
+	public void loadAuthSessionsReturnsEmptyWhenNothingStored() {
+		assertTrue(DataStorageProvider.loadAuthSessions().isEmpty());
+	}
+
+	@Test
+	public void loadAuthSessionsReturnsEmptyWhenAuthSessionsKeyMissing() {
+		addRawSettingsBody("{\"sessions\":[]}");
+		assertTrue(DataStorageProvider.loadAuthSessions().isEmpty());
+	}
+
+	@Test
+	public void loadAuthSessionsReturnsEmptyWhenAuthSessionsIsNotArray() {
+		addRawSettingsBody("{\"authSessions\":{\"foo\":1}}");
+		assertTrue(DataStorageProvider.loadAuthSessions().isEmpty());
+	}
+
+	@Test
+	public void loadAuthSessionsSkipsNonObjectEntriesAndLogsError() {
+		addRawSettingsBody(
+				"{\"authSessions\":[\"not-an-object\"," + "{\"username\":\"alice\",\"authToken\":\"token-alice\"}]}");
+		java.util.List<AuthMaterial> loaded = DataStorageProvider.loadAuthSessions();
+		assertEquals(1, loaded.size());
+		assertEquals("alice", loaded.get(0).getUsername());
+		assertTrue(((StubMontoyaApi) AuthAnalyzerExtension.api).logError.stream()
+				.anyMatch(line -> line.contains("Could not parse saved auth session entry")));
+	}
+
+	@Test
+	public void loadAuthSessionsReturnsEmptyOnUnparseableJsonBody() {
+		addRawSettingsBody("this is not json");
+		assertTrue(DataStorageProvider.loadAuthSessions().isEmpty());
+		assertTrue(((StubMontoyaApi) AuthAnalyzerExtension.api).logError.stream()
+				.anyMatch(line -> line.contains("Could not load saved auth sessions")));
+	}
+
+	@Test
+	public void loadAuthSessionsSkipsEntriesWithNonPrimitiveUsernameOrToken() {
+		addRawSettingsBody("{\"authSessions\":[" + "{\"username\":{\"x\":1},\"authToken\":\"t\"},"
+				+ "{\"username\":\"bob\",\"authToken\":{\"x\":1}}" + "]}");
+		assertTrue(DataStorageProvider.loadAuthSessions().isEmpty());
+	}
+
+	@Test
+	public void loadAuthSessionsSkipsEntriesWithBlankAuthToken() {
+		addRawSettingsBody("{\"authSessions\":[{\"username\":\"alice\",\"authToken\":\"\"}]}");
+		assertTrue(DataStorageProvider.loadAuthSessions().isEmpty());
+	}
+
+	@Test
+	public void loadAuthSessionsIgnoresNonPrimitiveCsrfAndRefreshTokens() {
+		addRawSettingsBody("{\"authSessions\":[{\"username\":\"alice\",\"authToken\":\"token-a\","
+				+ "\"csrfToken\":{\"x\":1},\"refreshToken\":{\"y\":2}}]}");
+		java.util.List<AuthMaterial> loaded = DataStorageProvider.loadAuthSessions();
+		assertEquals(1, loaded.size());
+		assertFalse(loaded.get(0).getCsrfToken().isPresent());
+		assertFalse(loaded.get(0).getRefreshToken().isPresent());
+	}
+
+	@Test
+	public void loadAuthSessionsUsesNowForNonPrimitiveLastSeen() {
+		addRawSettingsBody("{\"authSessions\":[{\"username\":\"alice\",\"authToken\":\"token-a\","
+				+ "\"lastSeen\":{\"date\":\"2024-01-01T00:00:00Z\"}}]}");
+		java.util.List<AuthMaterial> loaded = DataStorageProvider.loadAuthSessions();
+		assertEquals(1, loaded.size());
+		assertNotNull(loaded.get(0).getLastSeenAt());
+	}
+
+	@Test
+	public void loadAuthSessionsUsesNowForUnparseableLastSeen() {
+		addRawSettingsBody("{\"authSessions\":[{\"username\":\"alice\",\"authToken\":\"token-a\","
+				+ "\"lastSeen\":\"not-a-date\"}]}");
+		java.util.List<AuthMaterial> loaded = DataStorageProvider.loadAuthSessions();
+		assertEquals(1, loaded.size());
+		assertNotNull(loaded.get(0).getLastSeenAt());
+		assertTrue(java.time.Instant.now().minusSeconds(30).isBefore(loaded.get(0).getLastSeenAt()));
+	}
+
+	private void addRawSettingsBody(String body) {
+		HttpRequest request = HttpRequest.httpRequestFromUrl("https://authanalyzer.storage.local/settings");
+		HttpResponse response = HttpResponse
+				.httpResponse("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n" + body);
+		AuthAnalyzerExtension.api.siteMap().add(HttpRequestResponse.httpRequestResponse(request, response));
 	}
 }

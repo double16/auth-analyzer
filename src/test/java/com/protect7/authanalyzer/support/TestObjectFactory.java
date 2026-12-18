@@ -8,6 +8,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import burp.api.montoya.core.Annotations;
+import burp.api.montoya.http.handler.ResponseAction;
 import burp.api.montoya.core.ByteArray;
 import burp.api.montoya.core.HighlightColor;
 import burp.api.montoya.core.Marker;
@@ -1128,7 +1129,7 @@ public final class TestObjectFactory implements MontoyaObjectFactory {
 	// HttpResponse
 	// ================================================================
 
-	static final class TestHttpResponse implements HttpResponse {
+	public static final class TestHttpResponse implements HttpResponse {
 		private final String httpVersion;
 		private final short statusCode;
 		private final String reasonPhrase;
@@ -1502,6 +1503,29 @@ public final class TestObjectFactory implements MontoyaObjectFactory {
 		}
 	}
 
+	record TestResponseReceivedAction(HttpResponse response,
+			Annotations annotations) implements burp.api.montoya.http.handler.ResponseReceivedAction {
+		TestResponseReceivedAction(HttpResponse response, Annotations annotations) {
+			this.response = response;
+			this.annotations = annotations == null ? new TestAnnotations() : annotations;
+		}
+
+		@Override
+		public ResponseAction action() {
+			return ResponseAction.CONTINUE;
+		}
+
+		@Override
+		public HttpResponse response() {
+			return response;
+		}
+
+		@Override
+		public Annotations annotations() {
+			return annotations;
+		}
+	}
+
 	// ================================================================
 	// Cookie helper
 	// ================================================================
@@ -1790,7 +1814,7 @@ public final class TestObjectFactory implements MontoyaObjectFactory {
 	@Override
 	public burp.api.montoya.http.handler.ResponseReceivedAction responseResult(HttpResponse response,
 			Annotations annotations) {
-		throw new UnsupportedOperationException();
+		return new TestResponseReceivedAction(response, annotations);
 	}
 	@Override
 	public burp.api.montoya.intruder.HttpRequestTemplate httpRequestTemplate(ByteArray bytes,
@@ -2101,7 +2125,7 @@ public final class TestObjectFactory implements MontoyaObjectFactory {
 	}
 	@Override
 	public burp.api.montoya.http.handler.ResponseReceivedAction responseResult(HttpResponse response) {
-		throw new UnsupportedOperationException();
+		return new TestResponseReceivedAction(response, null);
 	}
 	@Override
 	public HighlightColor highlightColor(String hexColor) {

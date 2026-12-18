@@ -1,0 +1,218 @@
+package com.protect7.authanalyzer.gui.main;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
+
+import burp.api.montoya.core.ByteArray;
+import burp.api.montoya.http.HttpService;
+import burp.api.montoya.http.message.HttpRequestResponse;
+import burp.api.montoya.http.message.requests.HttpRequest;
+import burp.api.montoya.http.message.responses.HttpResponse;
+import com.protect7.authanalyzer.auth.SessionRegistry;
+import com.protect7.authanalyzer.support.AbstractTest;
+import com.protect7.authanalyzer.support.StubMontoyaApi;
+import org.junit.After;
+import org.junit.Before;
+import org.junit.Test;
+
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.util.Base64;
+
+import burp.AuthAnalyzerExtension;
+
+import javax.swing.SwingUtilities;
+import javax.swing.JTable;
+import javax.swing.table.DefaultTableModel;
+
+public class SessionsPanelTest extends AbstractTest {
+
+	private SessionRegistry registry;
+	private SessionsPanel panel;
+
+	@Before
+	public void setUp() {
+		AuthAnalyzerExtension.api = new StubMontoyaApi();
+		registry = new SessionRegistry();
+		panel = new SessionsPanel(registry);
+	}
+
+	@After
+	public void tearDown() {
+		registry.clear();
+	}
+
+	private static String b64url(String input) {
+		return Base64.getUrlEncoder().withoutPadding().encodeToString(input.getBytes(StandardCharsets.UTF_8));
+	}
+
+	private static String jwt(String payloadJson) {
+		return b64url("{\"alg\":\"HS256\"}") + "." + b64url(payloadJson) + "." + b64url("sig");
+	}
+
+	private static HttpRequestResponse messageWith(String token) {
+		return messageWith(token, "");
+	}
+
+	private static HttpRequestResponse messageWith(String token, String extraResponseHeaders) {
+		HttpService service = HttpService.httpService("example.com", 443, true);
+		HttpRequest request = HttpRequest.httpRequest(service,
+				"GET /protected HTTP/1.1\r\nHost: example.com\r\nAuthorization: Bearer " + token + "\r\n\r\n");
+		StringBuilder response = new StringBuilder("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n");
+		if (!extraResponseHeaders.isEmpty()) {
+			response.append(extraResponseHeaders).append("\r\n");
+		}
+		response.append("\r\n{}");
+		HttpResponse httpResponse = HttpResponse.httpResponse(response.toString());
+		return HttpRequestResponse.httpRequestResponse(request, httpResponse);
+	}
+
+	private static void flushEvents() throws Exception {
+		SwingUtilities.invokeAndWait(() -> {
+		});
+	}
+
+	@Test
+	public void constructorRegistersListenerAndStartsEmpty() {
+		// table starts empty
+		JTable table = findTable();
+		assertNotNull(table);
+		assertEquals(0, ((DefaultTableModel) table.getModel()).getRowCount());
+	}
+
+	@Test
+	public void refreshTableShowsExtractedSessions() throws Exception {
+		registry.processMessage(messageWith(jwt("{\"username\":\"alice\"}")));
+		flushEvents();
+
+		JTable table = findTable();
+		DefaultTableModel model = (DefaultTableModel) table.getModel();
+		assertEquals(1, model.getRowCount());
+		assertEquals("alice", model.getValueAt(0, 0));
+	}
+
+	@Test
+	public void removingSelectedSessionClearsRow() throws Exception {
+		registry.processMessage(messageWith(jwt("{\"username\":\"alice\"}")));
+		flushEvents();
+
+		// simulate a click on Remove selected via direct registry removal
+		registry.remove("alice");
+		flushEvents();
+
+		JTable table = findTable();
+		DefaultTableModel model = (DefaultTableModel) table.getModel();
+		assertEquals(0, model.getRowCount());
+	}
+
+	@Test
+	public void clearAllRemovesAllRows() throws Exception {
+		registry.processMessage(messageWith(jwt("{\"username\":\"alice\"}")));
+		registry.processMessage(messageWith(jwt("{\"username\":\"bob\"}")));
+		flushEvents();
+
+		registry.clear();
+		flushEvents();
+
+		JTable table = findTable();
+		DefaultTableModel model = (DefaultTableModel) table.getModel();
+		assertEquals(0, model.getRowCount());
+	}
+
+	@Test
+	public void showsMaskedAuthToken() throws Exception {
+		String token = jwt("{\"username\":\"carol\"}");
+		registry.processMessage(messageWith(token));
+		flushEvents();
+
+		JTable table = findTable();
+		DefaultTableModel model = (DefaultTableModel) table.getModel();
+		assertEquals(1, model.getRowCount());
+		String authCell = (String) model.getValueAt(0, 1);
+		assertEquals(token.substring(0, 4) + "..." + token.substring(token.length() - 4), authCell);
+		assertFalse(authCell.contains(token.substring(4, token.length() - 4)));
+		assertEquals("—", model.getValueAt(0, 2));
+		assertEquals("—", model.getValueAt(0, 3));
+	}
+
+	@Test
+	public void showsMaskedCsrfAndRefreshTokensWhenPresent() throws Exception {
+		String csrf = "csrf-token-abcdefg-1234567890";
+		String refresh = "refresh-token-abcdefg-1234567890";
+		String headers = "X-CSRF-Token: " + csrf + "\r\nSet-Cookie: refreshToken=" + refresh + "; Path=/";
+		registry.processMessage(messageWith(jwt("{\"username\":\"dave\"}"), headers));
+		flushEvents();
+
+		JTable table = findTable();
+		DefaultTableModel model = (DefaultTableModel) table.getModel();
+		assertEquals(1, model.getRowCount());
+		assertEquals(csrf.substring(0, 4) + "..." + csrf.substring(csrf.length() - 4), model.getValueAt(0, 2));
+		assertEquals(refresh.substring(0, 4) + "..." + refresh.substring(refresh.length() - 4), model.getValueAt(0, 3));
+	}
+
+	@Test
+	public void showsTokenAndCsrfRefreshPaths() throws Exception {
+		String headers = "X-CSRF-Token: csrf-token-abcdefg-1234567890";
+		registry.processMessage(messageWith(jwt("{\"username\":\"ivan\"}"), headers));
+		flushEvents();
+
+		JTable table = findTable();
+		DefaultTableModel model = (DefaultTableModel) table.getModel();
+		assertEquals(1, model.getRowCount());
+		assertEquals("/protected", model.getValueAt(0, 4));
+		assertEquals("/protected", model.getValueAt(0, 5));
+	}
+
+	@Test
+	public void showsTokenRefreshPathWithDashForMissingCsrfPath() throws Exception {
+		registry.processMessage(messageWith(jwt("{\"username\":\"judy\"}")));
+		flushEvents();
+
+		JTable table = findTable();
+		DefaultTableModel model = (DefaultTableModel) table.getModel();
+		assertEquals(1, model.getRowCount());
+		assertEquals("/protected", model.getValueAt(0, 4));
+		assertEquals("—", model.getValueAt(0, 5));
+	}
+
+	@Test
+	public void hidesShortCsrfAndRefreshTokensEntirely() throws Exception {
+		String csrf = "short1";
+		String refresh = "short2";
+		String headers = "X-CSRF-Token: " + csrf + "\r\nSet-Cookie: refreshToken=" + refresh + "; Path=/";
+		registry.processMessage(messageWith(jwt("{\"username\":\"erin\"}"), headers));
+		flushEvents();
+
+		JTable table = findTable();
+		DefaultTableModel model = (DefaultTableModel) table.getModel();
+		assertEquals(1, model.getRowCount());
+		assertEquals("**** (6 chars)", model.getValueAt(0, 2));
+		assertEquals("**** (6 chars)", model.getValueAt(0, 3));
+	}
+
+	private JTable findTable() {
+		for (java.awt.Component component : panel.getComponents()) {
+			JTable found = findTableRecursively(component);
+			if (found != null) {
+				return found;
+			}
+		}
+		return null;
+	}
+
+	private JTable findTableRecursively(java.awt.Component component) {
+		if (component instanceof JTable) {
+			return (JTable) component;
+		}
+		if (component instanceof java.awt.Container) {
+			for (java.awt.Component child : ((java.awt.Container) component).getComponents()) {
+				JTable found = findTableRecursively(child);
+				if (found != null) {
+					return found;
+				}
+			}
+		}
+		return null;
+	}
+}

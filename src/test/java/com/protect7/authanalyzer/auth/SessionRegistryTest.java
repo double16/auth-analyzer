@@ -1,0 +1,250 @@
+package com.protect7.authanalyzer.auth;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertThrows;
+import static org.junit.Assert.assertTrue;
+
+import burp.api.montoya.http.HttpService;
+import burp.api.montoya.http.message.HttpRequestResponse;
+import burp.api.montoya.http.message.requests.HttpRequest;
+import burp.api.montoya.http.message.responses.HttpResponse;
+import com.protect7.authanalyzer.support.AbstractTest;
+import org.junit.After;
+import org.junit.Before;
+import org.junit.Test;
+
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Base64;
+import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
+
+public class SessionRegistryTest extends AbstractTest {
+
+	private SessionRegistry registry;
+
+	@Before
+	public void setUp() {
+		registry = new SessionRegistry();
+	}
+
+	@After
+	public void tearDown() {
+		registry.clear();
+	}
+
+	private static String b64url(String input) {
+		return Base64.getUrlEncoder().withoutPadding().encodeToString(input.getBytes(StandardCharsets.UTF_8));
+	}
+
+	private static String jwt(String payloadJson) {
+		return b64url("{\"alg\":\"HS256\"}") + "." + b64url(payloadJson) + "." + b64url("sig");
+	}
+
+	private static HttpRequestResponse buildMessage(String token, String csrfHeaderValue) {
+		return buildMessage(token, csrfHeaderValue, "/protected");
+	}
+
+	private static HttpRequestResponse buildMessage(String token, String csrfHeaderValue, String path) {
+		HttpService service = HttpService.httpService("example.com", 443, true);
+		HttpRequest request = HttpRequest.httpRequest(service,
+				"GET " + path + " HTTP/1.1\r\nHost: example.com\r\nAuthorization: Bearer " + token + "\r\n\r\n");
+		String headers = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n";
+		if (csrfHeaderValue != null) {
+			headers += "X-CSRF-Token: " + csrfHeaderValue + "\r\n";
+		}
+		headers += "\r\n";
+		HttpResponse response = HttpResponse.httpResponse(headers + "{}");
+		return HttpRequestResponse.httpRequestResponse(request, response);
+	}
+
+	private void fireListener(AtomicInteger count) {
+		// count incremented by the listener below
+	}
+
+	@Test
+	public void processMessageStoresSessionAndNotifiesListener() {
+		AtomicInteger notifications = new AtomicInteger(0);
+		registry.addListener(notifications::incrementAndGet);
+
+		String token = jwt("{\"username\":\"alice\"}");
+		registry.processMessage(buildMessage(token, "csrf-1"));
+
+		assertEquals(1, notifications.get());
+		assertEquals(1, registry.size());
+		AuthMaterial material = registry.get("alice").orElse(null);
+		assertTrue(material != null);
+		assertEquals("alice", material.getUsername());
+		assertEquals(token, material.getAuthToken());
+		assertEquals("csrf-1", material.getCsrfToken().orElse(null));
+		assertTrue(material.getLastSeenAt() != null);
+	}
+
+	@Test
+	public void processMessageWithUnchangedMaterialDoesNotNotify() {
+		AtomicInteger notifications = new AtomicInteger(0);
+		registry.addListener(notifications::incrementAndGet);
+
+		String token = jwt("{\"username\":\"alice\"}");
+		registry.processMessage(buildMessage(token, "csrf-1"));
+		registry.processMessage(buildMessage(token, "csrf-1"));
+
+		assertEquals(1, notifications.get());
+		assertEquals(1, registry.size());
+	}
+
+	@Test
+	public void tokenChangeNotifiesListener() {
+		AtomicInteger notifications = new AtomicInteger(0);
+		registry.addListener(notifications::incrementAndGet);
+
+		String token1 = jwt("{\"username\":\"alice\"}");
+		String token2 = jwt("{\"username\":\"alice\",\"x\":2}");
+		registry.processMessage(buildMessage(token1, "csrf-1"));
+		registry.processMessage(buildMessage(token2, "csrf-1"));
+
+		assertEquals(2, notifications.get());
+	}
+
+	@Test
+	public void processMessageWithUnusableMaterialIsIgnored() {
+		AtomicInteger notifications = new AtomicInteger(0);
+		registry.addListener(notifications::incrementAndGet);
+
+		registry.processMessage(buildMessage("not-a-jwt", null));
+		assertFalse(registry.get("alice").isPresent());
+		assertEquals(0, notifications.get());
+	}
+
+	@Test
+	public void replaceAllClearsThenPopulates() {
+		registry.processMessage(buildMessage(jwt("{\"username\":\"alice\"}"), null));
+		assertEquals(1, registry.size());
+
+		List<AuthMaterial> newMaterials = new ArrayList<>();
+		newMaterials.add(new AuthMaterial("bob", "token-b", null, null, Instant.now()));
+		newMaterials.add(new AuthMaterial("alice", "token-a", "csrf-a", null, Instant.now()));
+		registry.replaceAll(newMaterials);
+
+		assertEquals(2, registry.size());
+		assertEquals("token-b", registry.get("bob").orElse(null).getAuthToken());
+		assertEquals("csrf-a", registry.get("alice").orElse(null).getCsrfToken().orElse(null));
+	}
+
+	@Test
+	public void clearRemovesEverything() {
+		registry.processMessage(buildMessage(jwt("{\"username\":\"alice\"}"), null));
+		assertEquals(1, registry.size());
+		registry.clear();
+		assertEquals(0, registry.size());
+	}
+
+	@Test
+	public void removeDeletesOneSession() {
+		registry.processMessage(buildMessage(jwt("{\"username\":\"alice\"}"), null));
+		assertTrue(registry.remove("alice"));
+		assertFalse(registry.remove("alice"));
+		assertEquals(0, registry.size());
+	}
+
+	@Test
+	public void getSessionsSortsByUsernameCaseInsensitive() {
+		registry.replaceAll(new ArrayList<>(List.of(new AuthMaterial("charlie", "t", null, null, Instant.now()),
+				new AuthMaterial("alice", "t", null, null, Instant.now()),
+				new AuthMaterial("Bob", "t", null, null, Instant.now()))));
+		List<String> names = new ArrayList<>();
+		for (AuthMaterial m : registry.getSessions()) {
+			names.add(m.getUsername());
+		}
+		assertEquals(List.of("alice", "Bob", "charlie"), names);
+	}
+
+	@Test
+	public void replaceAllNotifiesListener() {
+		AtomicInteger notifications = new AtomicInteger(0);
+		registry.addListener(notifications::incrementAndGet);
+		registry.replaceAll(List.of(new AuthMaterial("alice", "t", null, null, Instant.now())));
+		assertEquals(1, notifications.get());
+	}
+
+	@Test
+	public void listenerRemovalStopsNotifications() {
+		AtomicInteger notifications = new AtomicInteger(0);
+		SessionRegistry.Listener listener = notifications::incrementAndGet;
+		registry.addListener(listener);
+		registry.removeListener(listener);
+		registry.processMessage(buildMessage(jwt("{\"username\":\"alice\"}"), null));
+		assertEquals(0, notifications.get());
+	}
+
+	@Test
+	public void newSessionCapturesTokenAndCsrfRefreshPaths() {
+		String token = jwt("{\"username\":\"alice\"}");
+		registry.processMessage(buildMessage(token, "csrf-1", "/login"));
+
+		AuthMaterial material = registry.get("alice").orElse(null);
+		assertTrue(material != null);
+		assertEquals("/login", material.getTokenRefreshPath().orElse(null));
+		assertEquals("/login", material.getCsrfRefreshPath().orElse(null));
+		assertTrue(material.getTokenRefreshRequest().isPresent());
+		assertTrue(material.getCsrfRefreshRequest().isPresent());
+	}
+
+	@Test
+	public void tokenChangeCapturesNewTokenRefreshPath() {
+		String token1 = jwt("{\"username\":\"alice\"}");
+		String token2 = jwt("{\"username\":\"alice\",\"x\":2}");
+		registry.processMessage(buildMessage(token1, "csrf-1", "/login"));
+		registry.processMessage(buildMessage(token2, "csrf-1", "/refresh"));
+
+		AuthMaterial material = registry.get("alice").orElse(null);
+		assertTrue(material != null);
+		assertEquals("/refresh", material.getTokenRefreshPath().orElse(null));
+		assertEquals(token2, material.getAuthToken());
+	}
+
+	@Test
+	public void csrfChangeCapturesNewCsrfRefreshPath() {
+		String token = jwt("{\"username\":\"alice\"}");
+		registry.processMessage(buildMessage(token, "csrf-1", "/login"));
+		registry.processMessage(buildMessage(token, "csrf-2", "/csrf-refresh"));
+
+		AuthMaterial material = registry.get("alice").orElse(null);
+		assertTrue(material != null);
+		assertEquals("/csrf-refresh", material.getCsrfRefreshPath().orElse(null));
+		assertEquals("csrf-2", material.getCsrfToken().orElse(null));
+	}
+
+	@Test
+	public void unchangedMaterialKeepsPreviousRefreshCaptures() {
+		String token = jwt("{\"username\":\"alice\"}");
+		registry.processMessage(buildMessage(token, "csrf-1", "/login"));
+		// same token and CSRF at a different path: no refresh, no new capture
+		registry.processMessage(buildMessage(token, "csrf-1", "/other"));
+
+		AuthMaterial material = registry.get("alice").orElse(null);
+		assertTrue(material != null);
+		assertEquals("/login", material.getTokenRefreshPath().orElse(null));
+		assertEquals("/login", material.getCsrfRefreshPath().orElse(null));
+	}
+
+	@Test
+	public void csrfDisappearanceClearsCsrfRefreshCapture() {
+		String token = jwt("{\"username\":\"alice\"}");
+		registry.processMessage(buildMessage(token, "csrf-1", "/login"));
+		registry.processMessage(buildMessage(token, null, "/no-csrf"));
+
+		AuthMaterial material = registry.get("alice").orElse(null);
+		assertTrue(material != null);
+		assertFalse(material.getCsrfToken().isPresent());
+		assertFalse(material.getCsrfRefreshPath().isPresent());
+		assertFalse(material.getCsrfRefreshRequest().isPresent());
+	}
+
+	@Test
+	public void setProviderRejectsNull() {
+		assertThrows(IllegalArgumentException.class, () -> registry.setProvider(null));
+	}
+}

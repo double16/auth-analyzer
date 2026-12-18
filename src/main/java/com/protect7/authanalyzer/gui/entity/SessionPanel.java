@@ -46,7 +46,9 @@ public class SessionPanel extends JPanel {
 	private final PlaceholderTextField restrictToScopeText = new PlaceholderTextField();
 	private final JButton addTokenButton;
 	private final JButton matchAndReplaceButton;
+	private JPanel buttonPanel;
 	private final JPanel sessionPanel = new JPanel();
+	private boolean autoManagedMode = false;
 	private final StatusPanel statusPanel = new StatusPanel();
 	private final GridBagConstraints c = new GridBagConstraints();
 	private final ArrayList<TokenPanel> tokenPanels = new ArrayList<>();
@@ -123,7 +125,7 @@ public class SessionPanel extends JPanel {
 		c.insets = new Insets(5, 0, 0, 0);
 		sessionPanel.add(new JSeparator(), c);
 
-		JPanel buttonPanel = new JPanel();
+		buttonPanel = new JPanel();
 		addTokenButton = new JButton("Add Parameter");
 		addTokenButton.addActionListener(e -> addToken());
 		buttonPanel.add(addTokenButton);
@@ -349,9 +351,15 @@ public class SessionPanel extends JPanel {
 	}
 
 	private void setupContextMenu() {
+		if (autoManagedMode) {
+			return;
+		}
 		headersToReplaceText.addMouseListener(new MouseAdapter() {
 			@Override
 			public void mouseReleased(MouseEvent event) {
+				if (autoManagedMode) {
+					return;
+				}
 				if (event.getButton() == MouseEvent.BUTTON3 && headersToReplaceText.getSelectedText() != null
 						&& !tokenPanels.isEmpty()) {
 					JPopupMenu contextMenu = new JPopupMenu();
@@ -370,6 +378,35 @@ public class SessionPanel extends JPanel {
 				}
 			}
 		});
+	}
+
+	/**
+	 * Adjusts the panel so it behaves as an auto-managed session (created from the
+	 * registry, not by hand): the editable controls are disabled and the token
+	 * controls are hidden.
+	 */
+	public void setAutoManagedMode(boolean autoManaged) {
+		autoManagedMode = autoManaged;
+		if (buttonPanel != null) {
+			buttonPanel.setVisible(!autoManaged);
+		}
+		headersToReplaceText.setEditable(!autoManaged);
+		headersToRemoveText.setEditable(!autoManaged);
+		removeHeaders.setEnabled(!autoManaged);
+		headersToReplaceText.setBackground(autoManaged
+				? UIManager.getColor("TextArea.inactiveBackground")
+				: UIManager.getColor("TextArea.background"));
+		headersToRemoveText.setBackground(autoManaged
+				? UIManager.getColor("TextArea.inactiveBackground")
+				: UIManager.getColor("TextArea.background"));
+		headersToReplaceText.setToolTipText(autoManaged
+				? "Auto-managed session - headers are kept in sync with the Sessions tab"
+				: "<html>eg:<br>Cookie: session=06q7c9fj33rhb72f6qb60f52s6<br>AnyHeader: key=value</html>");
+		updateGui();
+	}
+
+	public boolean isAutoManagedMode() {
+		return autoManagedMode;
 	}
 
 	public StatusPanel getStatusPanel() {

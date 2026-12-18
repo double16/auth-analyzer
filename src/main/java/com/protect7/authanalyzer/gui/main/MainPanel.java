@@ -4,6 +4,7 @@ import java.awt.BorderLayout;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JSplitPane;
+import javax.swing.JTabbedPane;
 import javax.swing.border.EmptyBorder;
 
 import com.protect7.authanalyzer.controller.ContextMenuController;
@@ -17,18 +18,29 @@ public class MainPanel extends JPanel {
 	private final ConfigurationPanel configurationPanel;
 	private final JSplitPane splitPane;
 	private final CenterPanel centerPanel;
+	private final SessionsPanel sessionsPanel;
 	private final Registration contextMenuRegistration;
 
 	public MainPanel() {
 		setLayout(new BorderLayout(10, 10));
 		setBorder(new EmptyBorder(5, 5, 5, 5));
+		sessionsPanel = new SessionsPanel();
 		centerPanel = new CenterPanel(this);
 		configurationPanel = new ConfigurationPanel(this);
 		JScrollPane scrollPane = new JScrollPane(configurationPanel);
 		scrollPane.getVerticalScrollBar().setUnitIncrement(20);
 		splitPane = new JSplitPane(JSplitPane.VERTICAL_SPLIT, scrollPane, centerPanel);
 		splitPane.setDividerSize(5);
-		add(splitPane, BorderLayout.CENTER);
+
+		JPanel analyzerPanel = new JPanel(new BorderLayout());
+		analyzerPanel.add(splitPane, BorderLayout.CENTER);
+
+		JTabbedPane outerPane = new JTabbedPane(JTabbedPane.TOP);
+		outerPane.addTab("Sessions", sessionsPanel);
+		outerPane.addTab("Analyzer", analyzerPanel);
+		outerPane.setSelectedIndex(1);
+		add(outerPane, BorderLayout.CENTER);
+
 		contextMenuRegistration = AuthAnalyzerExtension.api.userInterface()
 				.registerContextMenuItemsProvider(new ContextMenuController(configurationPanel));
 		configurationPanel.loadAutoStoredData();
@@ -53,7 +65,17 @@ public class MainPanel extends JPanel {
 		return configurationPanel;
 	}
 
+	public SessionsPanel getSessionsPanel() {
+		return sessionsPanel;
+	}
+
 	public Registration getContextMenuRegistration() {
 		return contextMenuRegistration;
+	}
+
+	/** Releases resources held by this panel (registry listeners). */
+	public void dispose() {
+		sessionsPanel.dispose();
+		configurationPanel.dispose();
 	}
 }

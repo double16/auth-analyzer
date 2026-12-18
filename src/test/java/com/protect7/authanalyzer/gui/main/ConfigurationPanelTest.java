@@ -9,9 +9,23 @@ import static org.junit.Assert.assertTrue;
 
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.protect7.authanalyzer.auth.SessionRegistry;
+import com.protect7.authanalyzer.gui.entity.StatusPanel;
 import com.protect7.authanalyzer.util.CurrentConfig;
 import com.protect7.authanalyzer.support.AbstractTest;
 import com.protect7.authanalyzer.support.StubMontoyaApi;
+
+import burp.api.montoya.http.HttpService;
+import burp.api.montoya.http.message.HttpRequestResponse;
+import burp.api.montoya.http.message.requests.HttpRequest;
+import burp.api.montoya.http.message.responses.HttpResponse;
+import javax.swing.SwingUtilities;
+
+import java.lang.reflect.Field;
+import java.nio.charset.StandardCharsets;
+import java.util.Base64;
+
+import javax.swing.JLabel;
 
 import org.junit.After;
 import org.junit.Before;
@@ -222,5 +236,117 @@ public class ConfigurationPanelTest extends AbstractTest {
 		assertThrows(IllegalArgumentException.class, () -> panel.loadSetup(json));
 		assertEquals(Collections.singletonList("user1"), panel.getSessionNames());
 		assertNotNull(panel.getSessionPanelByName("user1"));
+	}
+
+	@Test
+	public void autoTabsAreCreatedOnLoad() {
+		List<String> names = panel.getAutoSessionNames();
+		assertTrue(names.contains("unauth"));
+		assertTrue(names.contains("invalid"));
+
+		var unauth = panel.getAutoSessionPanelByName("unauth");
+		assertNotNull(unauth);
+		assertTrue(unauth.isAutoManagedMode());
+		assertTrue(unauth.isRemoveHeaders());
+		assertEquals("Authorization:\nX-CSRF-Token:\nCookie:", unauth.getHeadersToRemoveText());
+
+		var invalid = panel.getAutoSessionPanelByName("invalid");
+		assertNotNull(invalid);
+		assertTrue(invalid.isAutoManagedMode());
+		assertEquals("Authorization: X\nX-CSRF-Token: X", invalid.getHeadersToReplaceText());
+
+		// Auto tabs are reflected in the config as well
+		assertNotNull(config.getSessionByName("unauth"));
+		assertNotNull(config.getSessionByName("invalid"));
+	}
+
+	@Test
+	public void autoTabAppearsAndDisappearsWithRegistrySessions() throws Exception {
+		SessionRegistry registry = SessionRegistry.getInstance();
+		registry.processMessage(jwtMessage("{\"username\":\"alice\"}"));
+		flushEvents();
+
+		assertTrue(panel.getAutoSessionNames().contains("alice"));
+		var alicePanel = panel.getAutoSessionPanelByName("alice");
+		assertNotNull(alicePanel);
+		assertTrue(alicePanel.isAutoManagedMode());
+		assertTrue(alicePanel.getHeadersToReplaceText().startsWith("Authorization: Bearer "));
+
+		// Auto session is reflected in the config
+		assertNotNull(config.getSessionByName("alice"));
+
+		registry.remove("alice");
+		flushEvents();
+
+		assertFalse(panel.getAutoSessionNames().contains("alice"));
+		assertNull(config.getSessionByName("alice"));
+	}
+
+	@Test
+	public void autoTabYieldsToCustomTabWithSameTitle() throws Exception {
+		// A custom session with the same title as a discovered session must win
+		SessionRegistry registry = SessionRegistry.getInstance();
+		registry.processMessage(jwtMessage("{\"username\":\"user1\"}"));
+		flushEvents();
+
+		assertFalse(panel.getAutoSessionNames().contains("user1"));
+		assertNotNull(panel.getSessionPanelByName("user1"));
+		assertNull(panel.getAutoSessionPanelByName("user1"));
+	}
+
+	private static String b64url(String input) {
+		return Base64.getUrlEncoder().withoutPadding().encodeToString(input.getBytes(StandardCharsets.UTF_8));
+	}
+
+	private static String jwt(String payloadJson) {
+		return b64url("{\"alg\":\"HS256\"}") + "." + b64url(payloadJson) + "." + b64url("sig");
+	}
+
+	private static HttpRequestResponse jwtMessage(String payloadJson) {
+		HttpService service = HttpService.httpService("example.com", 443, true);
+		String token = jwt(payloadJson);
+		HttpRequest request = HttpRequest.httpRequest(service,
+				"GET /protected HTTP/1.1\r\nHost: example.com\r\nAuthorization: Bearer " + token + "\r\n\r\n");
+		HttpResponse response = HttpResponse
+				.httpResponse("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n{}");
+		return HttpRequestResponse.httpRequestResponse(request, response);
+	}
+
+	@Test
+	public void autoTabStatusPanelSummaryRefreshesWithNewTokens() throws Exception {
+		SessionRegistry registry = SessionRegistry.getInstance();
+
+		String token1 = jwt("{\"username\":\"alice\",\"v\":\"1\"}");
+		String token2 = jwt("{\"username\":\"alice\",\"v\":\"2\"}");
+
+		try {
+			registry.processMessage(jwtMessage("{\"username\":\"alice\",\"v\":\"1\"}"));
+			flushEvents();
+
+			assertTrue(statusPanelSummaryText().contains(token1));
+
+			registry.processMessage(jwtMessage("{\"username\":\"alice\",\"v\":\"2\"}"));
+			flushEvents();
+
+			String summary = statusPanelSummaryText();
+			assertTrue(summary.contains(token2));
+			assertFalse(summary.contains(token1));
+		} finally {
+			registry.remove("alice");
+			flushEvents();
+		}
+	}
+
+	private String statusPanelSummaryText() throws Exception {
+		var autoPanel = panel.getAutoSessionPanelByName("alice");
+		assertNotNull(autoPanel);
+		Field field = StatusPanel.class.getDeclaredField("headerToReplaceValue");
+		field.setAccessible(true);
+		return ((JLabel) field.get(autoPanel.getStatusPanel())).getText();
+	}
+
+	private static void flushEvents() throws Exception {
+		SwingUtilities.invokeAndWait(() -> {
+		});
 	}
 }

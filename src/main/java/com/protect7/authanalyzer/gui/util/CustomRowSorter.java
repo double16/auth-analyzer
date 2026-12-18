@@ -105,38 +105,33 @@ public class CustomRowSorter extends TableRowSorter<RequestTableModel> {
 						return false;
 					}
 				}
-				if (showBypassed.isSelected()) {
-					for (int i = entry.getValueCount() - 1; i > 3; i--) {
-						if (entry.getStringValue(i).equals(BypassConstants.SAME.toString())) {
-							return true;
-						}
-					}
+				int id = Integer.parseInt(entry.getStringValue(0));
+				if (showBypassed.isSelected() && statusFor(id, BypassConstants.SAME)) {
+					return true;
 				}
-				if (showPotentialBypassed.isSelected()) {
-					for (int i = entry.getValueCount() - 1; i > 3; i--) {
-						if (entry.getStringValue(i).equals(BypassConstants.SIMILAR.toString())) {
-							return true;
-						}
-					}
+				if (showPotentialBypassed.isSelected() && statusFor(id, BypassConstants.SIMILAR)) {
+					return true;
 				}
-				if (showNotBypassed.isSelected()) {
-					for (int i = entry.getValueCount() - 1; i > 3; i--) {
-						if (entry.getStringValue(i).equals(BypassConstants.DIFFERENT.toString())) {
-							return true;
-						}
-					}
+				if (showNotBypassed.isSelected() && statusFor(id, BypassConstants.DIFFERENT)) {
+					return true;
 				}
-				if (showNA.isSelected()) {
-					for (int i = entry.getValueCount() - 1; i > 3; i--) {
-						if (entry.getStringValue(i).equals(BypassConstants.NA.toString())) {
-							return true;
-						}
-					}
+				if (showNA.isSelected() && statusFor(id, BypassConstants.NA)) {
+					return true;
 				}
 				return false;
 			}
 		};
 
 		setRowFilter(filter);
+	}
+
+	private boolean statusFor(int id, BypassConstants status) {
+		for (Session session : CurrentConfig.getCurrentConfig().getSessions()) {
+			AnalyzerRequestResponse response = session.getRequestResponseMap().get(id);
+			if (response != null && response.status() == status) {
+				return true;
+			}
+		}
+		return false;
 	}
 }

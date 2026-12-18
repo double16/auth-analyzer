@@ -1,5 +1,6 @@
 package com.protect7.authanalyzer.gui.util;
 
+import java.util.Arrays;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -15,7 +16,8 @@ public class RequestTableModel extends AbstractTableModel {
 	private static final long serialVersionUID = 1L;
 	private final CopyOnWriteArrayList<OriginalRequestResponse> originalRequestResponseList = new CopyOnWriteArrayList<>();
 	private final CurrentConfig config = CurrentConfig.getCurrentConfig();
-	private final int STATIC_COLUMN_COUNT = 7;
+	private static final int FIRST_SESSION_COLUMN = 5;
+	private static final int STATIC_COLUMN_COUNT = 6;
 
 	public List<OriginalRequestResponse> getOriginalRequestResponseList() {
 		return originalRequestResponseList;
@@ -63,9 +65,59 @@ public class RequestTableModel extends AbstractTableModel {
 		return null;
 	}
 
+	private int commentColumn() {
+		return FIRST_SESSION_COLUMN + config.getSessions().size();
+	}
+
+	private byte[] responseBody(OriginalRequestResponse original) {
+		if (original == null || original.getRequestResponse() == null
+				|| original.getRequestResponse().response() == null) {
+			return null;
+		}
+		return original.getRequestResponse().response().body().getBytes();
+	}
+
+	private byte[] responseBody(AnalyzerRequestResponse response) {
+		if (response == null || response.requestResponse() == null || response.requestResponse().response() == null) {
+			return null;
+		}
+		return response.requestResponse().response().body().getBytes();
+	}
+
+	private String signalLabel(OriginalRequestResponse original, AnalyzerRequestResponse response) {
+		byte[] originalBody = responseBody(original);
+		byte[] sessionBody = responseBody(response);
+		if (originalBody != null && sessionBody != null && Arrays.equals(originalBody, sessionBody)) {
+			return "content";
+		}
+		if (response.statusCode() != -1 && original.getStatusCode() == response.statusCode()) {
+			return String.valueOf(response.statusCode());
+		}
+		int originalLength = original.getResponseContentLength();
+		int sessionLength = response.responseContentLength();
+		if (originalLength >= 0 && sessionLength >= 0) {
+			int range = originalLength / (100 / config.getDerivationForSimilarStatus());
+			if (Math.abs(originalLength - sessionLength) <= range) {
+				return "length";
+			}
+		}
+		return "none";
+	}
+
+	private String buildSignalCell(OriginalRequestResponse original, AnalyzerRequestResponse response) {
+		if (response == null) {
+			return "N/A (—)";
+		}
+		BypassConstants status = response.status();
+		if (status == BypassConstants.NA) {
+			return "N/A (—)";
+		}
+		return status + " (" + signalLabel(original, response) + ")";
+	}
+
 	@Override
 	public int getColumnCount() {
-		return STATIC_COLUMN_COUNT + (config.getSessions().size() * 4);
+		return STATIC_COLUMN_COUNT + config.getSessions().size();
 	}
 
 	@Override
@@ -79,7 +131,6 @@ public class RequestTableModel extends AbstractTableModel {
 			return null;
 		}
 		OriginalRequestResponse originalRequestResponse = originalRequestResponseList.get(row);
-		int tempColunmIndex = 4;
 		if (column == 0) {
 			return originalRequestResponse.getId();
 		}
@@ -95,48 +146,12 @@ public class RequestTableModel extends AbstractTableModel {
 		if (column == 4) {
 			return originalRequestResponse.getStatusCode();
 		}
-		for (int i = 0; i < config.getSessions().size(); i++) {
-			tempColunmIndex++;
-			if (column == tempColunmIndex) {
-				AnalyzerRequestResponse response = config.getSessions().get(i).getRequestResponseMap()
-						.get(originalRequestResponse.getId());
-				return response == null ? null : response.statusCode();
-			}
+		if (column >= FIRST_SESSION_COLUMN && column < commentColumn()) {
+			AnalyzerRequestResponse response = config.getSessions().get(column - FIRST_SESSION_COLUMN)
+					.getRequestResponseMap().get(originalRequestResponse.getId());
+			return buildSignalCell(originalRequestResponse, response);
 		}
-		tempColunmIndex++;
-		if (column == tempColunmIndex) {
-			return originalRequestResponse.getResponseContentLength();
-		}
-		for (int i = 0; i < config.getSessions().size(); i++) {
-			tempColunmIndex++;
-			if (column == tempColunmIndex) {
-				AnalyzerRequestResponse response = config.getSessions().get(i).getRequestResponseMap()
-						.get(originalRequestResponse.getId());
-				return response == null ? null : response.responseContentLength();
-			}
-		}
-		for (int i = 0; i < config.getSessions().size(); i++) {
-			tempColunmIndex++;
-			if (column == tempColunmIndex) {
-				AnalyzerRequestResponse response = config.getSessions().get(i).getRequestResponseMap()
-						.get(originalRequestResponse.getId());
-				if (response == null) {
-					return null;
-				}
-				int lengthDiff = originalRequestResponse.getResponseContentLength() - response.responseContentLength();
-				return lengthDiff;
-			}
-		}
-		for (int i = 0; i < config.getSessions().size(); i++) {
-			tempColunmIndex++;
-			if (column == tempColunmIndex) {
-				AnalyzerRequestResponse response = config.getSessions().get(i).getRequestResponseMap()
-						.get(originalRequestResponse.getId());
-				return response == null ? null : response.status();
-			}
-		}
-		tempColunmIndex++;
-		if (column == tempColunmIndex) {
+		if (column == commentColumn()) {
 			return originalRequestResponse.getComment();
 		}
 		throw new IndexOutOfBoundsException("Column index out of bounds: " + column);
@@ -144,7 +159,6 @@ public class RequestTableModel extends AbstractTableModel {
 
 	@Override
 	public String getColumnName(int column) {
-		int tempColunmIndex = 4;
 		if (column == 0) {
 			return Column.ID.toString();
 		}
@@ -160,36 +174,10 @@ public class RequestTableModel extends AbstractTableModel {
 		if (column == 4) {
 			return Column.Code.toString();
 		}
-		for (int i = 0; i < config.getSessions().size(); i++) {
-			tempColunmIndex++;
-			if (column == tempColunmIndex) {
-				return config.getSessions().get(i).getName() + " " + Column.Code;
-			}
+		if (column >= FIRST_SESSION_COLUMN && column < commentColumn()) {
+			return config.getSessions().get(column - FIRST_SESSION_COLUMN).getName() + " " + Column.Signal;
 		}
-		tempColunmIndex++;
-		if (column == tempColunmIndex) {
-			return Column.Length.toString();
-		}
-		for (int i = 0; i < config.getSessions().size(); i++) {
-			tempColunmIndex++;
-			if (column == tempColunmIndex) {
-				return config.getSessions().get(i).getName() + " " + Column.Length;
-			}
-		}
-		for (int i = 0; i < config.getSessions().size(); i++) {
-			tempColunmIndex++;
-			if (column == tempColunmIndex) {
-				return config.getSessions().get(i).getName() + " " + Column.Diff;
-			}
-		}
-		for (int i = 0; i < config.getSessions().size(); i++) {
-			tempColunmIndex++;
-			if (column == tempColunmIndex) {
-				return config.getSessions().get(i).getName() + " " + Column.Status;
-			}
-		}
-		tempColunmIndex++;
-		if (column == tempColunmIndex) {
+		if (column == commentColumn()) {
 			return Column.Comment.toString();
 		}
 		throw new IndexOutOfBoundsException("Column index out of bounds: " + column);
@@ -197,7 +185,6 @@ public class RequestTableModel extends AbstractTableModel {
 
 	@Override
 	public Class<?> getColumnClass(int columnIndex) {
-		int tempColunmIndex = 4;
 		if (columnIndex == 0) {
 			return Integer.class;
 		}
@@ -213,46 +200,20 @@ public class RequestTableModel extends AbstractTableModel {
 		if (columnIndex == 4) {
 			return Integer.class;
 		}
-		for (int i = 0; i < config.getSessions().size(); i++) {
-			tempColunmIndex++;
-			if (columnIndex == tempColunmIndex) {
-				return Integer.class;
-			}
+		if (columnIndex >= FIRST_SESSION_COLUMN && columnIndex < commentColumn()) {
+			return String.class;
 		}
-		tempColunmIndex++;
-		if (columnIndex == tempColunmIndex) {
-			return Integer.class;
-		}
-		for (int i = 0; i < config.getSessions().size(); i++) {
-			tempColunmIndex++;
-			if (columnIndex == tempColunmIndex) {
-				return Integer.class;
-			}
-		}
-		for (int i = 0; i < config.getSessions().size(); i++) {
-			tempColunmIndex++;
-			if (columnIndex == tempColunmIndex) {
-				return Integer.class;
-			}
-		}
-		for (int i = 0; i < config.getSessions().size(); i++) {
-			tempColunmIndex++;
-			if (columnIndex == tempColunmIndex) {
-				return BypassConstants.class;
-			}
-		}
-		tempColunmIndex++;
-		if (columnIndex == tempColunmIndex) {
+		if (columnIndex == commentColumn()) {
 			return String.class;
 		}
 		throw new IndexOutOfBoundsException("Column index out of bounds: " + columnIndex);
 	}
 
 	public enum Column {
-		ID, Method, Host, Path, Code, Length, Diff, Status, Comment;
+		ID, Method, Host, Path, Code, Signal, Comment;
 
 		public static EnumSet<Column> getDefaultSet() {
-			return EnumSet.of(ID, Method, Host, Path, Status);
+			return EnumSet.of(ID, Method, Host, Path, Signal);
 		}
 
 	}

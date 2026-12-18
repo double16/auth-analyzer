@@ -3,6 +3,7 @@
 - [What is it?](#what-is-it)
 - [Why should I use Auth Analyzer?](#why-should-i-use-auth-analyzer)
 - [GUI Overview](#gui-overview)
+- [Session Management](#session-management)
 - [Parameter Extraction](#parameter-extraction)
   * [Auto Extract](#auto-extract)
   * [From To String](#from-to-string)
@@ -35,6 +36,14 @@ The Burp extension helps you to find authorization bugs. Just navigate through t
 There are other existing Burp Extensions doing basically similar stuff. However, the force of the parameter feature and automatic value extraction is the main reason for choosing Auth Analyzer. With this you don’t have to know the content of the data which must be exchanged. You can easily define your parameters and cookies and Auth Analyzer will catch on the fly the values needed. The Auth Analyzer does not perform any preflight requests. It does basically just the same thing as your web app. With your defined user roles / sessions.
 
 ## GUI Overview
+
+The main window is split into two tabs:
+
+* **Sessions** — shows the auth sessions extracted from live proxy traffic and lets you configure the auth flow (see [Session Management](#session-management)).
+* **Analyzer** — the original Auth Analyzer view: session tabs, parameters, filters and bypass analysis (see the sections below).
+
+In the Analyzer tab:
+
 (1) Create or Clone a Session for every user you want to test.
 
 (2) Save and load session setup
@@ -55,6 +64,40 @@ There are other existing Burp Extensions doing basically similar stuff. However,
 
 
 ![Auth Analyzer](https://github.com/simioni87/auth_analyzer/blob/main/pics/complete_gui.png)
+
+## Session Management
+The Sessions tab keeps an up-to-date registry of the auth sessions discovered from live proxy traffic and derives the Analyzer tabs from that registry.
+
+### What is extracted
+Every request/response that is watched by the proxy is inspected with the currently configured auth flow. A usable session is:
+
+* **Auth token** — e.g. the `Authorization: Bearer <jwt>` header of the request.
+* **Username** — a configured JWT claim of the decoded token payload (default `username`).
+* **CSRF token** (optional) — e.g. the `X-CSRF-Token` response header.
+* **Refresh token** (optional) — e.g. the `refreshToken` cookie in a `Set-Cookie` header or the `refreshToken` JSON response field.
+
+The tokens are never shown in full in the UI or logged: the Sessions table shows only the first 4 and last 4 characters of each token (tokens too short to mask safely are hidden entirely), so a token can be identified elsewhere without leaking the useful part.
+
+### Sessions tab
+The Sessions tab lists one row per discovered session with the username, the masked auth token, the masked CSRF and refresh tokens (shown as `—` when absent), the `Token refresh` and `CSRF refresh` URL paths and the last-seen time.
+
+The **Token refresh** and **CSRF refresh** columns show only the URL paths of the proxy requests that last refreshed the auth token and the CSRF token, respectively (`—` when the token has never been refreshed). When a request re-issues the auth token or the CSRF token, a copy of that request is captured and kept in memory only (never persisted, never logged — the table shows just the path).
+
+* **Auth flow** — selects the extractor. `JWT-style (default)` is the built-in implementation for common JWT auth. `Jython file (planned)` is shown but not available yet: it will let you point at a Jython file defining your own auth flow (auth flow, username extraction, CSRF/refresh handling). Selecting it today shows a not-available message and falls back to the JWT flow.
+* **Username claim** — the JWT claim used to identify the user (default `username`). Changing it affects only new extractions; already discovered sessions are kept until removed or cleared.
+* **Remove selected** removes the selected session from the registry (the corresponding Analyzer tab disappears on the next refresh). **Clear all** removes every discovered session after a confirmation prompt.
+
+### Analyzer tab: auto tabs
+The Analyzer tab always contains the following auto-managed tabs (they are derived from the Sessions registry, never created by hand, and cannot be renamed or cloned):
+
+* `unauth` — removes all auth information (`Authorization:`, the CSRF header and `Cookie:`) from every request.
+* `invalid` — replaces the auth tokens with an invalid value (`Authorization: X` and `<csrf-header>: X`).
+* one tab per discovered session — named after the username, with `Authorization: Bearer <token>` (plus the CSRF token, if any) set as `Header(s) to replace`.
+
+Auto tabs are rebuilt as sessions are discovered or removed: new tabs appear when a session is first seen, and disappear when the session is removed from the registry. Custom sessions created in the Analyzer tab are never touched by this sync and keep their own settings. A custom tab with the same name as a discovered session shadows the auto tab.
+
+### Persistence
+Discovered auth sessions are saved alongside the usual session setup (when the extension unloads or the setup is saved), so they are restored on the next start. `unauth` and `invalid` are re-created automatically and are not stored as regular sessions.
 
 ## Semi Automated Authorization Testing
 If you have the resources you want to test in your sitemap, it is very easy and quick to perform your authorization tests. In the very first step define your sessions you want to test. Then just expand your sitemap, select the resources and repeat the requests through the context menu. Additionally you can define some options which requests should be repeated and which not. With this you can perform authorization tests of a complex website within seconds.
@@ -204,7 +247,11 @@ New sessions are only created while the Auth Analyzer is stopped, since a runnin
 *	The Response will be declared as SIMILAR if `Both Responses have same Response Code` and `Both Responses have +-5% of response body length`
 *	The Response will be declared as DIFFERENT in every other case
 
+### Table Columns
+The Analyzer tab table shows the per-request columns `ID`, `Method`, `Host`, `Path`, `Code` and `Comment`, plus one column per tab named `<session> Signal`. Each signal cell shows the bypass status and the highest-priority signal behind the comparison: the content signal (`content`, when both response bodies are byte-identical) is shown first, then the status code (e.g. `200`, when the status codes match) and then the length signal (`length`, when the body lengths are within the similar-status tolerance). When nothing matches the cell shows `none`; when a session has no response for the row it shows `N/A (—)`.
+
 ## Features
+*	Session Management (Sessions tab, auto `unauth`/`invalid`/per-session Analyzer tabs, JWT-style default auth flow)
 *	Session Creation for each user role
 *	Automatic Session Creation / Update per PwnFox Container Color
 *	Renaming and Removing a Session

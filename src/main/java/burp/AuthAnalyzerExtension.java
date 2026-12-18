@@ -62,6 +62,7 @@ public class AuthAnalyzerExtension implements BurpExtension {
 		deregisterRegistration(proxyRequestHandlerRegistration);
 		proxyRequestHandlerRegistration = null;
 		if (mainPanel != null) {
+			mainPanel.dispose();
 			deregisterRegistration(mainPanel.getContextMenuRegistration());
 		}
 		// Release background resources: shut down the analyzer thread pool

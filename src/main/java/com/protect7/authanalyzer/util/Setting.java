@@ -101,7 +101,11 @@ public class Setting {
 																								"Authorization,Cookie",
 																								Type.ARRAY,
 																								"Header(s) to take over for PwnFox Sessions",
-																								null);
+																								null), USERNAME_CLAIM(
+																										"username",
+																										Type.STRING,
+																										"JWT claim used to identify the user (auth flow)",
+																										null);
 
 		private final String defaultValue;
 		private final Type type;

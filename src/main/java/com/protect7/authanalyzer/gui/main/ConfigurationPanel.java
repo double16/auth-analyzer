@@ -9,9 +9,12 @@ import java.io.FileWriter;
 import java.io.Serial;
 import java.util.ArrayList;
 import java.util.EnumSet;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.LinkedHashSet;
 import java.util.Scanner;
+import java.util.Set;
 import javax.swing.BorderFactory;
 import javax.swing.BoxLayout;
 import javax.swing.JButton;
@@ -27,6 +30,9 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.google.gson.JsonSyntaxException;
+import com.protect7.authanalyzer.auth.AuthMaterial;
+import com.protect7.authanalyzer.auth.AutoTabTitles;
+import com.protect7.authanalyzer.auth.SessionRegistry;
 import com.protect7.authanalyzer.entities.AutoExtractLocation;
 import com.protect7.authanalyzer.entities.FromToExtractLocation;
 import com.protect7.authanalyzer.entities.MatchAndReplace;
@@ -78,6 +84,29 @@ public class ConfigurationPanel extends JPanel implements ThemeAware {
 	private final JToggleButton dropOriginalButton = new JToggleButton(DROP_REQUEST_TEXT);
 	private final JPanel filterPanel;
 	private final LinkedHashMap<String, SessionPanel> sessionPanelMap = new LinkedHashMap<>();
+	private final LinkedHashMap<String, SessionPanel> autoSessionPanelMap = new LinkedHashMap<>();
+	private final Set<Session> previousAutoSessionObjects = new java.util.HashSet<>();
+	private final Set<String> previousAutoTitles = new java.util.LinkedHashSet<>();
+	private final SessionRegistry registry = SessionRegistry.getInstance();
+	private final SessionRegistry.Listener registryListener = () -> {
+		if (isDisposed()) {
+			return;
+		}
+		if (javax.swing.SwingUtilities.isEventDispatchThread()) {
+			refreshAutoTabs();
+		} else {
+			javax.swing.SwingUtilities.invokeLater(() -> {
+				if (!isDisposed()) {
+					refreshAutoTabs();
+				}
+			});
+		}
+	};
+	private boolean disposed = false;
+
+	private boolean isDisposed() {
+		return disposed;
+	}
 	private final String PAUSE_TEXT = "\u23f8";
 	private final String PLAY_TEXT = "\u25b6";
 	private final SessionTabbedPane sessionTabbedPane = new SessionTabbedPane();
@@ -95,14 +124,24 @@ public class ConfigurationPanel extends JPanel implements ThemeAware {
 
 		sessionTabbedPane.addCloneSessionListener(() -> {
 			String newSessionName = JOptionPane.showInputDialog(sessionTabbedPane, "Enter Name of New Session");
-			if (newSessionName != null && isSessionNameValid(newSessionName)) {
-				int currentIndex = sessionTabbedPane.getSelectedIndex();
-				String currentSessionName = sessionTabbedPane.getTitleAt(currentIndex);
-				doCloneSession(newSessionName, sessionPanelMap.get(currentSessionName));
+			if (newSessionName == null || !isSessionNameValid(newSessionName)) {
+				return;
 			}
+			int currentIndex = sessionTabbedPane.getSelectedIndex();
+			String currentSessionName = sessionTabbedPane.getTitleAt(currentIndex);
+			SessionPanel currentPanel = currentSessionName == null ? null : sessionPanelMap.get(currentSessionName);
+			if (currentPanel == null) {
+				// Auto-generated tabs cannot be cloned
+				return;
+			}
+			doCloneSession(newSessionName, currentPanel);
 		});
 
 		sessionTabbedPane.addRenameSessionListener(currentName -> {
+			if (autoSessionPanelMap.containsKey(currentName)) {
+				// Auto-generated tabs cannot be renamed
+				return;
+			}
 			String sessionName = JOptionPane.showInputDialog(sessionTabbedPane, "Rename Current Session:", currentName);
 			if (sessionName != null && isSessionNameValid(sessionName)) {
 				if (doModify()) {
@@ -121,6 +160,8 @@ public class ConfigurationPanel extends JPanel implements ThemeAware {
 				sessionTabbedPane.setSelectedIndex(0);
 			}
 		});
+
+		registry.addListener(registryListener);
 
 		filterPanel = new JPanel();
 		filterPanel.setLayout(new BoxLayout(filterPanel, BoxLayout.Y_AXIS));
@@ -235,21 +276,260 @@ public class ConfigurationPanel extends JPanel implements ThemeAware {
 
 	}
 
+	/**
+	 * Releases the panel: unregisters from the registry so no stale callbacks fire.
+	 */
+	public void dispose() {
+		disposed = true;
+		registry.removeListener(registryListener);
+	}
+
 	public void loadAutoStoredData() {
+		if (javax.swing.SwingUtilities.isEventDispatchThread()) {
+			loadAutoStoredDataInternal();
+		} else {
+			try {
+				javax.swing.SwingUtilities.invokeAndWait(this::loadAutoStoredDataInternal);
+			} catch (InterruptedException e) {
+				Thread.currentThread().interrupt();
+				AuthAnalyzerExtension.api.logging()
+						.logToOutput("Can not restore saved Data. Error Message: interrupted");
+			} catch (java.lang.reflect.InvocationTargetException e) {
+				AuthAnalyzerExtension.api.logging()
+						.logToOutput("Can not restore saved Data. Error Message: " + e.getCause().getMessage());
+			}
+		}
+	}
+
+	private void loadAutoStoredDataInternal() {
 		try {
 			String storedData = DataStorageProvider.loadSetup();
 			if (storedData != null) {
 				loadSetup(storedData);
-				mainPanel.updateDividerLocation();
 			}
+			// Feed the auto-tab registry from the persisted sessions (if any)
+			registry.replaceAll(DataStorageProvider.loadAuthSessions());
+			refreshAutoTabs();
+			mainPanel.updateDividerLocation();
 		} catch (Exception e) {
 			AuthAnalyzerExtension.api.logging()
 					.logToOutput("Can not restore saved Data. Error Message: " + e.getMessage());
 		}
-		if (sessionTabbedPane.getTabCount() == 1) {
+		if (sessionPanelMap.isEmpty() && registry.getSessions().isEmpty() && getAutoSessionPanelCount() == 2) {
+			// Baseline auto tabs only — still offer one starter custom session
 			createSession("user1");
 		}
 		sessionTabbedPane.setSelectedIndex(0);
+	}
+
+	private int getAutoSessionPanelCount() {
+		return autoSessionPanelMap.size();
+	}
+
+	/**
+	 * Syncs the auto-managed tabs (unauth, invalid and one per discovered session)
+	 * with the registry. Existing panels are reused; only missing tabs are created.
+	 * Auto tabs yield to custom tabs with the same title.
+	 */
+	private void refreshAutoTabs() {
+		List<AuthMaterial> materials = registry.getSessions();
+		LinkedHashSet<String> desired = new LinkedHashSet<>();
+		desired.add(AutoTabTitles.UNAUTH);
+		desired.add(AutoTabTitles.INVALID);
+		for (AuthMaterial material : materials) {
+			if (!sessionPanelMap.containsKey(material.getUsername())) {
+				desired.add(material.getUsername());
+			}
+		}
+		// Remove auto tabs that are no longer desired
+		for (String title : new ArrayList<>(autoSessionPanelMap.keySet())) {
+			if (!desired.contains(title)) {
+				autoSessionPanelMap.remove(title);
+				sessionTabbedPane.removeAutoTab(title);
+			}
+		}
+		// Rebuild the auto tabs in the desired order when the set or order changed
+		List<String> currentOrder = new ArrayList<>(autoSessionPanelMap.keySet());
+		boolean orderChanged = currentOrder.size() != desired.size();
+		if (!orderChanged) {
+			var wantIt = desired.iterator();
+			for (String title : currentOrder) {
+				if (!title.equals(wantIt.next())) {
+					orderChanged = true;
+					break;
+				}
+			}
+		}
+		if (orderChanged) {
+			sessionTabbedPane.removeAllAutoTabs();
+			LinkedHashMap<String, SessionPanel> rebuilt = new LinkedHashMap<>();
+			for (String title : desired) {
+				SessionPanel panel = autoSessionPanelMap.get(title);
+				if (panel == null) {
+					panel = createAutoSessionPanel(title);
+				}
+				rebuilt.put(title, panel);
+				sessionTabbedPane.addAutoTab(title, panel);
+			}
+			autoSessionPanelMap.clear();
+			autoSessionPanelMap.putAll(rebuilt);
+		}
+		// Update panel content in place so existing panels (and their runtime state)
+		// are preserved while the content always reflects the registry
+		for (String title : desired) {
+			SessionPanel panel = autoSessionPanelMap.get(title);
+			if (panel != null) {
+				updateAutoSessionPanel(panel, title, materials);
+			}
+		}
+		syncAutoSessionObjects();
+	}
+
+	private SessionPanel createAutoSessionPanel(String title) {
+		SessionPanel panel = new SessionPanel(title, mainPanel);
+		panel.setAutoManagedMode(true);
+		if (AutoTabTitles.UNAUTH.equals(title)) {
+			panel.setHeadersToReplaceText("");
+			panel.setRemoveHeaders(true);
+			panel.setHeadersToRemoveText(authHeadersToRemove(registry.getProvider().csrfHeaderName()));
+		} else if (AutoTabTitles.INVALID.equals(title)) {
+			panel.setRemoveHeaders(false);
+			panel.setHeadersToRemoveText("");
+			panel.setHeadersToReplaceText(invalidHeaders(registry.getProvider().csrfHeaderName()));
+		} else {
+			panel.setRemoveHeaders(false);
+			panel.setHeadersToRemoveText("");
+			panel.setHeadersToReplaceText("");
+		}
+		return panel;
+	}
+
+	private void updateAutoSessionPanel(SessionPanel panel, String title, List<AuthMaterial> materials) {
+		if (AutoTabTitles.UNAUTH.equals(title)) {
+			panel.setHeadersToReplaceText("");
+			panel.setRemoveHeaders(true);
+			panel.setHeadersToRemoveText(authHeadersToRemove(registry.getProvider().csrfHeaderName()));
+		} else if (AutoTabTitles.INVALID.equals(title)) {
+			panel.setHeadersToReplaceText(invalidHeaders(registry.getProvider().csrfHeaderName()));
+			panel.setRemoveHeaders(false);
+			panel.setHeadersToRemoveText("");
+		} else {
+			AuthMaterial material = null;
+			for (AuthMaterial m : materials) {
+				if (m.getUsername().equals(title)) {
+					material = m;
+					break;
+				}
+			}
+			if (material == null) {
+				return;
+			}
+			StringBuilder sb = new StringBuilder("Authorization: Bearer ").append(material.getAuthToken());
+			String csrfHeader = registry.getProvider().csrfHeaderName();
+			if (material.getCsrfToken().isPresent()) {
+				sb.append("\n").append(csrfHeader).append(": ").append(material.getCsrfToken().get());
+			}
+			panel.setHeadersToReplaceText(sb.toString());
+		}
+	}
+
+	private static String authHeadersToRemove(String csrfHeaderName) {
+		return "Authorization:\n" + csrfHeaderName + ":\nCookie:";
+	}
+
+	private static String invalidHeaders(String csrfHeaderName) {
+		return "Authorization: X\n" + csrfHeaderName + ": X";
+	}
+
+	/**
+	 * Reconciles the auto-managed sessions in the config with the present auto
+	 * panels. Custom sessions are left untouched.
+	 */
+	private void syncAutoSessionObjects() {
+		List<Session> ordered = new ArrayList<>();
+		Set<Session> autoSessionObjects = new HashSet<>();
+		Set<String> currentAutoTitles = new LinkedHashSet<>(autoSessionPanelMap.keySet());
+		boolean structureChanged = !currentAutoTitles.equals(previousAutoTitles);
+		for (String title : autoSessionPanelMap.keySet()) {
+			SessionPanel panel = autoSessionPanelMap.get(title);
+			if (panel == null) {
+				continue;
+			}
+			// Reuse the previous auto-created session object (preserving its runtime
+			// state); a session with the same name that was not auto-created is a
+			// custom session which wins - in that case a fresh auto session object is
+			// created anyway (it simply shadows nothing since the auto tab yields to
+			// the custom tab in the pane).
+			Session existing = config.getSessionByName(title);
+			if (existing != null && !previousAutoSessionObjects.contains(existing)) {
+				existing = null;
+			}
+			if (existing == null) {
+				existing = new Session(title, panel.getHeadersToReplaceText(), panel.isRemoveHeaders(),
+						panel.getHeadersToRemoveText(), panel.isFilterRequestsWithSameHeader(),
+						panel.isRestrictToScope(), panel.getScopeUrl(), panel.isTestCors(), new ArrayList<>(),
+						panel.getMatchAndReplaceList(), panel.getStatusPanel());
+				structureChanged = true;
+			} else {
+				existing.setHeadersToReplace(panel.getHeadersToReplaceText());
+				existing.setRemoveHeaders(panel.isRemoveHeaders());
+				existing.setHeadersToRemove(panel.getHeadersToRemoveText());
+				existing.setFilterRequestsWithSameHeader(panel.isFilterRequestsWithSameHeader());
+				existing.setRestrictToScope(panel.isRestrictToScope());
+				existing.setScopeUrl(panel.getScopeUrl());
+				existing.setTestCors(panel.isTestCors());
+				existing.setMatchAndReplaceList(panel.getMatchAndReplaceList());
+			}
+			// Keep the status panel summary in sync with the refreshed headers
+			// (same as the PwnFox auto-session path does)
+			existing.getStatusPanel().updateHeadersToReplace(existing);
+			autoSessionObjects.add(existing);
+			ordered.add(existing);
+		}
+		// Keep the existing custom session objects in their current order; sessions
+		// that were auto-managed and are no longer desired are dropped entirely
+		for (Session session : config.getSessions()) {
+			if (!autoSessionObjects.contains(session) && !previousAutoSessionObjects.contains(session)) {
+				ordered.add(session);
+			}
+		}
+		config.getSessions().clear();
+		for (Session session : ordered) {
+			config.getSessions().add(session);
+		}
+		previousAutoSessionObjects.clear();
+		previousAutoSessionObjects.addAll(autoSessionObjects);
+		previousAutoTitles.clear();
+		previousAutoTitles.addAll(currentAutoTitles);
+		if (structureChanged) {
+			fireTableStructureChange();
+		}
+	}
+
+	private ArrayList<Token> tokensFromPanel(SessionPanel panel) {
+		ArrayList<Token> tokenList = new ArrayList<>();
+		for (TokenPanel tokenPanel : panel.getTokenPanelList()) {
+			Token token = new TokenBuilder().setName(tokenPanel.getTokenName())
+					.setTokenLocationSet(tokenPanel.getTokenLocationSet())
+					.setAutoExtractLocationSet(tokenPanel.getAutoExtractLocationSet())
+					.setFromToExtractLocationSet(tokenPanel.getFromToExtractLocationSet())
+					.setValue(tokenPanel.getStaticTokenValue()).setExtractName(tokenPanel.getAutoExtractFieldName())
+					.setGrepFromString(tokenPanel.getGrepFromString()).setGrepToString(tokenPanel.getGrepToString())
+					.setIsRemove(tokenPanel.isRemoveToken()).setIsAutoExtract(tokenPanel.isAutoExtract())
+					.setIsStaticValue(tokenPanel.isStaticValue()).setIsFromToString(tokenPanel.isFromToString())
+					.setIsPromptForInput(tokenPanel.isPromptForInput())
+					.setIsCaseSensitiveTokenName(tokenPanel.isCaseSensitiveTokenName())
+					.setIsAddIfNotExists(tokenPanel.isAddTokenIfNotExists()).setIsUrlEncoded(tokenPanel.isUrlEncoded())
+					.setAliases(tokenPanel.getAliases()).build();
+			tokenList.add(token);
+		}
+		return tokenList;
+	}
+
+	void fireTableStructureChange() {
+		if (config.getTableModel() != null) {
+			config.getTableModel().fireTableStructureChanged();
+		}
 	}
 
 	public void saveSetup() {
@@ -329,13 +609,18 @@ public class ConfigurationPanel extends JPanel implements ThemeAware {
 
 	private boolean isSessionNameValid(String sessionName) {
 		if (sessionName != null && !sessionName.isEmpty() && !sessionPanelMap.containsKey(sessionName)
-				&& !sessionName.equals("Original")) {
+				&& !isReservedAutoTabTitle(sessionName) && !sessionName.equals("Original")) {
 			return true;
 		} else {
 			JOptionPane.showMessageDialog(this, "The entered Session Name is invalid", "Session Name Invalid",
 					JOptionPane.WARNING_MESSAGE);
 			return false;
 		}
+	}
+
+	private boolean isReservedAutoTabTitle(String sessionName) {
+		return AutoTabTitles.UNAUTH.equals(sessionName) || AutoTabTitles.INVALID.equals(sessionName)
+				|| autoSessionPanelMap.containsKey(sessionName);
 	}
 
 	private SessionPanel createSession(String sessionName) {
@@ -423,7 +708,29 @@ public class ConfigurationPanel extends JPanel implements ThemeAware {
 	}
 
 	public SessionPanel getSessionPanelByName(String name) {
+		// Custom tabs only - auto tabs are derived from the registry and must not be
+		// modified by external callers (e.g. PwnFox)
 		return sessionPanelMap.get(name);
+	}
+
+	/** Panel of an auto tab by title, or null if the tab does not exist. */
+	public SessionPanel getAutoSessionPanelByName(String name) {
+		return autoSessionPanelMap.get(name);
+	}
+
+	/** All session panels (auto tabs first, custom tabs second). */
+	private java.util.List<SessionPanel> allPanels() {
+		java.util.List<SessionPanel> panels = new java.util.ArrayList<>(autoSessionPanelMap.values());
+		panels.addAll(sessionPanelMap.values());
+		return panels;
+	}
+
+	/**
+	 * Names of the auto-managed tabs (unauth/invalid and one per discovered
+	 * session).
+	 */
+	public ArrayList<String> getAutoSessionNames() {
+		return new ArrayList<>(autoSessionPanelMap.keySet());
 	}
 
 	public void setSelectedSession(String sessionName) {
@@ -443,11 +750,7 @@ public class ConfigurationPanel extends JPanel implements ThemeAware {
 	}
 
 	public ArrayList<String> getSessionNames() {
-		ArrayList<String> sessionNames = new ArrayList<>();
-		for (int i = 0; i < sessionTabbedPane.getTabCount() - 1; i++) {
-			sessionNames.add(sessionTabbedPane.getTitleAt(i));
-		}
-		return sessionNames;
+		return new ArrayList<>(sessionPanelMap.keySet());
 	}
 
 	private void addFilter(RequestFilter filter, HintCheckBox onOffButton, String inputDialogText) {
@@ -465,12 +768,12 @@ public class ConfigurationPanel extends JPanel implements ThemeAware {
 	}
 
 	public void startStopButtonPressed() {
-		if (sessionPanelMap.isEmpty()) {
+		if (sessionPanelMap.isEmpty() && autoSessionPanelMap.isEmpty()) {
 			JOptionPane.showMessageDialog(this, "No Session Created");
 		} else {
 			if (config.isRunning() || pauseButton.getText().equals(PLAY_TEXT)) {
-				for (String session : sessionPanelMap.keySet()) {
-					sessionPanelMap.get(session).setStopped();
+				for (SessionPanel panel : allPanels()) {
+					panel.setStopped();
 				}
 				sessionTabbedPane.setModifEnabled(true);
 				pauseButton.setText(PAUSE_TEXT);
@@ -520,10 +823,12 @@ public class ConfigurationPanel extends JPanel implements ThemeAware {
 	}
 
 	public void createSessionObjects(boolean setRunning) {
-		if (sessionPanelMap.size() != config.getSessions().size()) {
+		List<String> allNames = new ArrayList<>(autoSessionPanelMap.keySet());
+		allNames.addAll(sessionPanelMap.keySet());
+		if (allNames.size() != config.getSessions().size()) {
 			sessionListChanged = true;
 		}
-		for (String session : sessionPanelMap.keySet()) {
+		for (String session : allNames) {
 			if (config.getSessionByName(session) == null) {
 				sessionListChanged = true;
 				break;
@@ -532,34 +837,22 @@ public class ConfigurationPanel extends JPanel implements ThemeAware {
 		if (sessionListChanged) {
 			config.clearSessionList();
 		}
-		for (String session : sessionPanelMap.keySet()) {
-			SessionPanel sessionPanel = sessionPanelMap.get(session);
-			ArrayList<Token> tokenList = new ArrayList<>();
-			for (TokenPanel tokenPanel : sessionPanel.getTokenPanelList()) {
-				Token token = new TokenBuilder().setName(tokenPanel.getTokenName())
-						.setTokenLocationSet(tokenPanel.getTokenLocationSet())
-						.setAutoExtractLocationSet(tokenPanel.getAutoExtractLocationSet())
-						.setFromToExtractLocationSet(tokenPanel.getFromToExtractLocationSet())
-						.setValue(tokenPanel.getStaticTokenValue()).setExtractName(tokenPanel.getAutoExtractFieldName())
-						.setGrepFromString(tokenPanel.getGrepFromString()).setGrepToString(tokenPanel.getGrepToString())
-						.setIsRemove(tokenPanel.isRemoveToken()).setIsAutoExtract(tokenPanel.isAutoExtract())
-						.setIsStaticValue(tokenPanel.isStaticValue()).setIsFromToString(tokenPanel.isFromToString())
-						.setIsPromptForInput(tokenPanel.isPromptForInput())
-						.setIsCaseSensitiveTokenName(tokenPanel.isCaseSensitiveTokenName())
-						.setIsAddIfNotExists(tokenPanel.isAddTokenIfNotExists())
-						.setIsUrlEncoded(tokenPanel.isUrlEncoded()).setAliases(tokenPanel.getAliases()).build();
-				tokenList.add(token);
+		for (String sessionName : allNames) {
+			SessionPanel sessionPanel = getPanelForName(sessionName);
+			if (sessionPanel == null) {
+				continue;
 			}
+			ArrayList<Token> tokenList = tokensFromPanel(sessionPanel);
 			Session newSession;
 			if (sessionListChanged) {
-				newSession = new Session(session, sessionPanel.getHeadersToReplaceText(),
+				newSession = new Session(sessionName, sessionPanel.getHeadersToReplaceText(),
 						sessionPanel.isRemoveHeaders(), sessionPanel.getHeadersToRemoveText(),
 						sessionPanel.isFilterRequestsWithSameHeader(), sessionPanel.isRestrictToScope(),
 						sessionPanel.getScopeUrl(), sessionPanel.isTestCors(), tokenList,
 						sessionPanel.getMatchAndReplaceList(), sessionPanel.getStatusPanel());
 				config.addSession(newSession);
 			} else {
-				newSession = config.getSessionByName(session);
+				newSession = config.getSessionByName(sessionName);
 				newSession.setHeadersToReplace(sessionPanel.getHeadersToReplaceText());
 				newSession.setRemoveHeaders(sessionPanel.isRemoveHeaders());
 				newSession.setHeadersToRemove(sessionPanel.getHeadersToRemoveText());
@@ -586,6 +879,18 @@ public class ConfigurationPanel extends JPanel implements ThemeAware {
 				sessionPanel.getStatusPanel().init(newSession);
 			}
 		}
+	}
+
+	/**
+	 * Returns the SessionPanel for the given name (auto tabs first, custom panels
+	 * second).
+	 */
+	private SessionPanel getPanelForName(String name) {
+		SessionPanel autoPanel = autoSessionPanelMap.get(name);
+		if (autoPanel != null) {
+			return autoPanel;
+		}
+		return sessionPanelMap.get(name);
 	}
 
 	private record TokenSnapshot(String name, EnumSet<TokenLocation> tokenLocationSet,

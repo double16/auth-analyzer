@@ -1,0 +1,250 @@
+package com.protect7.authanalyzer.gui.main;
+
+import java.awt.BorderLayout;
+import java.awt.GridBagConstraints;
+import java.awt.GridBagLayout;
+import java.awt.Insets;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.util.List;
+import javax.swing.DefaultComboBoxModel;
+import javax.swing.JButton;
+import javax.swing.JComboBox;
+import javax.swing.JLabel;
+import javax.swing.JOptionPane;
+import javax.swing.JPanel;
+import javax.swing.JScrollPane;
+import javax.swing.JTable;
+import javax.swing.JTextField;
+import javax.swing.SwingUtilities;
+import javax.swing.border.EmptyBorder;
+import javax.swing.table.DefaultTableModel;
+
+import com.protect7.authanalyzer.auth.AuthMaterial;
+import com.protect7.authanalyzer.auth.JwtAuthFlowProvider;
+import com.protect7.authanalyzer.auth.SessionRegistry;
+import com.protect7.authanalyzer.util.Setting;
+import com.protect7.authanalyzer.util.ThemeAware;
+
+/**
+ * Sessions tab: shows the auth sessions discovered from live traffic and lets
+ * the user adjust the default JWT-style auth flow and clear the registry.
+ * Sessions are refreshed live as new material is extracted.
+ */
+public class SessionsPanel extends JPanel implements ThemeAware {
+
+	private static final long serialVersionUID = 1L;
+
+	public static final String JWT_FLOW = "JWT-style (default)";
+	public static final String JYTHON_FLOW = "Jython file (planned)";
+
+	private final SessionRegistry registry;
+	private final SessionRegistry.Listener registryListener = this::refreshTable;
+	private boolean disposed = false;
+	private final JTable sessionsTable;
+	private final DefaultTableModel tableModel;
+	private final JComboBox<String> authFlowCombo;
+	private final JTextField claimField;
+	private final JButton removeSelectedButton;
+	private final JButton clearButton;
+	private final JLabel statusLabel;
+
+	public SessionsPanel() {
+		this(SessionRegistry.getInstance());
+	}
+
+	public SessionsPanel(SessionRegistry registry) {
+		super(new BorderLayout(5, 5));
+		this.registry = registry;
+		setBorder(new EmptyBorder(8, 8, 8, 8));
+
+		// Restore the configured claim before any UI is wired up, so the
+		// registry already extracts with the right flow on startup.
+		String claim = normalizeClaim(Setting.getValueAsString(Setting.Item.USERNAME_CLAIM));
+		registry.setProvider(new JwtAuthFlowProvider(claim));
+
+		JLabel titleLabel = new JLabel("<html><strong>Sessions</strong></html>");
+		titleLabel.putClientProperty("html.disable", null);
+
+		JPanel headerPanel = new JPanel(new BorderLayout());
+		headerPanel.add(titleLabel, BorderLayout.NORTH);
+		JLabel subtitle = new JLabel(
+				"Extracted from live traffic. Auto Analyzer tabs are derived from these sessions.");
+		headerPanel.add(subtitle, BorderLayout.SOUTH);
+
+		// ---------- settings ----------
+		JPanel settingsPanel = new JPanel(new GridBagLayout());
+		GridBagConstraints c = new GridBagConstraints();
+		c.anchor = GridBagConstraints.WEST;
+		c.insets = new Insets(2, 4, 2, 4);
+
+		c.gridx = 0;
+		c.gridy = 0;
+		settingsPanel.add(new JLabel("Auth flow:"), c);
+
+		c.gridx = 1;
+		authFlowCombo = new JComboBox<>(new DefaultComboBoxModel<>(new String[]{JWT_FLOW, JYTHON_FLOW}));
+		authFlowCombo.setSelectedItem(JWT_FLOW);
+		authFlowCombo.setToolTipText("The auth flow used to extract sessions from live traffic.");
+		authFlowCombo.addActionListener(e -> onAuthFlowChanged());
+		settingsPanel.add(authFlowCombo, c);
+
+		c.gridx = 2;
+		settingsPanel.add(new JLabel("Username claim:"), c);
+
+		c.gridx = 3;
+		claimField = new JTextField(normalizeClaim(Setting.getValueAsString(Setting.Item.USERNAME_CLAIM)), 16);
+		claimField.setToolTipText(
+				"JWT claim used to identify the user (e.g. username, sub). Changing it affects new extractions; existing sessions are kept until removed or cleared.");
+		claimField.addActionListener(e -> onClaimChanged());
+		settingsPanel.add(claimField, c);
+
+		c.gridx = 4;
+		c.insets = new Insets(2, 10, 2, 2);
+		removeSelectedButton = new JButton("Remove selected");
+		removeSelectedButton.addActionListener(e -> removeSelected());
+		settingsPanel.add(removeSelectedButton, c);
+
+		c.gridx = 5;
+		clearButton = new JButton("Clear all");
+		clearButton.addActionListener(e -> clearAll());
+		settingsPanel.add(clearButton, c);
+
+		// ---------- table ----------
+		String[] columns = {"Username", "Auth token", "CSRF token", "Refresh token", "Token refresh", "CSRF refresh",
+				"Last seen"};
+		tableModel = new DefaultTableModel(columns, 0) {
+			private static final long serialVersionUID = 1L;
+
+			@Override
+			public boolean isCellEditable(int row, int column) {
+				return false;
+			}
+		};
+		sessionsTable = new JTable(tableModel);
+		sessionsTable.setAutoCreateRowSorter(true);
+		sessionsTable.setFillsViewportHeight(true);
+		JScrollPane scrollPane = new JScrollPane(sessionsTable);
+		scrollPane.setBorder(null);
+
+		statusLabel = new JLabel("0 sessions");
+
+		JPanel top = new JPanel(new BorderLayout());
+		top.add(headerPanel, BorderLayout.NORTH);
+		top.add(settingsPanel, BorderLayout.SOUTH);
+
+		add(top, BorderLayout.NORTH);
+		add(scrollPane, BorderLayout.CENTER);
+		add(statusLabel, BorderLayout.SOUTH);
+
+		registry.addListener(registryListener);
+		refreshTable();
+	}
+
+	/** Unregisters from the registry so no stale callbacks fire. */
+	public void dispose() {
+		disposed = true;
+		registry.removeListener(registryListener);
+	}
+
+	private void onAuthFlowChanged() {
+		Object selected = authFlowCombo.getSelectedItem();
+		if (JWT_FLOW.equals(selected)) {
+			return;
+		}
+		javax.swing.JOptionPane.showMessageDialog(this,
+				"The Jython flow is planned for a future iteration and is not available yet.", "Not available",
+				JOptionPane.INFORMATION_MESSAGE);
+		authFlowCombo.setSelectedItem(JWT_FLOW);
+	}
+
+	private String normalizeClaim(String claim) {
+		if (claim == null || claim.isBlank()) {
+			return JwtAuthFlowProvider.DEFAULT_USERNAME_CLAIM;
+		}
+		return claim.trim();
+	}
+
+	private void onClaimChanged() {
+		String claim = normalizeClaim(claimField.getText());
+		claimField.setText(claim);
+		Setting.setValue(Setting.Item.USERNAME_CLAIM, claim);
+		registry.setProvider(new JwtAuthFlowProvider(claim));
+	}
+
+	private void removeSelected() {
+		int selectedRow = sessionsTable.getSelectedRow();
+		if (selectedRow >= 0) {
+			String username = (String) tableModel.getValueAt(sessionsTable.convertRowIndexToModel(selectedRow), 0);
+			registry.remove(username);
+		}
+	}
+
+	private void clearAll() {
+		int choice = JOptionPane.showConfirmDialog(this, "Clear all discovered sessions?", "Clear sessions",
+				JOptionPane.YES_NO_OPTION);
+		if (choice == JOptionPane.YES_OPTION) {
+			registry.clear();
+		}
+	}
+
+	/**
+	 * Rebuilds the table from the registry. Called from the registry listener
+	 * (EDT-safe).
+	 */
+	public void refreshTable() {
+		if (disposed) {
+			return;
+		}
+		if (SwingUtilities.isEventDispatchThread()) {
+			updateTable();
+		} else {
+			SwingUtilities.invokeLater(() -> {
+				if (!disposed) {
+					updateTable();
+				}
+			});
+		}
+	}
+
+	private void updateTable() {
+		tableModel.setRowCount(0);
+		List<AuthMaterial> materials = registry.getSessions();
+		for (AuthMaterial material : materials) {
+			tableModel.addRow(new Object[]{material.getUsername(), masked(material.getAuthToken()),
+					material.getCsrfToken().isPresent() ? masked(material.getCsrfToken().get()) : "—",
+					material.getRefreshToken().isPresent() ? masked(material.getRefreshToken().get()) : "—",
+					material.getTokenRefreshPath().orElse("—"), material.getCsrfRefreshPath().orElse("—"),
+					formatTime(material.getLastSeenAt())});
+		}
+		statusLabel.setText(materials.size() + (materials.size() == 1 ? " session" : " sessions"));
+	}
+
+	/**
+	 * Shows the first 4 and last 4 characters of a token so it can be identified in
+	 * other places. Tokens too short to mask safely are hidden entirely.
+	 */
+	private static String masked(String token) {
+		if (token == null || token.isBlank()) {
+			return "—";
+		}
+		String value = token.trim();
+		if (value.length() <= 8) {
+			return "**** (" + value.length() + " chars)";
+		}
+		return value.substring(0, 4) + "..." + value.substring(value.length() - 4);
+	}
+
+	private static String formatTime(Instant instant) {
+		if (instant == null) {
+			return "—";
+		}
+		return DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss").format(instant.atZone(ZoneId.systemDefault()));
+	}
+
+	@Override
+	public void refreshTheme() {
+		setOpaque(true);
+	}
+}

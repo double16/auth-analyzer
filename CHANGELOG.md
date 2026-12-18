@@ -1,4 +1,6 @@
 ## Features
+- Replace the per-tab `Code`/`Length`/`Diff`/`Status` table columns (and the static `Length` column) with one `<session> Signal` column per tab showing the bypass status and the highest-priority similarity signal (`content`, the status code, or `length`).
+- Session management: the extension UI is split into a **Sessions** tab and an **Analyzer** tab. The Sessions tab shows the auth sessions extracted live from proxy traffic (username plus auth/CSRF/refresh tokens, masked to first and last 4 characters, with last-seen time) and lets you pick the auth flow and the JWT username claim. The Analyzer tab automatically gains an `unauth` tab (strips all auth headers), an `invalid` tab (replaces tokens with invalid data) and one tab per discovered session, alongside the user's custom sessions.
 - Add light/dark mode support: UI colors, icons, HTML status chips and the Burp extension tab highlight now follow Burp Suite's theme setting.
 - Refresh the UI live when the light/dark theme is changed in Burp Suite while the extension is running (main window and open dialogs).
 - Refactored to use Montoya API

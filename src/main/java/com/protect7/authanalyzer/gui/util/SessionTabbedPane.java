@@ -16,6 +16,10 @@ import java.awt.FlowLayout;
 import java.awt.Insets;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
 
 public class SessionTabbedPane extends JTabbedPane {
 
@@ -25,6 +29,7 @@ public class SessionTabbedPane extends JTabbedPane {
 	private NewSessionListener newSessionListener = null;
 	private CloneSessionListener cloneSessionListener = null;
 	private boolean modifEnabled = true;
+	private final Set<String> autoTabTitles = new HashSet<>();
 
 	public SessionTabbedPane() {
 		super();
@@ -51,29 +56,97 @@ public class SessionTabbedPane extends JTabbedPane {
 		this.modifEnabled = modifEnabled;
 	}
 
+	public boolean isAutoTabTitle(String title) {
+		return title != null && autoTabTitles.contains(title);
+	}
+
+	public List<String> getAutoTabTitles() {
+		return new ArrayList<>(autoTabTitles);
+	}
+
+	/** Number of auto tabs currently present. */
+	public int getAutoTabCount() {
+		int count = 0;
+		for (int i = 0; i < getTabCount(); i++) {
+			if (isAutoTab(i)) {
+				count++;
+			}
+		}
+		return count;
+	}
+
+	private boolean isAutoTab(int index) {
+		return isAutoTabTitle(getTitleAt(index));
+	}
+
 	@Override
 	public void setTitleAt(int index, String title) {
+		if (isAutoTab(index)) {
+			return;
+		}
 		super.setTitleAt(index, title);
-		setTabComponentAt(index, new SessionTab(null, title, index));
+		setTabComponentAt(index, new SessionTab(title));
 	}
 
 	@Override
 	public void addTab(String title, Component component) {
 		int index = getTabCount() - 1;
 		insertTab(title, null, component, null, index);
-		setTabComponentAt(index, new SessionTab(component, title, index));
-		getTabComponentAt(index).addMouseListener(new MouseAdapter() {
-			@Override
-			public void mouseClicked(MouseEvent e) {
-				setSelectedIndex(index);
-			}
-		});
+		setTabComponentAt(index, new SessionTab(title));
 	}
 
+	/**
+	 * Adds a tab for an auto-managed session at the top of the custom-tab group
+	 * (right after existing auto tabs). Replaces any existing auto tab with the
+	 * same title.
+	 */
+	public void addAutoTab(String title, Component component) {
+		removeAutoTab(title);
+		int insertIndex = getAutoTabCount();
+		insertTab(title, null, component, null, insertIndex);
+		setTabComponentAt(insertIndex, new AutoSessionTab(title));
+		autoTabTitles.add(title);
+	}
+
+	/**
+	 * Removes the auto tab with the given title. Returns true if one was removed.
+	 */
+	public boolean removeAutoTab(String title) {
+		for (int i = 0; i < getTabCount(); i++) {
+			String tabTitle = getTitleAt(i);
+			if (tabTitle != null && tabTitle.equals(title) && isAutoTabTitle(tabTitle)) {
+				remove(i);
+				autoTabTitles.remove(title);
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Removes all auto tabs, keeping custom tabs and the trailing add-session tab.
+	 */
+	public void removeAllAutoTabs() {
+		for (int i = getTabCount() - 1; i >= 0; i--) {
+			if (isAutoTab(i)) {
+				remove(i);
+			}
+		}
+		autoTabTitles.clear();
+	}
+
+	/**
+	 * Removes all custom tabs, keeping auto tabs and the trailing add-session tab.
+	 */
 	@Override
 	public void removeAll() {
-		super.removeAll();
-		addTabNewSession();
+		for (int i = getTabCount() - 1; i >= 0; i--) {
+			Component tabComponent = getTabComponentAt(i);
+			if (isAutoTab(i) || tabComponent instanceof AddSessionTab) {
+				continue;
+			}
+			remove(i);
+		}
 	}
 
 	public void addTabNewSession() {
@@ -84,11 +157,25 @@ public class SessionTabbedPane extends JTabbedPane {
 		setEnabledAt(location, false);
 	}
 
+	/**
+	 * Resolves the current tab index of the given tab component. Auto tabs can be
+	 * inserted/removed when sessions are discovered, so the index must not be
+	 * captured at creation time.
+	 */
+	private int currentTabIndex(Component component) {
+		for (int i = 0; i < getTabCount(); i++) {
+			if (getTabComponentAt(i) == component) {
+				return i;
+			}
+		}
+		return -1;
+	}
+
 	public class SessionTab extends JPanel {
 
 		private static final long serialVersionUID = 3898047768157638854L;
 
-		public SessionTab(final Component tab, String title, int index) {
+		public SessionTab(String title) {
 			FlowLayout flowLayout = new FlowLayout(FlowLayout.CENTER, 3, 3);
 			setLayout(flowLayout);
 			JLabel titleLabel = new JLabel(title + " ");
@@ -97,7 +184,10 @@ public class SessionTabbedPane extends JTabbedPane {
 			titleLabel.addMouseListener(new MouseAdapter() {
 				@Override
 				public void mouseClicked(MouseEvent e) {
-					setSelectedIndex(index);
+					int currentIndex = currentTabIndex(SessionTab.this);
+					if (currentIndex >= 0) {
+						setSelectedIndex(currentIndex);
+					}
 					if (e.getClickCount() == 2 && canModify()) {
 						if (renameSessionListener != null) {
 							renameSessionListener.renameSession(title);
@@ -114,7 +204,34 @@ public class SessionTabbedPane extends JTabbedPane {
 				}
 			});
 			add(deleteButton);
+		}
+	}
 
+	public class AutoSessionTab extends JPanel {
+
+		private static final long serialVersionUID = 8178047768157638854L;
+
+		public AutoSessionTab(String title) {
+			FlowLayout flowLayout = new FlowLayout(FlowLayout.CENTER, 3, 3);
+			setLayout(flowLayout);
+			setOpaque(false);
+			JLabel titleLabel = new JLabel(title);
+			titleLabel.setToolTipText("Auto-generated session (synced from the registry)");
+			titleLabel.addMouseListener(new java.awt.event.MouseAdapter() {
+				@Override
+				public void mouseClicked(java.awt.event.MouseEvent e) {
+					int currentIndex = currentTabIndex(AutoSessionTab.this);
+					if (currentIndex >= 0) {
+						setSelectedIndex(currentIndex);
+					}
+				}
+			});
+			add(titleLabel);
+			javax.swing.JLabel badge = new javax.swing.JLabel("AUTO");
+			badge.setToolTipText("Auto-generated — managed in the Sessions tab");
+			badge.setFont(badge.getFont().deriveFont(10f));
+			badge.setForeground(new java.awt.Color(120, 120, 120));
+			add(badge);
 		}
 	}
 
