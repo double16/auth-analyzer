@@ -170,25 +170,33 @@ public class ExtractionHelper {
 	}
 
 	private static String getJsonTokenValue(JsonElement jsonElement, Token token) {
+		if (jsonElement == null) {
+			return null;
+		}
 		if (jsonElement.isJsonObject()) {
 			JsonObject jsonObject = jsonElement.getAsJsonObject();
 			for (Map.Entry<String, JsonElement> entry : jsonObject.entrySet()) {
-				if (entry.getValue().isJsonArray() || entry.getValue().isJsonObject()) {
-					return getJsonTokenValue(entry.getValue(), token);
-				}
 				if (entry.getValue().isJsonPrimitive()) {
 					if (entry.getKey().equals(token.getExtractName())) {
 						return entry.getValue().getAsString();
 					}
+				} else if (entry.getValue().isJsonArray() || entry.getValue().isJsonObject()) {
+					String value = getJsonTokenValue(entry.getValue(), token);
+					if (value != null) {
+						return value;
+					}
 				}
 			}
+			return null;
 		}
 		if (jsonElement.isJsonArray()) {
 			for (JsonElement arrayJsonEl : jsonElement.getAsJsonArray()) {
-				if (arrayJsonEl.isJsonObject()) {
-					return getJsonTokenValue(arrayJsonEl.getAsJsonObject(), token);
+				String value = getJsonTokenValue(arrayJsonEl, token);
+				if (value != null) {
+					return value;
 				}
 			}
+			return null;
 		}
 		return null;
 	}
@@ -321,9 +329,7 @@ public class ExtractionHelper {
 		}
 		if (jsonElement.isJsonArray()) {
 			for (JsonElement arrayJsonEl : jsonElement.getAsJsonArray()) {
-				if (arrayJsonEl.isJsonObject()) {
-					createTokensFromJson(arrayJsonEl, tokenMap);
-				}
+				createTokensFromJson(arrayJsonEl, tokenMap);
 			}
 		}
 	}

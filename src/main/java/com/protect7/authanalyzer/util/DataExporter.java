@@ -16,17 +16,16 @@ import burp.api.montoya.http.message.responses.HttpResponse;
 
 public class DataExporter {
 
-	private static DataExporter mInstance = new DataExporter();
+	private static final DataExporter mInstance = new DataExporter();
 
-	public static synchronized DataExporter getDataExporter() {
+	public static DataExporter getDataExporter() {
 		return mInstance;
 	}
 
 	public boolean createXML(File file, ArrayList<OriginalRequestResponse> originalRequestResponseList,
 			ArrayList<Session> sessions, EnumSet<MainColumn> mainColumns, EnumSet<SessionColumn> sessionColumns,
 			boolean doBase64Encode) {
-		try {
-			FileWriter writer = new FileWriter(file);
+		try (FileWriter writer = new FileWriter(file)) {
 			writer.write("<?xml version=\"1.0\" encoding=\"UTF-8\"?><Content>");
 
 			// Write Body
@@ -40,7 +39,6 @@ public class DataExporter {
 				for (MainColumn column : mainColumns) {
 					String cellValue = getCellValue(column, requestResponse.getId(), originalRequest,
 							originalRequestResponse, requestResponse.getComment());
-					assert cellValue != null;
 					row.append("<").append(column.getName().replace(" ", "_")).append(">")
 							.append(setIntoCDATA(cellValue)).append("</").append(column.getName().replace(" ", "_"))
 							.append(">\n");
@@ -48,15 +46,10 @@ public class DataExporter {
 				for (SessionColumn column : sessionColumns) {
 					if (column != SessionColumn.BYPASS_STATUS) {
 						String data;
+						String cellValue = getCellValue(column, requestResponse.getId(), originalRequestResponse, null);
 						if ((column == SessionColumn.REQUEST || column == SessionColumn.RESPONSE) && doBase64Encode) {
-							String cellValue = getCellValue(column, requestResponse.getId(), originalRequestResponse,
-									null);
-							assert cellValue != null;
 							data = Base64.getEncoder().encodeToString(cellValue.getBytes());
 						} else {
-							String cellValue = getCellValue(column, requestResponse.getId(), originalRequestResponse,
-									null);
-							assert cellValue != null;
 							data = setIntoCDATA(cellValue);
 						}
 						row.append("<Original_").append(column.getName().replace(" ", "_")).append(">").append(data)
@@ -66,16 +59,20 @@ public class DataExporter {
 				for (Session session : sessions) {
 					AnalyzerRequestResponse sessionRequestResponse = session.getRequestResponseMap()
 							.get(requestResponse.getId());
+					HttpRequestResponse sessionMessage = sessionRequestResponse == null
+							? null
+							: sessionRequestResponse.requestResponse();
+					BypassConstants sessionBypassStatus = sessionRequestResponse == null
+							? null
+							: sessionRequestResponse.status();
 					for (SessionColumn column : sessionColumns) {
 						String data;
+						String cellValue = getCellValue(column, requestResponse.getId(), sessionMessage,
+								sessionBypassStatus);
 						if ((column == SessionColumn.REQUEST || column == SessionColumn.RESPONSE) && doBase64Encode) {
-							data = Base64.getEncoder()
-									.encodeToString(setIntoCDATA(getCellValue(column, requestResponse.getId(),
-											sessionRequestResponse.requestResponse(), sessionRequestResponse.status()))
-											.getBytes());
+							data = Base64.getEncoder().encodeToString(cellValue.getBytes());
 						} else {
-							data = setIntoCDATA(getCellValue(column, requestResponse.getId(),
-									sessionRequestResponse.requestResponse(), sessionRequestResponse.status()));
+							data = setIntoCDATA(cellValue);
 						}
 						row.append("<").append(session.getName().replace(" ", "_")).append("_")
 								.append(column.getName().replace(" ", "_")).append(">").append(data).append("</")
@@ -83,12 +80,13 @@ public class DataExporter {
 								.append(column.getName().replace(" ", "_")).append(">\n");
 					}
 				}
-				row.deleteCharAt(row.length() - 1);
+				if (row.length() > 0) {
+					row.deleteCharAt(row.length() - 1);
+				}
 				writer.write(row.toString());
 				writer.write("</Message>\n");
 			}
 			writer.write("</Content>");
-			writer.close();
 		} catch (IOException e) {
 			AuthAnalyzerExtension.api.logging().logToError("Error. Can not write data to XML file. " + e.getMessage());
 			return false;
@@ -98,8 +96,7 @@ public class DataExporter {
 
 	public boolean createHTML(File file, ArrayList<OriginalRequestResponse> originalRequestResponseList,
 			ArrayList<Session> sessions, EnumSet<MainColumn> mainColumns, EnumSet<SessionColumn> sessionColumns) {
-		try {
-			FileWriter writer = new FileWriter(file);
+		try (FileWriter writer = new FileWriter(file)) {
 			writer.write("""
 					<html><style>\r
 					table{table-layout:auto;width:100%;font-family: Arial, sans-serif;}\r
@@ -137,24 +134,27 @@ public class DataExporter {
 				for (MainColumn column : mainColumns) {
 					String cellValue = getCellValue(column, requestResponse.getId(), originalRequest,
 							originalRequestResponse, requestResponse.getComment());
-					assert cellValue != null;
 					row.append("<td><div>").append(encodeHTML(cellValue)).append("</div></td>");
 				}
 				for (SessionColumn column : sessionColumns) {
 					if (column != SessionColumn.BYPASS_STATUS) {
 						String cellValue = getCellValue(column, requestResponse.getId(), originalRequestResponse, null);
-						assert cellValue != null;
 						row.append("<td><div>").append(encodeHTML(cellValue)).append("</div></td>");
 					}
 				}
 				for (Session session : sessions) {
 					AnalyzerRequestResponse sessionRequestResponse = session.getRequestResponseMap()
 							.get(requestResponse.getId());
+					HttpRequestResponse sessionMessage = sessionRequestResponse == null
+							? null
+							: sessionRequestResponse.requestResponse();
+					BypassConstants sessionBypassStatus = sessionRequestResponse == null
+							? null
+							: sessionRequestResponse.status();
 					for (SessionColumn column : sessionColumns) {
 						String startTag = "<td><div class='message'>";
-						String cellValue = getCellValue(column, requestResponse.getId(),
-								sessionRequestResponse.requestResponse(), sessionRequestResponse.status());
-						assert cellValue != null;
+						String cellValue = getCellValue(column, requestResponse.getId(), sessionMessage,
+								sessionBypassStatus);
 						String endTag = "</div></td>";
 						if (column == SessionColumn.BYPASS_STATUS) {
 							if (cellValue.equals(BypassConstants.SAME.getName())) {
@@ -170,13 +170,14 @@ public class DataExporter {
 						row.append(startTag).append(encodeHTML(cellValue)).append(endTag);
 					}
 				}
-				row.deleteCharAt(row.length() - 1);
+				if (row.length() > 0) {
+					row.deleteCharAt(row.length() - 1);
+				}
 				writer.write(row.toString());
 				writer.write("</tr>\n");
 			}
 			writer.write(
 					"</table><br>Generated by " + Globals.EXTENSION_NAME + " Version " + Globals.VERSION + "</html>");
-			writer.close();
 		} catch (IOException e) {
 			AuthAnalyzerExtension.api.logging().logToError("Error. Can not write data to HTML file. " + e.getMessage());
 			return false;
@@ -198,14 +199,14 @@ public class DataExporter {
 			case ID :
 				return String.valueOf(id);
 			case METHOD :
-				return request == null ? null : request.method();
+				return request == null ? "" : request.method();
 			case COMMENT :
 				return comment;
 			case HOST :
-				return requestResponse == null ? null : requestResponse.httpService().host();
+				return requestResponse == null ? "" : requestResponse.httpService().host();
 			case PATH :
 				if (request == null) {
-					return null;
+					return "";
 				}
 				String query = request.query();
 				if (query == null || query.isEmpty()) {
@@ -214,7 +215,7 @@ public class DataExporter {
 					return request.pathWithoutQuery() + "?" + query;
 				}
 			default :
-				return null;
+				return "";
 		}
 	}
 
@@ -223,7 +224,7 @@ public class DataExporter {
 		HttpResponse response = requestResponse == null ? null : requestResponse.response();
 		switch (column) {
 			case BYPASS_STATUS :
-				return bypassStatus.getName();
+				return bypassStatus == null ? "N/A" : bypassStatus.getName();
 			case REQUEST :
 				if (requestResponse != null && requestResponse.request() != null) {
 					return new String(requestResponse.request().toByteArray().getBytes());
@@ -249,7 +250,7 @@ public class DataExporter {
 					return "-1";
 				}
 			default :
-				return null;
+				return "";
 		}
 	}
 

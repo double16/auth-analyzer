@@ -12,6 +12,10 @@ import org.junit.Before;
 import org.junit.Test;
 
 import burp.AuthAnalyzerExtension;
+import burp.api.montoya.core.ByteArray;
+import burp.api.montoya.http.message.HttpRequestResponse;
+import burp.api.montoya.http.message.requests.HttpRequest;
+import burp.api.montoya.http.message.responses.HttpResponse;
 import com.google.gson.Gson;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
@@ -114,6 +118,36 @@ public class DataStorageProviderTest extends AbstractTest {
 	}
 
 	@Test
+	public void saveSetupReplacesPreviouslySavedEntry() {
+		CurrentConfig config = CurrentConfig.getCurrentConfig();
+		config.addSession(makeSession("session-1"));
+		DataStorageProvider.saveSetup();
+		config.clearSessionList();
+		config.addSession(makeSession("session-2"));
+		DataStorageProvider.saveSetup();
+
+		StubMontoyaApi api = (StubMontoyaApi) AuthAnalyzerExtension.api;
+		assertEquals(1, api.siteMapEntries.size());
+	}
+
+	@Test
+	public void loadSetupReturnsLatestStoredSetup() {
+		CurrentConfig config = CurrentConfig.getCurrentConfig();
+		config.addSession(makeSession("session-v1"));
+		DataStorageProvider.saveSetup();
+		config.clearSessionList();
+		config.addSession(makeSession("session-v2"));
+		DataStorageProvider.saveSetup();
+
+		String loaded = DataStorageProvider.loadSetup();
+		assertNotNull(loaded);
+		JsonObject root = JsonParser.parseString(loaded).getAsJsonObject();
+		JsonArray sessions = root.getAsJsonArray("sessions");
+		assertEquals(1, sessions.size());
+		assertEquals("session-v2", sessions.get(0).getAsJsonObject().get("name").getAsString());
+	}
+
+	@Test
 	public void loadSetupReturnsNullWhenNoSettingsStored() {
 		assertNull(DataStorageProvider.loadSetup());
 	}
@@ -137,5 +171,61 @@ public class DataStorageProviderTest extends AbstractTest {
 		JsonObject root = new Gson().fromJson(jsonString, JsonObject.class);
 		assertNotNull(root);
 		assertEquals(1, root.getAsJsonArray("sessions").size());
+	}
+
+	@Test
+	public void loadSetupSkipsMessagesWithUnreadableBody() {
+		HttpRequest request = HttpRequest.httpRequestFromUrl("https://authanalyzer.storage.local/settings-2");
+		ByteArray throwingBody = (ByteArray) java.lang.reflect.Proxy.newProxyInstance(
+				DataStorageProviderTest.class.getClassLoader(), new Class<?>[]{ByteArray.class},
+				(proxy, method, args) -> {
+					if (method.getName().equals("getBytes")) {
+						throw new IllegalStateException("body unreadable");
+					}
+					throw new UnsupportedOperationException(method.getName());
+				});
+		HttpResponse throwingResponse = (HttpResponse) java.lang.reflect.Proxy.newProxyInstance(
+				DataStorageProviderTest.class.getClassLoader(), new Class<?>[]{HttpResponse.class},
+				(proxy, method, args) -> {
+					if (method.getName().equals("body")) {
+						return throwingBody;
+					}
+					throw new UnsupportedOperationException(method.getName());
+				});
+		AuthAnalyzerExtension.api.siteMap().add(HttpRequestResponse.httpRequestResponse(request, throwingResponse));
+
+		// a matching, readable entry alongside the unreadable one still loads
+		CurrentConfig config = CurrentConfig.getCurrentConfig();
+		config.addSession(makeSession("session-1"));
+		DataStorageProvider.saveSetup();
+
+		String loaded = DataStorageProvider.loadSetup();
+		assertNotNull(loaded);
+		JsonObject root = JsonParser.parseString(loaded).getAsJsonObject();
+		assertEquals("session-1", root.getAsJsonArray("sessions").get(0).getAsJsonObject().get("name").getAsString());
+
+		StubMontoyaApi api = (StubMontoyaApi) AuthAnalyzerExtension.api;
+		assertTrue(api.logError.stream().anyMatch(m -> m.contains("Could not load saved setup body")));
+	}
+
+	@Test
+	public void loadSetupIgnoresMessagesWithNonSettingsUrl() {
+		HttpRequest request = HttpRequest.httpRequestFromUrl("https://example.com/settings-other");
+		HttpResponse response = HttpResponse
+				.httpResponse("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n{\"other\":true}");
+		AuthAnalyzerExtension.api.siteMap().add(HttpRequestResponse.httpRequestResponse(request, response));
+
+		// unmatched entries must not leak into the result
+		assertNull(DataStorageProvider.loadSetup());
+
+		// and a matching entry alongside them still loads
+		CurrentConfig config = CurrentConfig.getCurrentConfig();
+		config.addSession(makeSession("session-1"));
+		DataStorageProvider.saveSetup();
+
+		String loaded = DataStorageProvider.loadSetup();
+		assertNotNull(loaded);
+		JsonObject root = JsonParser.parseString(loaded).getAsJsonObject();
+		assertEquals("session-1", root.getAsJsonArray("sessions").get(0).getAsJsonObject().get("name").getAsString());
 	}
 }

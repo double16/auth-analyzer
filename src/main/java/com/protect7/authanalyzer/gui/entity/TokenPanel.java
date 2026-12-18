@@ -198,6 +198,10 @@ public class TokenPanel extends JPanel {
 		genericTextField.setText(text);
 	}
 
+	public String getGenericTextFieldPlaceholder() {
+		return genericTextField.getPlaceholder();
+	}
+
 	public boolean isAutoExtract() {
 		if (isRemoveToken()) {
 			return false;
@@ -295,7 +299,7 @@ public class TokenPanel extends JPanel {
 
 	public void setFromToString(String fromString, String toString) {
 		tokenValueComboBox.setSelectedItem(OPTION_FROM_TO_STRING);
-		valueComboBoxChanged(OPTION_STATIC_VALUE);
+		valueComboBoxChanged(OPTION_FROM_TO_STRING);
 		genericTextField.setText("from [" + fromString + "] to [" + toString + "]");
 	}
 

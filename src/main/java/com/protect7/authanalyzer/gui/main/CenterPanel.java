@@ -516,8 +516,15 @@ public class CenterPanel extends JPanel {
 			int modelRowIndex = table.convertRowIndexToModel(table.getSelectedRow());
 			OriginalRequestResponse originalRequestResponse = tableModel.getOriginalRequestResponse(modelRowIndex);
 			if (force || (originalRequestResponse != null && selectedId != originalRequestResponse.getId())) {
-				selectedId = originalRequestResponse.getId();
 				boolean compareViewVisible = changeMessageViewButton.getText().equals(BUTTON_TEXT_SINGLE_VIEW);
+				if (originalRequestResponse == null) {
+					selectedId = -1;
+					renderMissingRowPlaceholder(compareViewVisible);
+					updateDiffPane();
+					SwingUtilities.invokeLater(messageViewPanel::revalidate);
+					return;
+				}
+				selectedId = originalRequestResponse.getId();
 				HttpRequestResponse originalRequestResponseHttp = originalRequestResponse.getRequestResponse();
 				RawEditor requestMessageEditorOriginal = AuthAnalyzerExtension.api.userInterface().createRawEditor();
 				requestMessageEditorOriginal.setContents(
@@ -559,6 +566,10 @@ public class CenterPanel extends JPanel {
 				for (Session session : config.getSessions()) {
 					AnalyzerRequestResponse analyzerRequestResponse = session.getRequestResponseMap()
 							.get(originalRequestResponse.getId());
+					if (analyzerRequestResponse == null) {
+						renderMissingSessionPlaceholder(session, compareViewVisible);
+						continue;
+					}
 					HttpRequestResponse sessionRequestResponse = analyzerRequestResponse.requestResponse();
 					if (sessionRequestResponse != null) {
 						RawEditor requestMessageEditor = AuthAnalyzerExtension.api.userInterface().createRawEditor();
@@ -614,6 +625,27 @@ public class CenterPanel extends JPanel {
 				updateDiffPane();
 				SwingUtilities.invokeLater(messageViewPanel::revalidate);
 			}
+		}
+	}
+
+	private void renderMissingRowPlaceholder(boolean compareViewVisible) {
+		tabbedPanel1.setRequestMessage(tabbedPanel1.TITLE_ORIGINAL, getMessageViewLabel("(No response)"), null);
+		tabbedPanel1.setResponseMessage(tabbedPanel1.TITLE_ORIGINAL, getMessageViewLabel("(No response)"), null);
+		if (compareViewVisible) {
+			tabbedPanel2.setRequestMessage(tabbedPanel1.TITLE_ORIGINAL, getMessageViewLabel("(No response)"), null);
+			tabbedPanel2.setResponseMessage(tabbedPanel1.TITLE_ORIGINAL, getMessageViewLabel("(No response)"), null);
+		}
+		for (Session session : config.getSessions()) {
+			renderMissingSessionPlaceholder(session, compareViewVisible);
+		}
+	}
+
+	private void renderMissingSessionPlaceholder(Session session, boolean compareViewVisible) {
+		tabbedPanel1.setRequestMessage(session.getName(), getMessageViewLabel("(No response)"), null);
+		tabbedPanel1.setResponseMessage(session.getName(), getMessageViewLabel("(No response)"), null);
+		if (compareViewVisible) {
+			tabbedPanel2.setRequestMessage(session.getName(), getMessageViewLabel("(No response)"), null);
+			tabbedPanel2.setResponseMessage(session.getName(), getMessageViewLabel("(No response)"), null);
 		}
 	}
 

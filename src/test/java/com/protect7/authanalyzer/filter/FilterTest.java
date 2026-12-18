@@ -2,6 +2,7 @@ package com.protect7.authanalyzer.filter;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
 import org.junit.Before;
@@ -13,6 +14,9 @@ import burp.api.montoya.http.HttpService;
 import burp.api.montoya.http.message.requests.HttpRequest;
 import burp.api.montoya.http.message.responses.HttpResponse;
 
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import com.protect7.authanalyzer.gui.util.HintCheckBox;
 import com.protect7.authanalyzer.support.AbstractTest;
 
@@ -78,6 +82,23 @@ public class FilterTest extends AbstractTest {
 		button.setSelected(false);
 
 		assertFalse(filter.filterRequest(ToolType.PROXY, makeRequest("OPTIONS / HTTP/1.1\r\n\r\n"), null));
+	}
+
+	@Test
+	public void methodFilterSkipsWhitespaceOnlyLiteral() {
+		MethodFilter filter = new MethodFilter(1, "desc");
+		filter.registerOnOffButton(button);
+		filter.setFilterStringLiterals(new String[]{" "});
+		button.setSelected(true);
+
+		HttpRequest request = (HttpRequest) java.lang.reflect.Proxy.newProxyInstance(FilterTest.class.getClassLoader(),
+				new Class<?>[]{HttpRequest.class}, (proxy, method, args) -> {
+					if (method.getName().equals("method"))
+						return " ";
+					throw new UnsupportedOperationException(method.getName());
+				});
+
+		assertFalse(filter.filterRequest(ToolType.PROXY, request, null));
 	}
 
 	@Test
@@ -159,6 +180,34 @@ public class FilterTest extends AbstractTest {
 		pathFilter.setFilterStringLiterals(new String[]{"a", "b"});
 		String json2 = pathFilter.toJson();
 		assertTrue(json2.contains("\"stringLiterals\":[\"a\",\"b\"]"));
+	}
+
+	@Test
+	public void toJsonEscapesStringLiterals() {
+		PathFilter filter = new PathFilter(9, "desc");
+		filter.registerOnOffButton(button);
+		button.setSelected(true);
+		filter.setFilterStringLiterals(new String[]{"a\"b", "c\\d", "e\nf", "g,h"});
+
+		String json = filter.toJson();
+		JsonArray literals = JsonParser.parseString(json).getAsJsonObject().getAsJsonArray("stringLiterals");
+		assertNotNull(literals);
+		assertEquals(4, literals.size());
+		assertEquals("a\"b", literals.get(0).getAsString());
+		assertEquals("c\\d", literals.get(1).getAsString());
+		assertEquals("e\nf", literals.get(2).getAsString());
+		assertEquals("g,h", literals.get(3).getAsString());
+	}
+
+	@Test
+	public void toJsonIncludesEmptyStringLiteralsArray() {
+		PathFilter filter = new PathFilter(9, "desc");
+		filter.registerOnOffButton(button);
+		filter.setFilterStringLiterals(new String[]{});
+
+		JsonObject root = JsonParser.parseString(filter.toJson()).getAsJsonObject();
+		assertTrue(root.has("stringLiterals"));
+		assertEquals(0, root.getAsJsonArray("stringLiterals").size());
 	}
 
 	@Test
@@ -304,5 +353,55 @@ public class FilterTest extends AbstractTest {
 		PathFilter filter = new PathFilter(42, "My filter");
 		assertEquals(42, filter.getFilterIndex());
 		assertEquals("My filter", filter.getDescription());
+	}
+
+	private static HttpRequest requestWithPath(String pathWithoutQuery) {
+		return (HttpRequest) java.lang.reflect.Proxy.newProxyInstance(FilterTest.class.getClassLoader(),
+				new Class<?>[]{HttpRequest.class}, (proxy, method, args) -> {
+					if (method.getName().equals("pathWithoutQuery"))
+						return pathWithoutQuery;
+					throw new UnsupportedOperationException(method.getName());
+				});
+	}
+
+	@Test
+	public void pathFilterHandlesNullPathWithoutQuery() {
+		PathFilter filter = new PathFilter(2, "desc");
+		filter.registerOnOffButton(button);
+		filter.setFilterStringLiterals(new String[]{"admin"});
+		button.setSelected(true);
+
+		assertFalse(filter.filterRequest(ToolType.PROXY, requestWithPath(null), null));
+	}
+
+	@Test
+	public void pathFilterSkipsLiteralThatIsWhitespaceOnlyEvenWhenContained() {
+		PathFilter filter = new PathFilter(2, "desc");
+		filter.registerOnOffButton(button);
+		filter.setFilterStringLiterals(new String[]{" "});
+		button.setSelected(true);
+
+		assertFalse(filter.filterRequest(ToolType.PROXY, requestWithPath("/foo bar"), null));
+	}
+
+	@Test
+	public void statusCodeFilterIgnoresWhenUnselected() {
+		StatusCodeFilter filter = new StatusCodeFilter(4, "desc");
+		filter.registerOnOffButton(button);
+		filter.setFilterStringLiterals(new String[]{"304"});
+		button.setSelected(false);
+
+		HttpResponse res304 = HttpResponse.httpResponse("HTTP/1.1 304 Not Modified\r\n\r\n");
+		assertFalse(filter.filterRequest(ToolType.PROXY, makeRequest("GET / HTTP/1.1\r\n\r\n"), res304));
+	}
+
+	@Test
+	public void queryFilterIgnoresWhenQueryIsEmpty() {
+		QueryFilter filter = new QueryFilter(3, "desc");
+		filter.registerOnOffButton(button);
+		filter.setFilterStringLiterals(new String[]{"secret"});
+		button.setSelected(true);
+
+		assertFalse(filter.filterRequest(ToolType.PROXY, makeRequest("GET /? HTTP/1.1\r\n\r\n"), null));
 	}
 }

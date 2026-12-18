@@ -5,12 +5,14 @@ import java.awt.Component;
 import java.awt.Frame;
 import javax.swing.JFrame;
 import javax.swing.JTabbedPane;
+import javax.swing.SwingUtilities;
 import javax.swing.Timer;
 import burp.AuthAnalyzerExtension;
 import burp.api.montoya.core.ToolType;
 import burp.api.montoya.http.message.HttpRequestResponse;
 import com.protect7.authanalyzer.filter.RequestFilter;
 import com.protect7.authanalyzer.gui.main.ConfigurationPanel;
+import com.protect7.authanalyzer.gui.main.MainPanel;
 import com.protect7.authanalyzer.util.Setting.Item;
 
 public class GenericHelper {
@@ -47,18 +49,34 @@ public class GenericHelper {
 		if (component == null) {
 			return;
 		}
-		Color foregroundColor = component.getForeground();
-		if (foregroundColor != null && foregroundColor.getRGB() != animationColor.getRGB()) {
-			component.setForeground(animationColor);
-			Timer timer = new Timer(5000, e -> component.setForeground(foregroundColor));
-			timer.setRepeats(false);
-			timer.start();
+		Runnable animate = () -> {
+			Color foregroundColor = component.getForeground();
+			if (foregroundColor != null && foregroundColor.getRGB() != animationColor.getRGB()) {
+				component.setForeground(animationColor);
+				Timer timer = new Timer(5000, e -> component.setForeground(foregroundColor));
+				timer.setRepeats(false);
+				timer.start();
+			}
+		};
+		if (SwingUtilities.isEventDispatchThread()) {
+			animate.run();
+		} else {
+			SwingUtilities.invokeLater(animate);
 		}
 	}
 
 	public static void animateBurpExtensionTab() {
-		if (AuthAnalyzerExtension.mainPanel.getParent() != null
-				&& AuthAnalyzerExtension.mainPanel.getParent() instanceof JTabbedPane burpTabbedPane) {
+		if (SwingUtilities.isEventDispatchThread()) {
+			animateBurpExtensionTabOnEDT();
+		} else {
+			SwingUtilities.invokeLater(() -> animateBurpExtensionTabOnEDT());
+		}
+	}
+
+	private static void animateBurpExtensionTabOnEDT() {
+		MainPanel mainPanel = AuthAnalyzerExtension.mainPanel;
+		if (mainPanel != null && mainPanel.getParent() != null
+				&& mainPanel.getParent() instanceof JTabbedPane burpTabbedPane) {
 			for (int i = 0; i < burpTabbedPane.getTabCount(); i++) {
 				if (burpTabbedPane.getTitleAt(i).equals(Globals.EXTENSION_NAME)) {
 					Color animationColor = new Color(240, 110, 0);
@@ -99,10 +117,16 @@ public class GenericHelper {
 
 	public static JFrame getBurpFrame() {
 		for (Frame f : Frame.getFrames()) {
-			if (f.isVisible() && f.getTitle().startsWith(("Burp Suite"))) {
+			if (isBurpSuiteFrame(f.isVisible(), f.getTitle())) {
 				return (JFrame) f;
 			}
 		}
 		return null;
+	}
+
+	// Package-private for unit testing: the frame matching logic is decoupled from
+	// the live frame list
+	static boolean isBurpSuiteFrame(boolean visible, String title) {
+		return visible && title.startsWith("Burp Suite");
 	}
 }

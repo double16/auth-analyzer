@@ -3,6 +3,7 @@ package com.protect7.authanalyzer.support;
 import java.io.PrintStream;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -32,6 +33,29 @@ public class StubMontoyaApi implements MontoyaApi {
 	public final List<HttpRequestResponse> siteMapEntries = new ArrayList<>();
 	public boolean[] scopeInScope = {true};
 	public List<HttpRequestResponse> sendRequestResponses = new ArrayList<>();
+	/** All registrations created by the stub, keyed by label. */
+	public final Map<String, StubRegistration> registrations = new LinkedHashMap<>();
+
+	/** Registration whose deregistration state is observable from tests. */
+	public static class StubRegistration implements Registration {
+		private boolean registered = true;
+
+		@Override
+		public void deregister() {
+			registered = false;
+		}
+
+		@Override
+		public boolean isRegistered() {
+			return registered;
+		}
+	}
+
+	private StubRegistration register(String label) {
+		StubRegistration registration = new StubRegistration();
+		registrations.put(label, registration);
+		return registration;
+	}
 
 	@Override
 	public Persistence persistence() {
@@ -240,6 +264,8 @@ public class StubMontoyaApi implements MontoyaApi {
 
 			@Override
 			public void add(HttpRequestResponse httpRequestResponse) {
+				String url = httpRequestResponse.request().url();
+				siteMapEntries.removeIf(entry -> entry.request().url().equals(url));
 				siteMapEntries.add(httpRequestResponse);
 			}
 
@@ -267,16 +293,7 @@ public class StubMontoyaApi implements MontoyaApi {
 
 			@Override
 			public Registration registerScopeChangeHandler(burp.api.montoya.scope.ScopeChangeHandler handler) {
-				return new Registration() {
-					@Override
-					public void deregister() {
-					}
-
-					@Override
-					public boolean isRegistered() {
-						return true;
-					}
-				};
+				return register("scopeChangeHandler");
 			}
 		};
 	}
@@ -286,31 +303,13 @@ public class StubMontoyaApi implements MontoyaApi {
 		return new Http() {
 			@Override
 			public Registration registerHttpHandler(burp.api.montoya.http.handler.HttpHandler handler) {
-				return new Registration() {
-					@Override
-					public void deregister() {
-					}
-
-					@Override
-					public boolean isRegistered() {
-						return true;
-					}
-				};
+				return register("httpHandler");
 			}
 
 			@Override
 			public Registration registerSessionHandlingAction(
 					burp.api.montoya.http.sessions.SessionHandlingAction action) {
-				return new Registration() {
-					@Override
-					public void deregister() {
-					}
-
-					@Override
-					public boolean isRegistered() {
-						return true;
-					}
-				};
+				return register("sessionHandlingAction");
 			}
 
 			@Override
@@ -401,16 +400,7 @@ public class StubMontoyaApi implements MontoyaApi {
 
 			@Override
 			public Registration registerUnloadingHandler(burp.api.montoya.extension.ExtensionUnloadingHandler handler) {
-				return new Registration() {
-					@Override
-					public void deregister() {
-					}
-
-					@Override
-					public boolean isRegistered() {
-						return true;
-					}
-				};
+				return register("unloadingHandler");
 			}
 		};
 	}
@@ -464,7 +454,58 @@ public class StubMontoyaApi implements MontoyaApi {
 
 	@Override
 	public burp.api.montoya.proxy.Proxy proxy() {
-		throw new UnsupportedOperationException();
+		return new burp.api.montoya.proxy.Proxy() {
+			@Override
+			public void enableIntercept() {
+			}
+
+			@Override
+			public void disableIntercept() {
+			}
+
+			@Override
+			public boolean isInterceptEnabled() {
+				return false;
+			}
+
+			@Override
+			public List<burp.api.montoya.proxy.ProxyHttpRequestResponse> history() {
+				return new ArrayList<>();
+			}
+
+			@Override
+			public List<burp.api.montoya.proxy.ProxyHttpRequestResponse> history(
+					burp.api.montoya.proxy.ProxyHistoryFilter filter) {
+				return new ArrayList<>();
+			}
+
+			@Override
+			public List<burp.api.montoya.proxy.ProxyWebSocketMessage> webSocketHistory() {
+				return new ArrayList<>();
+			}
+
+			@Override
+			public List<burp.api.montoya.proxy.ProxyWebSocketMessage> webSocketHistory(
+					burp.api.montoya.proxy.ProxyWebSocketHistoryFilter filter) {
+				return new ArrayList<>();
+			}
+
+			@Override
+			public Registration registerRequestHandler(burp.api.montoya.proxy.http.ProxyRequestHandler handler) {
+				return register("proxyRequestHandler");
+			}
+
+			@Override
+			public Registration registerResponseHandler(burp.api.montoya.proxy.http.ProxyResponseHandler handler) {
+				return register("proxyResponseHandler");
+			}
+
+			@Override
+			public Registration registerWebSocketCreationHandler(
+					burp.api.montoya.proxy.websocket.ProxyWebSocketCreationHandler handler) {
+				return register("proxyWebSocketCreationHandler");
+			}
+		};
 	}
 
 	@Override
@@ -482,36 +523,28 @@ public class StubMontoyaApi implements MontoyaApi {
 		return new burp.api.montoya.ui.UserInterface() {
 			@Override
 			public burp.api.montoya.ui.menu.MenuBar menuBar() {
-				throw new UnsupportedOperationException();
+				return new burp.api.montoya.ui.menu.MenuBar() {
+					@Override
+					public Registration registerMenu(javax.swing.JMenu menu) {
+						return register("menu");
+					}
+
+					@Override
+					public Registration registerMenu(burp.api.montoya.ui.menu.Menu menu) {
+						return register("menu");
+					}
+				};
 			}
 
 			@Override
 			public Registration registerSuiteTab(String name, java.awt.Component tab) {
-				return new Registration() {
-					@Override
-					public void deregister() {
-					}
-
-					@Override
-					public boolean isRegistered() {
-						return true;
-					}
-				};
+				return register("suiteTab");
 			}
 
 			@Override
 			public Registration registerContextMenuItemsProvider(
 					burp.api.montoya.ui.contextmenu.ContextMenuItemsProvider provider) {
-				return new Registration() {
-					@Override
-					public void deregister() {
-					}
-
-					@Override
-					public boolean isRegistered() {
-						return true;
-					}
-				};
+				return register("contextMenuProvider");
 			}
 
 			@Override
@@ -551,7 +584,51 @@ public class StubMontoyaApi implements MontoyaApi {
 			@Override
 			public burp.api.montoya.ui.editor.RawEditor createRawEditor(
 					burp.api.montoya.ui.editor.EditorOptions... options) {
-				throw new UnsupportedOperationException();
+				return new burp.api.montoya.ui.editor.RawEditor() {
+					private byte[] contents = new byte[0];
+
+					@Override
+					public void setEditable(boolean editable) {
+					}
+
+					@Override
+					public burp.api.montoya.core.ByteArray getContents() {
+						return burp.api.montoya.core.ByteArray.byteArray(contents);
+					}
+
+					@Override
+					public void setContents(burp.api.montoya.core.ByteArray contents) {
+						this.contents = contents == null ? new byte[0] : contents.getBytes();
+					}
+
+					@Override
+					public void setSearchExpression(String expression) {
+					}
+
+					@Override
+					public boolean isModified() {
+						return false;
+					}
+
+					@Override
+					public int caretPosition() {
+						return 0;
+					}
+
+					@Override
+					public void setCaretPosition(int position) {
+					}
+
+					@Override
+					public java.util.Optional<burp.api.montoya.ui.Selection> selection() {
+						return java.util.Optional.empty();
+					}
+
+					@Override
+					public java.awt.Component uiComponent() {
+						return new javax.swing.JLabel();
+					}
+				};
 			}
 			@Override
 			public burp.api.montoya.ui.editor.WebSocketMessageEditor createWebSocketMessageEditor(

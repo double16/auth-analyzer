@@ -1,6 +1,10 @@
 package com.protect7.authanalyzer.filter;
 
 import java.awt.Color;
+
+import com.google.gson.Gson;
+import com.google.gson.JsonArray;
+import com.google.gson.JsonObject;
 import com.protect7.authanalyzer.gui.util.HintCheckBox;
 import com.protect7.authanalyzer.util.GenericHelper;
 import burp.api.montoya.core.ToolType;
@@ -63,22 +67,17 @@ public abstract class RequestFilter {
 	}
 
 	public String toJson() {
-		StringBuilder json = new StringBuilder(
-				"{\"filterIndex\":" + filterIndex + ",\"isSelected\":" + onOffButton.isSelected());
-		if (!hasStringLiterals()) {
-			json.append("}");
-		} else {
-			json.append(",\"stringLiterals\":[");
-			for (int i = 0; i < getFilterStringLiterals().length; i++) {
-				if (i == getFilterStringLiterals().length - 1) {
-					json.append("\"").append(getFilterStringLiterals()[i]).append("\"");
-				} else {
-					json.append("\"").append(getFilterStringLiterals()[i]).append("\",");
-				}
+		JsonObject json = new JsonObject();
+		json.addProperty("filterIndex", filterIndex);
+		json.addProperty("isSelected", onOffButton.isSelected());
+		if (hasStringLiterals()) {
+			JsonArray stringLiterals = new JsonArray();
+			for (String literal : getFilterStringLiterals()) {
+				stringLiterals.add(literal);
 			}
-			json.append("]}");
+			json.add("stringLiterals", stringLiterals);
 		}
-		return json.toString();
+		return new Gson().toJson(json);
 	}
 
 	public String getInfoText() {
