@@ -1,6 +1,5 @@
 package com.protect7.authanalyzer.gui.util;
 
-import java.awt.Color;
 import java.awt.Dimension;
 import java.awt.Point;
 import java.awt.GraphicsDevice;
@@ -13,20 +12,23 @@ import java.util.stream.Stream;
 import javax.swing.BorderFactory;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
-import javax.swing.ImageIcon;
 import javax.swing.JCheckBox;
 import javax.swing.JDialog;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.border.EmptyBorder;
 import javax.swing.border.LineBorder;
+import com.protect7.authanalyzer.util.ThemeAware;
+import com.protect7.authanalyzer.util.ThemeHelper;
+import com.protect7.authanalyzer.gui.util.IconLoader;
 
-public class HintCheckBox extends JPanel {
+public class HintCheckBox extends JPanel implements ThemeAware {
 
 	private static final long serialVersionUID = -1192483759892519805L;
 	private final JCheckBox checkBox;
 	private JDialog dialog;
 	private final JLabel textLabel = new JLabel();
+	private final JLabel iconLabel = new JLabel();
 
 	public HintCheckBox(String text) {
 		checkBox = new JCheckBox(text);
@@ -49,12 +51,10 @@ public class HintCheckBox extends JPanel {
 		setAlignmentX(JPanel.LEFT_ALIGNMENT);
 		add(checkBox);
 		add(Box.createRigidArea(new Dimension(5, 0)));
-		ImageIcon hintIcon = new ImageIcon(HintCheckBox.class.getClassLoader().getResource("info_icon.png"));
-		JLabel iconLabel = new JLabel(hintIcon);
+		iconLabel.setIcon(IconLoader.getIcon("info_icon.png"));
 		add(iconLabel);
 		setHint(hint);
-		textLabel.setBorder(BorderFactory.createCompoundBorder(new LineBorder(Color.LIGHT_GRAY, 1, true),
-				new EmptyBorder(3, 3, 3, 3)));
+		setBorderColor();
 		iconLabel.addMouseListener(new MouseAdapter() {
 			@Override
 			public void mouseEntered(MouseEvent e) {
@@ -84,6 +84,17 @@ public class HintCheckBox extends JPanel {
 				}
 			}
 		});
+	}
+
+	private void setBorderColor() {
+		textLabel.setBorder(BorderFactory.createCompoundBorder(new LineBorder(ThemeHelper.getBorderColor(), 1, true),
+				new EmptyBorder(3, 3, 3, 3)));
+	}
+
+	@Override
+	public void refreshTheme() {
+		iconLabel.setIcon(IconLoader.getIcon("info_icon.png"));
+		setBorderColor();
 	}
 
 	private JDialog getDialog() {

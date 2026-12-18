@@ -8,6 +8,7 @@ import javax.swing.table.DefaultTableCellRenderer;
 
 import com.protect7.authanalyzer.entities.OriginalRequestResponse;
 import com.protect7.authanalyzer.util.BypassConstants;
+import com.protect7.authanalyzer.util.ThemeHelper;
 
 public class BypassCellRenderer extends DefaultTableCellRenderer {
 
@@ -21,17 +22,17 @@ public class BypassCellRenderer extends DefaultTableCellRenderer {
 				&& !value.toString().equals(BypassConstants.NA.toString())) {
 			if (bypassConstant == BypassConstants.SAME) {
 				if (!isSelected) {
-					c.setBackground(new Color(255, 51, 51, 80));
+					c.setBackground(ThemeHelper.getStatusTint(255, 51, 51));
 				}
 			}
 			if (bypassConstant == BypassConstants.SIMILAR) {
 				if (!isSelected) {
-					c.setBackground(new Color(255, 153, 0, 80));
+					c.setBackground(ThemeHelper.getStatusTint(255, 153, 0));
 				}
 			}
 			if (bypassConstant == BypassConstants.DIFFERENT) {
 				if (!isSelected) {
-					c.setBackground(new Color(0, 255, 51, 80));
+					c.setBackground(ThemeHelper.getStatusTint(0, 255, 51));
 				}
 			}
 		} else {
@@ -40,16 +41,16 @@ public class BypassCellRenderer extends DefaultTableCellRenderer {
 					.getOriginalRequestResponse(table.convertRowIndexToModel(row));
 			if (requestResponse.isMarked()) {
 				if (!isSelected) {
-					c.setBackground(new Color(255, 255, 0, 120));
+					c.setBackground(ThemeHelper.getMarkedTint());
 				} else {
-					c.setBackground(new Color(210, 210, 0, 120));
+					c.setBackground(ThemeHelper.getMarkedSelectedTint());
 				}
 			} else {
 				if (!isSelected) {
 					if (row % 2 == 0) {
 						c.setBackground(table.getBackground());
 					} else {
-						c.setBackground(new Color(200, 200, 200, 80));
+						c.setBackground(ThemeHelper.getBandingColor());
 					}
 				}
 			}

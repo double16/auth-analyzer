@@ -1,39 +1,42 @@
 package com.protect7.authanalyzer.gui.entity;
 
-import java.awt.Color;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.Insets;
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.HashMap;
-import javax.swing.ImageIcon;
+import java.util.Map;
 import javax.swing.JButton;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
+import javax.swing.ImageIcon;
 import javax.swing.SwingUtilities;
 import com.protect7.authanalyzer.entities.MatchAndReplace;
 import com.protect7.authanalyzer.entities.Session;
 import com.protect7.authanalyzer.entities.Token;
 import com.protect7.authanalyzer.util.CurrentConfig;
 import com.protect7.authanalyzer.util.GenericHelper;
+import com.protect7.authanalyzer.util.ThemeAware;
+import com.protect7.authanalyzer.util.ThemeHelper;
+import com.protect7.authanalyzer.gui.util.IconLoader;
 
-public class StatusPanel extends JPanel {
+public class StatusPanel extends JPanel implements ThemeAware {
 
 	private final JLabel headerLabel = new JLabel("<html><strong>Header(s) to Replace</strong></html>");
 	private final JLabel headerToReplaceValue = new JLabel("");
 	private final JLabel headerRemoveLabel = new JLabel("<html><strong>Header(s) to Remove</strong></html>");
 	private final JLabel headerToRemoveValue = new JLabel("");
 	private final JLabel amountOfFilteredRequestsLabel = new JLabel("");
-	private final String SESSION_STARTED_TEXT = "<html><span style='color:green; font-weight: bold'>&#x26AB;</span> Session Running</html>";
-	private final String SESSION_PAUSED_TEXT = "<html><span style='color:orange; font-weight: bold'>&#x26AB;</span> Session Paused</html>";
 	private volatile boolean running = true;
 	private final HashMap<String, JLabel> tokenLabelMap = new HashMap<>();
+	private final HashMap<String, Token> tokenMap = new HashMap<>();
 	private final HashMap<String, JButton> refreshButtonMap = new HashMap<>();
 	private final HashMap<String, JButton> eraseButtonMap = new HashMap<>();
 	private int amountOfFilteredRequests = 0;
-	private final ImageIcon refreshIcon = new ImageIcon(this.getClass().getClassLoader().getResource("refresh.png"));
-	private final ImageIcon eraseIcon = new ImageIcon(this.getClass().getClassLoader().getResource("erase.png"));
+	private ImageIcon refreshIcon = IconLoader.getIcon("refresh.png");
+	private ImageIcon eraseIcon = IconLoader.getIcon("erase.png");
+	private JButton onOffButton;
 
 	private static final long serialVersionUID = -4518448060103739997L;
 
@@ -44,6 +47,7 @@ public class StatusPanel extends JPanel {
 		eraseButtonMap.clear();
 		amountOfFilteredRequests = 0;
 		setLayout(new GridBagLayout());
+		tokenMap.clear();
 		GridBagConstraints c = new GridBagConstraints();
 		c.gridy = 0;
 		c.gridx = 0;
@@ -60,21 +64,20 @@ public class StatusPanel extends JPanel {
 		c.gridwidth = 2;
 		c.gridx = 2;
 		c.anchor = GridBagConstraints.WEST;
-		JButton onOffSwitch = new JButton(SESSION_STARTED_TEXT);
-		onOffSwitch.putClientProperty("html.disable", null);
+		onOffButton = new JButton(sessionStartedText());
 		if (!running) {
-			onOffSwitch.setText(SESSION_PAUSED_TEXT);
+			onOffButton.setText(sessionPausedText());
 		}
-		onOffSwitch.addActionListener(e -> {
+		onOffButton.addActionListener(e -> {
 			if (running) {
-				onOffSwitch.setText(SESSION_PAUSED_TEXT);
+				onOffButton.setText(sessionPausedText());
 				running = false;
 			} else {
-				onOffSwitch.setText(SESSION_STARTED_TEXT);
+				onOffButton.setText(sessionStartedText());
 				running = true;
 			}
 		});
-		add(onOffSwitch, c);
+		add(onOffButton, c);
 
 		c.gridwidth = 4;
 		c.gridx = 0;
@@ -117,6 +120,7 @@ public class StatusPanel extends JPanel {
 			JLabel tokenLabel = new JLabel(getTokenText(token));
 			tokenLabel.putClientProperty("html.disable", null);
 			tokenLabelMap.put(token.getName(), tokenLabel);
+			tokenMap.put(token.getName(), token);
 			add(tokenLabel, c);
 			if (token.isAutoExtract() || token.isFromToString()) {
 				c.gridx = 2;
@@ -173,6 +177,14 @@ public class StatusPanel extends JPanel {
 		}
 	}
 
+	private String sessionStartedText() {
+		return "\uD83D\uDFE2 Session Running";
+	}
+
+	private String sessionPausedText() {
+		return "\uD83D\uDFE0 Session Paused";
+	}
+
 	private String getTokenText(Token token) {
 		String tokenInfo = "";
 		if (token.isAutoExtract()) {
@@ -207,13 +219,16 @@ public class StatusPanel extends JPanel {
 				value = token.getValue();
 			}
 			if (token.isFromToString() || token.isAutoExtract()) {
-				tokenValue = "Value: <code style='color:green'>" + value.replace("<", "&lt;") + "</code>";
+				tokenValue = "Value: <code style='color:" + ThemeHelper.getHtmlStatusColor("green") + "'>"
+						+ value.replace("<", "&lt;") + "</code>";
 			} else {
-				tokenValue = "Value: <code style='color:blue'>" + value.replace("<", "&lt;") + "</code>";
+				tokenValue = "Value: <code style='color:" + ThemeHelper.getHtmlStatusColor("blue") + "'>"
+						+ value.replace("<", "&lt;") + "</code>";
 			}
 		}
 		if (token.isRemove()) {
-			tokenValue = "Value: <code style='color:red'>[Remove Parameter]</code>";
+			tokenValue = "Value: <code style='color:" + ThemeHelper.getHtmlStatusColor("red")
+					+ "'>[Remove Parameter]</code>";
 		}
 		return "<html><p style='width:500px'><strong>" + token.getName().replace("<", "&lt;").replace("\n", "<br>")
 				+ "</strong> (" + tokenInfo + ")</p> <p style='width:500px'>" + tokenValue.replace("\n", "<br>")
@@ -278,7 +293,7 @@ public class StatusPanel extends JPanel {
 		Runnable increment = () -> {
 			amountOfFilteredRequests++;
 			amountOfFilteredRequestsLabel.setText("Amount of Filtered Requests: " + amountOfFilteredRequests);
-			GenericHelper.uiUpdateAnimation(amountOfFilteredRequestsLabel, Color.RED);
+			GenericHelper.uiUpdateAnimation(amountOfFilteredRequestsLabel, ThemeHelper.getStatusForegroundColor("red"));
 		};
 		if (SwingUtilities.isEventDispatchThread()) {
 			increment.run();
@@ -295,7 +310,7 @@ public class StatusPanel extends JPanel {
 			}
 			tokenLabel.putClientProperty("html.disable", null);
 			tokenLabel.setText(getTokenText(token));
-			GenericHelper.uiUpdateAnimation(tokenLabel, new Color(0, 153, 0));
+			GenericHelper.uiUpdateAnimation(tokenLabel, ThemeHelper.getStatusForegroundColor("green"));
 			if (token.getValue() != null) {
 				if (refreshButtonMap.get(token.getName()) != null) {
 					refreshButtonMap.get(token.getName()).setEnabled(true);
@@ -309,6 +324,27 @@ public class StatusPanel extends JPanel {
 			update.run();
 		} else {
 			SwingUtilities.invokeLater(update);
+		}
+	}
+
+	@Override
+	public void refreshTheme() {
+		refreshIcon = IconLoader.getIcon("refresh.png");
+		eraseIcon = IconLoader.getIcon("erase.png");
+		if (onOffButton != null) {
+			onOffButton.setText(running ? sessionStartedText() : sessionPausedText());
+		}
+		for (JButton button : refreshButtonMap.values()) {
+			button.setIcon(refreshIcon);
+		}
+		for (JButton button : eraseButtonMap.values()) {
+			button.setIcon(eraseIcon);
+		}
+		for (Map.Entry<String, Token> entry : tokenMap.entrySet()) {
+			JLabel tokenLabel = tokenLabelMap.get(entry.getKey());
+			if (tokenLabel != null) {
+				tokenLabel.setText(getTokenText(entry.getValue()));
+			}
 		}
 	}
 }
