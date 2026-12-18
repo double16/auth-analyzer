@@ -5,9 +5,11 @@ import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JSplitPane;
 import javax.swing.border.EmptyBorder;
+
 import com.protect7.authanalyzer.controller.ContextMenuController;
 
 import burp.AuthAnalyzerExtension;
+import burp.api.montoya.core.Registration;
 
 public class MainPanel extends JPanel {
 
@@ -15,6 +17,7 @@ public class MainPanel extends JPanel {
 	private final ConfigurationPanel configurationPanel;
 	private final JSplitPane splitPane;
 	private final CenterPanel centerPanel;
+	private final Registration contextMenuRegistration;
 
 	public MainPanel() {
 		setLayout(new BorderLayout(10, 10));
@@ -26,7 +29,7 @@ public class MainPanel extends JPanel {
 		splitPane = new JSplitPane(JSplitPane.VERTICAL_SPLIT, scrollPane, centerPanel);
 		splitPane.setDividerSize(5);
 		add(splitPane, BorderLayout.CENTER);
-		AuthAnalyzerExtension.api.userInterface()
+		contextMenuRegistration = AuthAnalyzerExtension.api.userInterface()
 				.registerContextMenuItemsProvider(new ContextMenuController(configurationPanel));
 		configurationPanel.loadAutoStoredData();
 	}
@@ -48,5 +51,9 @@ public class MainPanel extends JPanel {
 
 	public ConfigurationPanel getConfigurationPanel() {
 		return configurationPanel;
+	}
+
+	public Registration getContextMenuRegistration() {
+		return contextMenuRegistration;
 	}
 }

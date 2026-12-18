@@ -2,8 +2,11 @@ package com.protect7.authanalyzer.entities;
 
 import java.net.URI;
 
-import java.util.ArrayList;
-import java.util.HashMap;
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 import com.google.gson.ExclusionStrategy;
 import com.google.gson.FieldAttributes;
 import com.protect7.authanalyzer.gui.entity.StatusPanel;
@@ -19,22 +22,22 @@ public class Session {
 	// Can be updated from the GUI thread (e.g. PwnFox auto session) while requests
 	// are processed
 	private volatile String headersToReplace;
-	private String headersToRemove;
-	private boolean removeHeaders;
-	private boolean filterRequestsWithSameHeader;
-	private boolean restrictToScope = false;
-	private boolean testCors = false;
-	private URI scopeUrl;
-	private int tabbedPaneRequestIndex;
-	private int tabbedPaneResponseIndex;
-	private final HashMap<Integer, AnalyzerRequestResponse> requestResponseMap = new HashMap<>();
-	private ArrayList<Token> tokens = new ArrayList<>();
-	private ArrayList<MatchAndReplace> matchAndReplaceList = new ArrayList<>();
+	private volatile String headersToRemove;
+	private volatile boolean removeHeaders;
+	private volatile boolean filterRequestsWithSameHeader;
+	private volatile boolean restrictToScope = false;
+	private volatile boolean testCors = false;
+	private volatile URI scopeUrl;
+	private volatile int tabbedPaneRequestIndex;
+	private volatile int tabbedPaneResponseIndex;
+	private final Map<Integer, AnalyzerRequestResponse> requestResponseMap = new ConcurrentHashMap<>();
+	private volatile List<Token> tokens = new CopyOnWriteArrayList<>();
+	private volatile List<MatchAndReplace> matchAndReplaceList = new CopyOnWriteArrayList<>();
 	private final StatusPanel statusPanel;
 
 	public Session(String name, String headersToReplace, boolean removeHeaders, String headersToRemove,
 			boolean filterRequestsWithSameHeader, boolean restrictToScope, URI scopeUrl, boolean testCors,
-			ArrayList<Token> tokens, ArrayList<MatchAndReplace> matchAndReplaceList, StatusPanel statusPanel) {
+			List<Token> tokens, List<MatchAndReplace> matchAndReplaceList, StatusPanel statusPanel) {
 		this.name = name;
 		this.removeHeaders = removeHeaders;
 		this.headersToReplace = headersToReplace;
@@ -44,7 +47,7 @@ public class Session {
 		this.headersToRemove = headersToRemove;
 		this.setScopeUrl(scopeUrl);
 		this.setTokens(tokens);
-		this.matchAndReplaceList = matchAndReplaceList;
+		this.setMatchAndReplaceList(matchAndReplaceList);
 		this.statusPanel = statusPanel;
 	}
 
@@ -60,7 +63,7 @@ public class Session {
 		this.headersToReplace = headersToReplace;
 	}
 
-	public HashMap<Integer, AnalyzerRequestResponse> getRequestResponseMap() {
+	public Map<Integer, AnalyzerRequestResponse> getRequestResponseMap() {
 		return requestResponseMap;
 	}
 
@@ -100,12 +103,12 @@ public class Session {
 		return statusPanel;
 	}
 
-	public ArrayList<Token> getTokens() {
-		return tokens;
+	public List<Token> getTokens() {
+		return Collections.unmodifiableList(tokens);
 	}
 
-	public void setTokens(ArrayList<Token> tokens) {
-		this.tokens = tokens;
+	public void setTokens(List<Token> tokens) {
+		this.tokens = tokens == null ? new CopyOnWriteArrayList<>() : new CopyOnWriteArrayList<>(tokens);
 	}
 
 	public ExclusionStrategy getExclusionStrategy() {
@@ -185,11 +188,13 @@ public class Session {
 		this.testCors = testCors;
 	}
 
-	public ArrayList<MatchAndReplace> getMatchAndReplaceList() {
-		return matchAndReplaceList;
+	public List<MatchAndReplace> getMatchAndReplaceList() {
+		return Collections.unmodifiableList(matchAndReplaceList);
 	}
 
-	public void setMatchAndReplaceList(ArrayList<MatchAndReplace> matchAndReplaceList) {
-		this.matchAndReplaceList = matchAndReplaceList;
+	public void setMatchAndReplaceList(List<MatchAndReplace> matchAndReplaceList) {
+		this.matchAndReplaceList = matchAndReplaceList == null
+				? new CopyOnWriteArrayList<>()
+				: new CopyOnWriteArrayList<>(matchAndReplaceList);
 	}
 }

@@ -1,9 +1,10 @@
 package com.protect7.authanalyzer.util;
 
+import java.awt.Component;
 import java.io.StringReader;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
@@ -57,22 +58,32 @@ public class RequestModifHelper {
 				}
 			}
 		}
+		Map<String, List<String>> headersByKey = new LinkedHashMap<>();
 		for (String headerToReplace : getHeaderToReplaceList(session)) {
 			int keyIndex = headerToReplace.indexOf(":");
 			if (keyIndex != -1) {
 				String headerKey = headerToReplace.substring(0, keyIndex + 1);
-				boolean headerReplaced = false;
-				for (int i = 0; i < headers.size(); i++) {
-					if (headers.get(i).startsWith(headerKey)) {
-						headers.set(i, headerToReplace);
-						headerReplaced = true;
-						break;
-					}
+				headersByKey.computeIfAbsent(headerKey, key -> new ArrayList<>()).add(headerToReplace);
+			}
+		}
+		// Every configured line is applied: matching existing headers are replaced
+		// in order, and any remaining lines are appended (a given key can occur more
+		// than once, e.g. multiple cookie-style headers)
+		for (Map.Entry<String, List<String>> entry : headersByKey.entrySet()) {
+			String headerKey = entry.getKey();
+			List<String> lines = entry.getValue();
+			List<Integer> existingIndices = new ArrayList<>();
+			for (int i = 0; i < headers.size(); i++) {
+				if (headers.get(i).startsWith(headerKey)) {
+					existingIndices.add(i);
 				}
-				// Set new header if it not occurs
-				if (!headerReplaced) {
-					headers.add(headerToReplace);
-				}
+			}
+			int replacementCount = Math.min(existingIndices.size(), lines.size());
+			for (int j = 0; j < replacementCount; j++) {
+				headers.set(existingIndices.get(j), lines.get(j));
+			}
+			for (int j = replacementCount; j < lines.size(); j++) {
+				headers.add(lines.get(j));
 			}
 		}
 		return headers;
@@ -126,11 +137,12 @@ public class RequestModifHelper {
 				}
 				if (startIndex1 != -1) {
 					startIndex1 = startIndex1 + urlPathParameter.length();
-					int endIndex1 = pathHeader.indexOf(";", startIndex1);
-					if (endIndex1 == -1) {
-						// Path Header was divided at '?' therefore endIndex is end of string of path
-						// header
-						endIndex1 = pathHeader.length();
+					int endIndex1 = pathHeader.length();
+					for (String delim : new String[]{"/", " ", ";"}) {
+						int delimIndex = pathHeader.indexOf(delim, startIndex1);
+						if (delimIndex != -1 && delimIndex < endIndex1) {
+							endIndex1 = delimIndex;
+						}
 					}
 					pathHeader = pathHeader.substring(0, startIndex1) + token.getValue()
 							+ pathHeader.substring(endIndex1);
@@ -149,43 +161,27 @@ public class RequestModifHelper {
 		}
 	}
 
-	private static ArrayList<String> getHeaderToReplaceList(Session session) {
-		HashMap<String, String> headerToReplaceMap = new HashMap<>();
+	private static List<String> getHeaderToReplaceList(Session session) {
 		String[] headersToReplace = session.getHeadersToReplace().replace("\r", "").split("\n");
+		List<String> headerToReplaceList = new ArrayList<>();
 		for (String headerToReplace : headersToReplace) {
 			String[] headerKeyValuePair = headerToReplace.split(":");
-			if (headerKeyValuePair.length > 1) {
-				headerToReplaceMap.put(headerKeyValuePair[0], headerToReplace);
+			if (headerKeyValuePair.length <= 1) {
+				continue;
 			}
-		}
-
-		for (String headerToReplace : headersToReplace) {
-			String[] headerKeyValuePair = headerToReplace.split(":");
-			if (headerKeyValuePair.length > 1) {
-				String headerKey = headerKeyValuePair[0];
-				for (Token token : session.getTokens()) {
-					if (headerToReplace.contains(token.getHeaderInsertionPointName())) {
-						int startIndex = headerToReplace.indexOf(token.getHeaderInsertionPointName());
-						int endIndex = headerToReplace.indexOf(Globals.INSERTION_POINT_IDENTIFIER,
-								startIndex + Globals.INSERTION_POINT_IDENTIFIER.length())
-								+ Globals.INSERTION_POINT_IDENTIFIER.length();
-						if (startIndex != -1) {
-							if (token.getValue() != null) {
-								headerToReplace = headerToReplace.substring(0, startIndex) + token.getValue()
-										+ headerToReplace.substring(endIndex);
-								headerToReplaceMap.put(headerKey, headerToReplace);
-							}
-						}
+			for (Token token : session.getTokens()) {
+				if (headerToReplace.contains(token.getHeaderInsertionPointName())) {
+					int startIndex = headerToReplace.indexOf(token.getHeaderInsertionPointName());
+					int endIndex = headerToReplace.indexOf(Globals.INSERTION_POINT_IDENTIFIER,
+							startIndex + Globals.INSERTION_POINT_IDENTIFIER.length())
+							+ Globals.INSERTION_POINT_IDENTIFIER.length();
+					if (startIndex != -1 && token.getValue() != null) {
+						headerToReplace = headerToReplace.substring(0, startIndex) + token.getValue()
+								+ headerToReplace.substring(endIndex);
 					}
 				}
-				if (!headerToReplaceMap.containsKey(headerKey)) {
-					headerToReplaceMap.put(headerKey, headerToReplace);
-				}
 			}
-		}
-		ArrayList<String> headerToReplaceList = new ArrayList<>();
-		for (String headerKey : headerToReplaceMap.keySet()) {
-			headerToReplaceList.add(headerToReplaceMap.get(headerKey));
+			headerToReplaceList.add(headerToReplace);
 		}
 		return headerToReplaceList;
 	}
@@ -206,6 +202,23 @@ public class RequestModifHelper {
 		return request;
 	}
 
+	private static String replaceAll(String text, String match, String replace) {
+		if (match.isEmpty()) {
+			return text;
+		}
+		StringBuilder result = new StringBuilder(text.length() + replace.length());
+		int lastIndex = 0;
+		int matchIndex = text.indexOf(match, lastIndex);
+		while (matchIndex != -1) {
+			result.append(text, lastIndex, matchIndex);
+			result.append(replace);
+			lastIndex = matchIndex + match.length();
+			matchIndex = text.indexOf(match, lastIndex);
+		}
+		result.append(text.substring(lastIndex));
+		return result.toString();
+	}
+
 	private static String applyMatchesAndReplaces(Session session, HttpRequest request) {
 		if (!session.getMatchAndReplaceList().isEmpty()) {
 			try {
@@ -220,13 +233,9 @@ public class RequestModifHelper {
 							AuthAnalyzerExtension.api.logging().logToError("Invalid Match and Replace regex \""
 									+ matchAndReplace.match() + "\": " + ex.getMessage());
 						}
-					} else {
-						int endIndex = requestAsString.indexOf(matchAndReplace.match());
-						while (endIndex != -1) {
-							requestAsString = requestAsString.substring(0, endIndex) + matchAndReplace.replace()
-									+ requestAsString.substring(endIndex + matchAndReplace.match().length());
-							endIndex = requestAsString.indexOf(matchAndReplace.match(), endIndex);
-						}
+					} else if (!matchAndReplace.match().isEmpty()) {
+						requestAsString = replaceAll(requestAsString, matchAndReplace.match(),
+								matchAndReplace.replace());
 					}
 				}
 				return requestAsString;
@@ -295,7 +304,7 @@ public class RequestModifHelper {
 								+ "Enter Parameter Value<br>Session: " + session.getName() + "<br>Parameter Name: "
 								+ token.getName() + "<br>" + "Parameter Location: " + paramLocation + "<br></html>");
 						message.putClientProperty("html.disable", null);
-						String paramValue = JOptionPane.showInputDialog(session.getStatusPanel(), message);
+						String paramValue = showInputDialogOnEDT(session.getStatusPanel(), message);
 						token.setValue(paramValue);
 						session.getStatusPanel().updateTokenStatus(token);
 					}
@@ -327,6 +336,9 @@ public class RequestModifHelper {
 			}
 		}
 		if (!tokenExists && token.isAddIfNotExists()) {
+			if (token.doReplaceAtLocation(TokenLocation.COOKIE)) {
+				return getModifiedCookieRequest(modifiedRequest, token);
+			}
 			// Check type
 			ContentType requestType = request.contentType();
 			HttpParameterType parameterType = HttpParameterType.URL;
@@ -423,6 +435,20 @@ public class RequestModifHelper {
 		return HttpRequest.httpRequest(request.httpService(), ByteArray.byteArray(messageBytes));
 	}
 
+	private static String showInputDialogOnEDT(Component parent, JLabel message) {
+		if (java.awt.EventQueue.isDispatchThread()) {
+			return JOptionPane.showInputDialog(parent, message);
+		}
+		String[] result = new String[1];
+		try {
+			java.awt.EventQueue.invokeAndWait(() -> result[0] = JOptionPane.showInputDialog(parent, message));
+		} catch (Exception e) {
+			AuthAnalyzerExtension.api.logging().logToError("Could not show prompt-for-input dialog: " + e.getMessage());
+			return null;
+		}
+		return result[0];
+	}
+
 	private static HttpRequest getModifiedJsonRequest(HttpRequest request, Token token) {
 		if (!token.isRemove() && token.getValue() == null) {
 			return request;
@@ -447,12 +473,10 @@ public class RequestModifHelper {
 	}
 
 	private static boolean modifyJsonTokenValue(JsonElement jsonElement, Token token) {
+		boolean modified = false;
 		if (jsonElement.isJsonObject()) {
 			JsonObject jsonObject = jsonElement.getAsJsonObject();
-			for (Map.Entry<String, JsonElement> entry : jsonObject.entrySet()) {
-				if (entry.getValue().isJsonArray() || entry.getValue().isJsonObject()) {
-					modifyJsonTokenValue(entry.getValue(), token);
-				}
+			for (Map.Entry<String, JsonElement> entry : new ArrayList<>(jsonObject.entrySet())) {
 				if (entry.getValue().isJsonPrimitive()) {
 					if (entry.getKey().equals(token.getName()) || (!token.isCaseSensitiveTokenName()
 							&& entry.getKey().equalsIgnoreCase(token.getName()))) {
@@ -461,17 +485,23 @@ public class RequestModifHelper {
 						} else {
 							putJsonValue(jsonObject, entry.getKey(), token);
 						}
-						return true;
+						modified = true;
+					}
+				} else if (entry.getValue().isJsonArray() || entry.getValue().isJsonObject()) {
+					if (modifyJsonTokenValue(entry.getValue(), token)) {
+						modified = true;
 					}
 				}
 			}
+			return modified;
 		}
 		if (jsonElement.isJsonArray()) {
 			for (JsonElement arrayJsonEl : jsonElement.getAsJsonArray()) {
-				if (arrayJsonEl.isJsonObject()) {
-					modifyJsonTokenValue(arrayJsonEl.getAsJsonObject(), token);
+				if (modifyJsonTokenValue(arrayJsonEl, token)) {
+					modified = true;
 				}
 			}
+			return modified;
 		}
 		return false;
 	}
