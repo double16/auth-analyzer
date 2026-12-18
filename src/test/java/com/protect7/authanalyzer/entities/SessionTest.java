@@ -106,6 +106,20 @@ public class SessionTest extends AbstractTest {
 	}
 
 	@Test
+	public void setTokensWithNullReplacesWithEmptyList() {
+		Session session = makeSession("s");
+		session.setTokens(null);
+		assertTrue(session.getTokens().isEmpty());
+	}
+
+	@Test
+	public void setMatchAndReplaceListWithNullReplacesWithEmptyList() {
+		Session session = makeSession("s");
+		session.setMatchAndReplaceList(null);
+		assertTrue(session.getMatchAndReplaceList().isEmpty());
+	}
+
+	@Test
 	public void matchAndReplaceListAreDefensivelyCopiedAndUnmodifiable() {
 		ArrayList<MatchAndReplace> rules = new ArrayList<>();
 		rules.add(new MatchAndReplace("a", "b", false));

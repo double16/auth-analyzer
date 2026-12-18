@@ -4,7 +4,7 @@ import java.awt.Component;
 import java.io.StringReader;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
@@ -58,22 +58,32 @@ public class RequestModifHelper {
 				}
 			}
 		}
+		Map<String, List<String>> headersByKey = new LinkedHashMap<>();
 		for (String headerToReplace : getHeaderToReplaceList(session)) {
 			int keyIndex = headerToReplace.indexOf(":");
 			if (keyIndex != -1) {
 				String headerKey = headerToReplace.substring(0, keyIndex + 1);
-				boolean headerReplaced = false;
-				for (int i = 0; i < headers.size(); i++) {
-					if (headers.get(i).startsWith(headerKey)) {
-						headers.set(i, headerToReplace);
-						headerReplaced = true;
-						break;
-					}
+				headersByKey.computeIfAbsent(headerKey, key -> new ArrayList<>()).add(headerToReplace);
+			}
+		}
+		// Every configured line is applied: matching existing headers are replaced
+		// in order, and any remaining lines are appended (a given key can occur more
+		// than once, e.g. multiple cookie-style headers)
+		for (Map.Entry<String, List<String>> entry : headersByKey.entrySet()) {
+			String headerKey = entry.getKey();
+			List<String> lines = entry.getValue();
+			List<Integer> existingIndices = new ArrayList<>();
+			for (int i = 0; i < headers.size(); i++) {
+				if (headers.get(i).startsWith(headerKey)) {
+					existingIndices.add(i);
 				}
-				// Set new header if it not occurs
-				if (!headerReplaced) {
-					headers.add(headerToReplace);
-				}
+			}
+			int replacementCount = Math.min(existingIndices.size(), lines.size());
+			for (int j = 0; j < replacementCount; j++) {
+				headers.set(existingIndices.get(j), lines.get(j));
+			}
+			for (int j = replacementCount; j < lines.size(); j++) {
+				headers.add(lines.get(j));
 			}
 		}
 		return headers;
@@ -150,43 +160,27 @@ public class RequestModifHelper {
 		}
 	}
 
-	private static ArrayList<String> getHeaderToReplaceList(Session session) {
-		HashMap<String, String> headerToReplaceMap = new HashMap<>();
+	private static List<String> getHeaderToReplaceList(Session session) {
 		String[] headersToReplace = session.getHeadersToReplace().replace("\r", "").split("\n");
+		List<String> headerToReplaceList = new ArrayList<>();
 		for (String headerToReplace : headersToReplace) {
 			String[] headerKeyValuePair = headerToReplace.split(":");
-			if (headerKeyValuePair.length > 1) {
-				headerToReplaceMap.put(headerKeyValuePair[0], headerToReplace);
+			if (headerKeyValuePair.length <= 1) {
+				continue;
 			}
-		}
-
-		for (String headerToReplace : headersToReplace) {
-			String[] headerKeyValuePair = headerToReplace.split(":");
-			if (headerKeyValuePair.length > 1) {
-				String headerKey = headerKeyValuePair[0];
-				for (Token token : session.getTokens()) {
-					if (headerToReplace.contains(token.getHeaderInsertionPointName())) {
-						int startIndex = headerToReplace.indexOf(token.getHeaderInsertionPointName());
-						int endIndex = headerToReplace.indexOf(Globals.INSERTION_POINT_IDENTIFIER,
-								startIndex + Globals.INSERTION_POINT_IDENTIFIER.length())
-								+ Globals.INSERTION_POINT_IDENTIFIER.length();
-						if (startIndex != -1) {
-							if (token.getValue() != null) {
-								headerToReplace = headerToReplace.substring(0, startIndex) + token.getValue()
-										+ headerToReplace.substring(endIndex);
-								headerToReplaceMap.put(headerKey, headerToReplace);
-							}
-						}
+			for (Token token : session.getTokens()) {
+				if (headerToReplace.contains(token.getHeaderInsertionPointName())) {
+					int startIndex = headerToReplace.indexOf(token.getHeaderInsertionPointName());
+					int endIndex = headerToReplace.indexOf(Globals.INSERTION_POINT_IDENTIFIER,
+							startIndex + Globals.INSERTION_POINT_IDENTIFIER.length())
+							+ Globals.INSERTION_POINT_IDENTIFIER.length();
+					if (startIndex != -1 && token.getValue() != null) {
+						headerToReplace = headerToReplace.substring(0, startIndex) + token.getValue()
+								+ headerToReplace.substring(endIndex);
 					}
 				}
-				if (!headerToReplaceMap.containsKey(headerKey)) {
-					headerToReplaceMap.put(headerKey, headerToReplace);
-				}
 			}
-		}
-		ArrayList<String> headerToReplaceList = new ArrayList<>();
-		for (String headerKey : headerToReplaceMap.keySet()) {
-			headerToReplaceList.add(headerToReplaceMap.get(headerKey));
+			headerToReplaceList.add(headerToReplace);
 		}
 		return headerToReplaceList;
 	}

@@ -51,6 +51,36 @@ public class RequestModifHelperTest extends AbstractTest {
 	}
 
 	@Test
+	public void getModifiedHeadersKeepsDuplicateKeyedLines() {
+		Session session = makeSession("s", new ArrayList<>(), new ArrayList<>());
+		session.setHeadersToReplace("Cookie: a=1\nCookie: b=2");
+
+		List<String> lines = new ArrayList<>();
+		lines.add("GET / HTTP/1.1");
+		lines.add("Cookie: session=original");
+
+		List<String> modified = RequestModifHelper.getModifiedHeaders(lines, session);
+		assertEquals(3, modified.size());
+		assertEquals("GET / HTTP/1.1", modified.get(0));
+		assertEquals("Cookie: a=1", modified.get(1));
+		assertEquals("Cookie: b=2", modified.get(2));
+	}
+
+	@Test
+	public void getModifiedHeadersAppendsDuplicateLinesWhenKeyMissing() {
+		Session session = makeSession("s", new ArrayList<>(), new ArrayList<>());
+		session.setHeadersToReplace("Cookie: a=1\nCookie: b=2");
+
+		List<String> lines = new ArrayList<>();
+		lines.add("GET / HTTP/1.1");
+
+		List<String> modified = RequestModifHelper.getModifiedHeaders(lines, session);
+		assertEquals(3, modified.size());
+		assertEquals("Cookie: a=1", modified.get(1));
+		assertEquals("Cookie: b=2", modified.get(2));
+	}
+
+	@Test
 	public void getModifiedHeadersReplacesInsertedHeader() {
 		Session session = makeSession("s", new ArrayList<>(), new ArrayList<>());
 		String headersToReplace = "X-Test: $$mytoken$$";
@@ -419,7 +449,9 @@ public class RequestModifHelperTest extends AbstractTest {
 		lines.add("X-Test: old");
 
 		List<String> modified = RequestModifHelper.getModifiedHeaders(lines, session);
-		assertEquals("X-Test: b", modified.get(1));
+		assertEquals(3, modified.size());
+		assertEquals("X-Test: a", modified.get(1));
+		assertEquals("X-Test: b", modified.get(2));
 	}
 
 	@Test

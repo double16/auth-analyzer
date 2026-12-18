@@ -7,6 +7,13 @@
 
 ## Fixes
 
+- Fix `From To String` tokens keeping the "Static Value" placeholder/tooltip after being applied.
+- Fix `StatusPanel` leaking stale token labels/buttons across re-`init` calls (token/status maps now reset each `init`).
+- Fix data export crashing on rows without a session response or empty column sets (and leaking file handles).
+- Fix duplicate header keys (e.g. multiple cookie-style headers) silently dropping every line but the last when building modified requests.
+- Fix table cells throwing a NullPointerException when a session has no response for a row (columns now render blank).
+- Fix loading a malformed setup file wiping all session tabs (setup now parses and validates fully before any UI change).
+- Make configuration state thread-safe (session/filter lists are CopyOnWriteArrayList; mutable fields are volatile).
 - Fix parameters with values longer than ~420 characters failing to be replaced in cookies by handling custom cookie parameters manually.
 - Fix cookie parameters being dropped on removal by handling cookie removal manually.
 - Fix exported report file keeping a mismatched extension when export format and chosen filename disagree (e.g. HTML export with a `.xml` filename).

@@ -39,6 +39,9 @@ public class StatusPanel extends JPanel {
 
 	public void init(Session session) {
 		removeAll();
+		tokenLabelMap.clear();
+		refreshButtonMap.clear();
+		eraseButtonMap.clear();
 		amountOfFilteredRequests = 0;
 		setLayout(new GridBagLayout());
 		GridBagConstraints c = new GridBagConstraints();

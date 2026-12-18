@@ -1,6 +1,7 @@
 package com.protect7.authanalyzer.util;
 
-import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -23,18 +24,18 @@ public class CurrentConfig {
 	// private final String[] patternsDynamic = {"viewstate", "eventvalidation"};
 	private final int POOL_SIZE_MIN = 1;
 	private final RequestController requestController = new RequestController();
-	private ThreadPoolExecutor analyzerThreadExecutor = (ThreadPoolExecutor) Executors
+	private volatile ThreadPoolExecutor analyzerThreadExecutor = (ThreadPoolExecutor) Executors
 			.newFixedThreadPool(POOL_SIZE_MIN);
-	private ArrayList<RequestFilter> requestFilterList = new ArrayList<>();
-	private ArrayList<Session> sessions = new ArrayList<>();
-	private RequestTableModel tableModel = null;
-	private boolean running = false;
-	private boolean dropOriginal = false;
+	private final CopyOnWriteArrayList<RequestFilter> requestFilterList = new CopyOnWriteArrayList<>();
+	private final CopyOnWriteArrayList<Session> sessions = new CopyOnWriteArrayList<>();
+	private volatile RequestTableModel tableModel = null;
+	private volatile boolean running = false;
+	private volatile boolean dropOriginal = false;
 	private final AtomicInteger mapId = new AtomicInteger(0);
-	private boolean respectResponseCodeForSameStatus = true;
-	private boolean respectResponseCodeForSimilarStatus = true;
-	private int deviationForSimilarStatus = 5;
-	private long delayBetweenRequestsInMilliseconds = 0;
+	private volatile boolean respectResponseCodeForSameStatus = true;
+	private volatile boolean respectResponseCodeForSimilarStatus = true;
+	private volatile int deviationForSimilarStatus = 5;
+	private volatile long delayBetweenRequestsInMilliseconds = 0;
 
 	private CurrentConfig() {
 	}
@@ -99,7 +100,7 @@ public class CurrentConfig {
 		return false;
 	}
 
-	public ArrayList<RequestFilter> getRequestFilterList() {
+	public List<RequestFilter> getRequestFilterList() {
 		return requestFilterList;
 	}
 
@@ -107,7 +108,7 @@ public class CurrentConfig {
 		return requestFilterList.get(index);
 	}
 
-	public ArrayList<Session> getSessions() {
+	public List<Session> getSessions() {
 		return sessions;
 	}
 

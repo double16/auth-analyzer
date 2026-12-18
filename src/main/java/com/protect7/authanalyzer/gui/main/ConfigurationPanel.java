@@ -7,10 +7,10 @@ import java.awt.Insets;
 import java.io.File;
 import java.io.FileWriter;
 import java.io.Serial;
-import java.lang.reflect.Type;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Scanner;
 import javax.swing.BorderFactory;
 import javax.swing.BoxLayout;
@@ -22,12 +22,11 @@ import javax.swing.JPanel;
 import javax.swing.JToggleButton;
 import javax.swing.border.CompoundBorder;
 import javax.swing.border.EmptyBorder;
-import com.google.gson.Gson;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
-import com.google.gson.reflect.TypeToken;
+import com.google.gson.JsonSyntaxException;
 import com.protect7.authanalyzer.entities.AutoExtractLocation;
 import com.protect7.authanalyzer.entities.FromToExtractLocation;
 import com.protect7.authanalyzer.entities.MatchAndReplace;
@@ -291,7 +290,6 @@ public class ConfigurationPanel extends JPanel {
 							jsonString.append(scanner.nextLine());
 						}
 						scanner.close();
-						sessionTabbedPane.removeAll();
 						loadSetup(jsonString.toString());
 						mainPanel.updateDividerLocation();
 						JOptionPane.showMessageDialog(this, "Setup successfully loaded");
@@ -582,117 +580,336 @@ public class ConfigurationPanel extends JPanel {
 		}
 	}
 
-	private void loadSetup(String jsonString) {
+	private record TokenSnapshot(String name, EnumSet<TokenLocation> tokenLocationSet,
+			EnumSet<AutoExtractLocation> autoExtractLocationSet,
+			EnumSet<FromToExtractLocation> fromToExtractLocationSet, Boolean addIfNotExists, Boolean urlEncoded,
+			Boolean caseSensitiveTokenName, boolean remove, boolean autoExtract, boolean staticValue,
+			boolean fromToString, boolean promptForInput, String extractName, String grepFromString,
+			String grepToString, String value) {
+	}
+
+	private record SessionSnapshot(String name, String headersToReplace, boolean filterRequestsWithSameHeader,
+			Boolean removeHeaders, String headersToRemove, Boolean restrictToScope, String scopeUrl, Boolean testCors,
+			List<MatchAndReplace> matchAndReplaceList, List<TokenSnapshot> tokens) {
+	}
+
+	private record FilterSnapshot(int filterIndex, boolean isSelected, String[] stringLiterals) {
+	}
+
+	private record SetupSnapshot(List<SessionSnapshot> sessions, List<FilterSnapshot> filters) {
+	}
+
+	void loadSetup(String jsonString) {
+		SetupSnapshot snapshot = parseSetupSnapshot(jsonString);
 		sessionPanelMap.clear();
 		sessionTabbedPane.removeAll();
-		// Load Sessions
-		JsonArray storedSessionsArray = JsonParser.parseString(jsonString).getAsJsonObject().get("sessions")
-				.getAsJsonArray();
-		for (JsonElement sessionEl : storedSessionsArray) {
-			JsonObject sessionObject = sessionEl.getAsJsonObject();
-			String sessionName = sessionObject.get("name").getAsString();
-			SessionPanel sessionPanel = new SessionPanel(sessionName, mainPanel);
-			sessionPanel.setHeadersToReplaceText(sessionObject.get("headersToReplace").getAsString());
-			sessionPanel
-					.setFilterRequestsWithSameHeader(sessionObject.get("filterRequestsWithSameHeader").getAsBoolean());
-			if (sessionObject.get("removeHeaders") != null) {
-				sessionPanel.setRemoveHeaders(sessionObject.get("removeHeaders").getAsBoolean());
-			}
-			if (sessionObject.get("headersToRemove") != null) {
-				sessionPanel.setHeadersToRemoveText(sessionObject.get("headersToRemove").getAsString());
-			}
-			if (sessionObject.get("restrictToScope") != null) {
-				sessionPanel.setRestrictToScope(sessionObject.get("restrictToScope").getAsBoolean());
-			}
-			if (sessionObject.get("scopeUrl") != null) {
-				sessionPanel.setRestrictToScopeText(sessionObject.get("scopeUrl").getAsString());
-			}
-			if (sessionObject.get("testCors") != null) {
-				sessionPanel.setTestCors(sessionObject.get("testCors").getAsBoolean());
-			}
-			if (sessionObject.get("matchAndReplaceList") != null) {
-				JsonArray matchAndReplaceArray = sessionObject.get("matchAndReplaceList").getAsJsonArray();
-				ArrayList<MatchAndReplace> matchAndReplaceList = new ArrayList<>();
-				for (JsonElement matchAndReplaceElement : matchAndReplaceArray) {
-					JsonObject matchAndReplaceObject = matchAndReplaceElement.getAsJsonObject();
-					if (matchAndReplaceObject.get("match") != null && matchAndReplaceObject.get("replace") != null) {
-						boolean mnrRegex = matchAndReplaceObject.get("regex") != null
-								&& matchAndReplaceObject.get("regex").getAsBoolean();
-						matchAndReplaceList.add(new MatchAndReplace(matchAndReplaceObject.get("match").getAsString(),
-								matchAndReplaceObject.get("replace").getAsString(), mnrRegex));
-					}
-				}
-				sessionPanel.setMatchAndReplaceList(matchAndReplaceList);
-			}
-			JsonArray tokenArray = sessionObject.get("tokens").getAsJsonArray();
-			for (JsonElement tokenElement : tokenArray) {
-				JsonObject tokenObject = tokenElement.getAsJsonObject();
-				// create new token panel for each token
-				TokenPanel tokenPanel = sessionPanel.addToken(tokenObject.get("name").getAsString());
-				if (tokenObject.get("tokenLocationSet") != null) {
-					Type type = new TypeToken<EnumSet<TokenLocation>>() {
-					}.getType();
-					EnumSet<TokenLocation> tokenLocationSet = new Gson().fromJson(tokenObject.get("tokenLocationSet"),
-							type);
-					tokenPanel.setTokenLocationSet(tokenLocationSet);
-				}
-				if (tokenObject.get("autoExtractLocationSet") != null) {
-					Type type = new TypeToken<EnumSet<AutoExtractLocation>>() {
-					}.getType();
-					EnumSet<AutoExtractLocation> autoExtractLocationSet = new Gson()
-							.fromJson(tokenObject.get("autoExtractLocationSet"), type);
-					tokenPanel.setAutoExtractLocationSet(autoExtractLocationSet);
-				}
-				if (tokenObject.get("fromToExtractLocationSet") != null) {
-					Type type = new TypeToken<EnumSet<FromToExtractLocation>>() {
-					}.getType();
-					EnumSet<FromToExtractLocation> fromToExtractLocationSet = new Gson()
-							.fromJson(tokenObject.get("fromToExtractLocationSet"), type);
-					tokenPanel.setFromToExtractLocationSet(fromToExtractLocationSet);
-				}
-				if (tokenObject.get("addIfNotExists") != null) {
-					tokenPanel.setAddTokenIfNotExists(tokenObject.get("addIfNotExists").getAsBoolean());
-				}
-				if (tokenObject.get("urlEncoded") != null) {
-					tokenPanel.setUrlEncoded(tokenObject.get("urlEncoded").getAsBoolean());
-				}
-				if (tokenObject.get("caseSensitiveTokenName") != null) {
-					tokenPanel.setCaseSensitiveTokenName(tokenObject.get("caseSensitiveTokenName").getAsBoolean());
-				}
-				tokenPanel.setIsRemoveToken(tokenObject.get("remove").getAsBoolean());
-				tokenPanel.setTokenValueComboBox(tokenObject.get("autoExtract").getAsBoolean(),
-						tokenObject.get("staticValue").getAsBoolean(), tokenObject.get("fromToString").getAsBoolean(),
-						tokenObject.get("promptForInput").getAsBoolean());
-				if (tokenObject.get("extractName") != null) {
-					tokenPanel.setGenericTextFieldText(tokenObject.get("extractName").getAsString());
-				} else if (tokenObject.get("grepFromString") != null && tokenObject.get("grepToString") != null) {
-					tokenPanel.setGenericTextFieldText("from [" + tokenObject.get("grepFromString").getAsString()
-							+ "] to [" + tokenObject.get("grepToString").getAsString() + "]");
-				} else if (tokenObject.get("value") != null) {
-					tokenPanel.setGenericTextFieldText(tokenObject.get("value").getAsString());
-				}
-			}
-			sessionTabbedPane.add(sessionPanel.getSessionName(), sessionPanel);
-			sessionPanelMap.put(sessionPanel.getSessionName(), sessionPanel);
-			sessionTabbedPane.setModifEnabled(true);
+		for (SessionSnapshot sessionSpec : snapshot.sessions()) {
+			addSessionPanel(sessionSpec);
 		}
+		sessionTabbedPane.setModifEnabled(true);
+		for (FilterSnapshot filterSpec : snapshot.filters()) {
+			applyFilterSnapshot(filterSpec);
+		}
+	}
 
-		// Load Filters
-		JsonArray storedFiltersArray = JsonParser.parseString(jsonString).getAsJsonObject().get("filters")
-				.getAsJsonArray();
-		for (JsonElement filterEl : storedFiltersArray) {
-			JsonObject filterObject = filterEl.getAsJsonObject();
-			RequestFilter requestFilter = config.getRequestFilterAt(filterObject.get("filterIndex").getAsInt());
-			requestFilter.setIsSelected(filterObject.get("isSelected").getAsBoolean());
-			if (filterObject.get("stringLiterals") != null) {
-				JsonArray tokenArray = filterObject.get("stringLiterals").getAsJsonArray();
-				String[] stringLiterals = new String[tokenArray.size()];
-				for (int i = 0; i < tokenArray.size(); i++) {
-					stringLiterals[i] = tokenArray.get(i).getAsString();
+	private void addSessionPanel(SessionSnapshot sessionSpec) {
+		SessionPanel sessionPanel = new SessionPanel(sessionSpec.name(), mainPanel);
+		sessionPanel.setHeadersToReplaceText(sessionSpec.headersToReplace());
+		sessionPanel.setFilterRequestsWithSameHeader(sessionSpec.filterRequestsWithSameHeader());
+		if (sessionSpec.removeHeaders() != null) {
+			sessionPanel.setRemoveHeaders(sessionSpec.removeHeaders());
+		}
+		if (sessionSpec.headersToRemove() != null) {
+			sessionPanel.setHeadersToRemoveText(sessionSpec.headersToRemove());
+		}
+		if (sessionSpec.restrictToScope() != null) {
+			sessionPanel.setRestrictToScope(sessionSpec.restrictToScope());
+		}
+		if (sessionSpec.scopeUrl() != null) {
+			sessionPanel.setRestrictToScopeText(sessionSpec.scopeUrl());
+		}
+		if (sessionSpec.testCors() != null) {
+			sessionPanel.setTestCors(sessionSpec.testCors());
+		}
+		if (sessionSpec.matchAndReplaceList() != null) {
+			sessionPanel.setMatchAndReplaceList(sessionSpec.matchAndReplaceList());
+		}
+		for (TokenSnapshot tokenSpec : sessionSpec.tokens()) {
+			addTokenPanel(sessionPanel, tokenSpec);
+		}
+		sessionTabbedPane.add(sessionPanel.getSessionName(), sessionPanel);
+		sessionPanelMap.put(sessionPanel.getSessionName(), sessionPanel);
+	}
+
+	private void addTokenPanel(SessionPanel sessionPanel, TokenSnapshot tokenSpec) {
+		TokenPanel tokenPanel = sessionPanel.addToken(tokenSpec.name());
+		if (tokenSpec.tokenLocationSet() != null) {
+			tokenPanel.setTokenLocationSet(tokenSpec.tokenLocationSet());
+		}
+		if (tokenSpec.autoExtractLocationSet() != null) {
+			tokenPanel.setAutoExtractLocationSet(tokenSpec.autoExtractLocationSet());
+		}
+		if (tokenSpec.fromToExtractLocationSet() != null) {
+			tokenPanel.setFromToExtractLocationSet(tokenSpec.fromToExtractLocationSet());
+		}
+		if (tokenSpec.addIfNotExists() != null) {
+			tokenPanel.setAddTokenIfNotExists(tokenSpec.addIfNotExists());
+		}
+		if (tokenSpec.urlEncoded() != null) {
+			tokenPanel.setUrlEncoded(tokenSpec.urlEncoded());
+		}
+		if (tokenSpec.caseSensitiveTokenName() != null) {
+			tokenPanel.setCaseSensitiveTokenName(tokenSpec.caseSensitiveTokenName());
+		}
+		tokenPanel.setIsRemoveToken(tokenSpec.remove());
+		tokenPanel.setTokenValueComboBox(tokenSpec.autoExtract(), tokenSpec.staticValue(), tokenSpec.fromToString(),
+				tokenSpec.promptForInput());
+		if (tokenSpec.extractName() != null) {
+			tokenPanel.setGenericTextFieldText(tokenSpec.extractName());
+		} else if (tokenSpec.grepFromString() != null && tokenSpec.grepToString() != null) {
+			tokenPanel.setGenericTextFieldText(
+					"from [" + tokenSpec.grepFromString() + "] to [" + tokenSpec.grepToString() + "]");
+		} else if (tokenSpec.value() != null) {
+			tokenPanel.setGenericTextFieldText(tokenSpec.value());
+		}
+	}
+
+	private void applyFilterSnapshot(FilterSnapshot filterSpec) {
+		RequestFilter requestFilter = config.getRequestFilterAt(filterSpec.filterIndex());
+		requestFilter.setIsSelected(filterSpec.isSelected());
+		if (filterSpec.stringLiterals() != null) {
+			requestFilter.setFilterStringLiterals(filterSpec.stringLiterals());
+		}
+	}
+
+	private SetupSnapshot parseSetupSnapshot(String jsonString) {
+		if (jsonString == null || jsonString.trim().isEmpty()) {
+			throw new IllegalArgumentException("Invalid setup file: file is empty");
+		}
+		JsonObject root;
+		try {
+			JsonElement parsed = JsonParser.parseString(jsonString);
+			if (parsed == null || !parsed.isJsonObject()) {
+				throw new IllegalArgumentException("Invalid setup file: expected a JSON object at the root");
+			}
+			root = parsed.getAsJsonObject();
+		} catch (JsonSyntaxException | IllegalStateException e) {
+			throw new IllegalArgumentException("Invalid setup file: not valid JSON", e);
+		}
+		JsonArray storedSessions = requireArray(root.get("sessions"), "sessions");
+		List<SessionSnapshot> sessions = new ArrayList<>();
+		for (int i = 0; i < storedSessions.size(); i++) {
+			String context = "sessions[" + i + "]";
+			sessions.add(parseSessionSnapshot(requireJsonObject(storedSessions.get(i), context), context));
+		}
+		JsonArray storedFilters = requireArray(root.get("filters"), "filters");
+		List<FilterSnapshot> filters = new ArrayList<>();
+		for (int i = 0; i < storedFilters.size(); i++) {
+			String context = "filters[" + i + "]";
+			filters.add(parseFilterSnapshot(requireJsonObject(storedFilters.get(i), context), context));
+		}
+		return new SetupSnapshot(sessions, filters);
+	}
+
+	private SessionSnapshot parseSessionSnapshot(JsonObject sessionObject, String context) {
+		String sessionName = requireString(sessionObject, "name", context);
+		String headersToReplace = requireString(sessionObject, "headersToReplace", context);
+		boolean filterRequestsWithSameHeader = requireBoolean(sessionObject, "filterRequestsWithSameHeader", context);
+		Boolean removeHeaders = optionalBoolean(sessionObject, "removeHeaders", context);
+		String headersToRemove = optionalString(sessionObject, "headersToRemove", context);
+		Boolean restrictToScope = optionalBoolean(sessionObject, "restrictToScope", context);
+		String scopeUrl = optionalString(sessionObject, "scopeUrl", context);
+		Boolean testCors = optionalBoolean(sessionObject, "testCors", context);
+		List<MatchAndReplace> matchAndReplaceList = parseMatchAndReplaceList(sessionObject.get("matchAndReplaceList"),
+				context);
+		JsonElement tokensElement = sessionObject.get("tokens");
+		if (tokensElement == null || !tokensElement.isJsonArray()) {
+			throw new IllegalArgumentException("Invalid setup file: " + context + " missing or invalid 'tokens' array");
+		}
+		JsonArray tokensArray = tokensElement.getAsJsonArray();
+		List<TokenSnapshot> tokens = new ArrayList<>();
+		for (int i = 0; i < tokensArray.size(); i++) {
+			String tokenContext = context + " tokens[" + i + "]";
+			tokens.add(parseTokenSnapshot(requireJsonObject(tokensArray.get(i), tokenContext), tokenContext));
+		}
+		return new SessionSnapshot(sessionName, headersToReplace, filterRequestsWithSameHeader, removeHeaders,
+				headersToRemove, restrictToScope, scopeUrl, testCors, matchAndReplaceList, tokens);
+	}
+
+	private List<MatchAndReplace> parseMatchAndReplaceList(JsonElement element, String context) {
+		if (element == null || element.isJsonNull()) {
+			return null;
+		}
+		if (!element.isJsonArray()) {
+			throw new IllegalArgumentException(
+					"Invalid setup file: " + context + " has invalid 'matchAndReplaceList' array");
+		}
+		List<MatchAndReplace> matchAndReplaceList = new ArrayList<>();
+		for (JsonElement entryElement : element.getAsJsonArray()) {
+			JsonObject entryObject = requireJsonObject(entryElement, context + " matchAndReplaceList entry");
+			JsonElement matchElement = entryObject.get("match");
+			JsonElement replaceElement = entryObject.get("replace");
+			if (matchElement == null || replaceElement == null) {
+				continue;
+			}
+			if (!matchElement.isJsonPrimitive() || !replaceElement.isJsonPrimitive()) {
+				throw new IllegalArgumentException("Invalid setup file: " + context
+						+ " has invalid string 'match'/'replace' in matchAndReplaceList entry");
+			}
+			Boolean regex = optionalBoolean(entryObject, "regex", context);
+			matchAndReplaceList.add(new MatchAndReplace(matchElement.getAsString(), replaceElement.getAsString(),
+					regex != null && regex));
+		}
+		return matchAndReplaceList;
+	}
+
+	private TokenSnapshot parseTokenSnapshot(JsonObject tokenObject, String context) {
+		String name = requireString(tokenObject, "name", context);
+		EnumSet<TokenLocation> tokenLocationSet = optionalEnumSet(tokenObject, "tokenLocationSet", context,
+				TokenLocation.class);
+		EnumSet<AutoExtractLocation> autoExtractLocationSet = optionalEnumSet(tokenObject, "autoExtractLocationSet",
+				context, AutoExtractLocation.class);
+		EnumSet<FromToExtractLocation> fromToExtractLocationSet = optionalEnumSet(tokenObject,
+				"fromToExtractLocationSet", context, FromToExtractLocation.class);
+		Boolean addIfNotExists = optionalBoolean(tokenObject, "addIfNotExists", context);
+		Boolean urlEncoded = optionalBoolean(tokenObject, "urlEncoded", context);
+		Boolean caseSensitiveTokenName = optionalBoolean(tokenObject, "caseSensitiveTokenName", context);
+		boolean remove = requireBoolean(tokenObject, "remove", context);
+		boolean autoExtract = requireBoolean(tokenObject, "autoExtract", context);
+		boolean staticValue = requireBoolean(tokenObject, "staticValue", context);
+		boolean fromToString = requireBoolean(tokenObject, "fromToString", context);
+		boolean promptForInput = requireBoolean(tokenObject, "promptForInput", context);
+		String extractName = optionalString(tokenObject, "extractName", context);
+		String grepFromString = optionalString(tokenObject, "grepFromString", context);
+		String grepToString = optionalString(tokenObject, "grepToString", context);
+		String value = optionalString(tokenObject, "value", context);
+		return new TokenSnapshot(name, tokenLocationSet, autoExtractLocationSet, fromToExtractLocationSet,
+				addIfNotExists, urlEncoded, caseSensitiveTokenName, remove, autoExtract, staticValue, fromToString,
+				promptForInput, extractName, grepFromString, grepToString, value);
+	}
+
+	private FilterSnapshot parseFilterSnapshot(JsonObject filterObject, String context) {
+		int filterIndex = requireInt(filterObject, "filterIndex", context);
+		boolean isSelected = requireBoolean(filterObject, "isSelected", context);
+		if (filterIndex < 0 || filterIndex >= config.getRequestFilterList().size()) {
+			throw new IllegalArgumentException(
+					"Invalid setup file: " + context + " has out-of-range filterIndex " + filterIndex);
+		}
+		String[] stringLiterals = null;
+		JsonElement literalsElement = filterObject.get("stringLiterals");
+		if (literalsElement != null && !literalsElement.isJsonNull()) {
+			if (!literalsElement.isJsonArray()) {
+				throw new IllegalArgumentException(
+						"Invalid setup file: " + context + " has invalid 'stringLiterals' array");
+			}
+			JsonArray literalsArray = literalsElement.getAsJsonArray();
+			stringLiterals = new String[literalsArray.size()];
+			for (int i = 0; i < literalsArray.size(); i++) {
+				JsonElement literalElement = literalsArray.get(i);
+				if (!isString(literalElement)) {
+					throw new IllegalArgumentException(
+							"Invalid setup file: " + context + " has invalid string literal at index " + i);
 				}
-				requestFilter.setFilterStringLiterals(stringLiterals);
+				stringLiterals[i] = literalElement.getAsString();
 			}
 		}
+		return new FilterSnapshot(filterIndex, isSelected, stringLiterals);
+	}
+
+	private static JsonObject requireJsonObject(JsonElement element, String context) {
+		if (element == null || !element.isJsonObject()) {
+			throw new IllegalArgumentException("Invalid setup file: " + context + " must be a JSON object");
+		}
+		return element.getAsJsonObject();
+	}
+
+	private static JsonArray requireArray(JsonElement element, String field) {
+		if (element == null || !element.isJsonArray()) {
+			throw new IllegalArgumentException("Invalid setup file: missing or invalid '" + field + "' array");
+		}
+		return element.getAsJsonArray();
+	}
+
+	private static boolean isString(JsonElement element) {
+		return element != null && element.isJsonPrimitive() && element.getAsJsonPrimitive().isString();
+	}
+
+	private static String requireString(JsonObject object, String field, String context) {
+		JsonElement element = object.get(field);
+		if (!isString(element)) {
+			throw new IllegalArgumentException(
+					"Invalid setup file: " + context + " missing or invalid string field '" + field + "'");
+		}
+		return element.getAsString();
+	}
+
+	private static String optionalString(JsonObject object, String field, String context) {
+		JsonElement element = object.get(field);
+		if (element == null || element.isJsonNull()) {
+			return null;
+		}
+		if (!isString(element)) {
+			throw new IllegalArgumentException(
+					"Invalid setup file: " + context + " has invalid string field '" + field + "'");
+		}
+		return element.getAsString();
+	}
+
+	private static Boolean optionalBoolean(JsonObject object, String field, String context) {
+		JsonElement element = object.get(field);
+		if (element == null || element.isJsonNull()) {
+			return null;
+		}
+		if (!element.isJsonPrimitive() || !element.getAsJsonPrimitive().isBoolean()) {
+			throw new IllegalArgumentException(
+					"Invalid setup file: " + context + " has invalid boolean field '" + field + "'");
+		}
+		return element.getAsBoolean();
+	}
+
+	private static boolean requireBoolean(JsonObject object, String field, String context) {
+		Boolean value = optionalBoolean(object, field, context);
+		if (value == null) {
+			throw new IllegalArgumentException(
+					"Invalid setup file: " + context + " missing required boolean field '" + field + "'");
+		}
+		return value;
+	}
+
+	private static int requireInt(JsonObject object, String field, String context) {
+		JsonElement element = object.get(field);
+		if (element == null || !element.isJsonPrimitive() || !element.getAsJsonPrimitive().isNumber()) {
+			throw new IllegalArgumentException(
+					"Invalid setup file: " + context + " missing or invalid integer field '" + field + "'");
+		}
+		return element.getAsInt();
+	}
+
+	private static <E extends Enum<E>> EnumSet<E> optionalEnumSet(JsonObject object, String field, String context,
+			Class<E> enumClass) {
+		JsonElement element = object.get(field);
+		if (element == null || element.isJsonNull()) {
+			return null;
+		}
+		if (!element.isJsonArray()) {
+			throw new IllegalArgumentException("Invalid setup file: " + context + " has invalid '" + field + "' array");
+		}
+		EnumSet<E> result = EnumSet.noneOf(enumClass);
+		for (JsonElement entryElement : element.getAsJsonArray()) {
+			if (!isString(entryElement)) {
+				throw new IllegalArgumentException(
+						"Invalid setup file: " + context + " has invalid string enum value in '" + field + "'");
+			}
+			String name = entryElement.getAsString();
+			try {
+				result.add(Enum.valueOf(enumClass, name));
+			} catch (IllegalArgumentException e) {
+				throw new IllegalArgumentException(
+						"Invalid setup file: " + context + " has unknown enum value '" + name + "' for '" + field + "'",
+						e);
+			}
+		}
+		return result;
 	}
 
 	public void pauseButtonPressed() {

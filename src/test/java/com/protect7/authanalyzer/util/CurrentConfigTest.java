@@ -231,4 +231,34 @@ public class CurrentConfigTest extends AbstractTest {
 		assertTrue(config.isRunning());
 		assertEquals(1, config.getAnalyzerThreadExecutor().getMaximumPoolSize());
 	}
+
+	@Test
+	public void sessionsAddedFromMultipleThreadsAllPresent() throws InterruptedException {
+		CurrentConfig config = CurrentConfig.getCurrentConfig();
+		int threadCount = 8;
+		int sessionsPerThread = 25;
+		CountDownLatch start = new CountDownLatch(1);
+		List<Thread> workers = new ArrayList<>();
+		for (int i = 0; i < threadCount; i++) {
+			int index = i;
+			workers.add(new Thread(() -> {
+				try {
+					start.await();
+					for (int j = 0; j < sessionsPerThread; j++) {
+						config.addSession(makeSession("session-" + index + "-" + j));
+					}
+				} catch (InterruptedException e) {
+					Thread.currentThread().interrupt();
+				}
+			}));
+		}
+		for (Thread worker : workers) {
+			worker.start();
+		}
+		start.countDown();
+		for (Thread worker : workers) {
+			worker.join(10000);
+		}
+		assertEquals(threadCount * sessionsPerThread, config.getSessions().size());
+	}
 }

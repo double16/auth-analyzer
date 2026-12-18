@@ -147,6 +147,75 @@ public class DataExporterTest extends AbstractTest {
 	}
 
 	@Test
+	public void createXMLAndHTMLHandleMissingSessionEntries() throws Exception {
+		File xmlFile = tempFile("xml_missing_session");
+		File htmlFile = tempFile("html_missing_session");
+		try {
+			OriginalRequestResponse original = makeOriginal(1, "GET", "GET /plain HTTP/1.1");
+			ArrayList<OriginalRequestResponse> originals = new ArrayList<>();
+			originals.add(original);
+
+			Session session = makeSession("missing", 1);
+			session.getRequestResponseMap().clear();
+
+			ArrayList<Session> sessions = new ArrayList<>();
+			sessions.add(session);
+
+			EnumSet<MainColumn> mainColumns = EnumSet.of(MainColumn.ID, MainColumn.PATH);
+			EnumSet<SessionColumn> sessionColumns = EnumSet.of(SessionColumn.BYPASS_STATUS, SessionColumn.STATUS_CODE,
+					SessionColumn.CONTENT_LENGTH);
+
+			boolean xmlResult = DataExporter.getDataExporter().createXML(xmlFile, originals, sessions, mainColumns,
+					sessionColumns, false);
+			assertTrue(xmlResult);
+			String xmlContent = readFile(xmlFile);
+			assertTrue(xmlContent.contains("<missing_Bypass_Status><![CDATA[N/A]]></missing_Bypass_Status>"));
+			assertTrue(xmlContent.contains("<missing_Status_Code><![CDATA[-1]]></missing_Status_Code>"));
+			assertTrue(xmlContent.contains("<missing_Content_Length><![CDATA[-1]]></missing_Content_Length>"));
+
+			boolean htmlResult = DataExporter.getDataExporter().createHTML(htmlFile, originals, sessions, mainColumns,
+					sessionColumns);
+			assertTrue(htmlResult);
+			String htmlContent = readFile(htmlFile);
+			assertTrue(htmlContent.contains("<th>missing Bypass Status</th>"));
+		} finally {
+			xmlFile.delete();
+			htmlFile.delete();
+		}
+	}
+
+	@Test
+	public void createXMLAndHTMLHandleEmptyRows() throws Exception {
+		File xmlFile = tempFile("xml_empty_row");
+		File htmlFile = tempFile("html_empty_row");
+		try {
+			OriginalRequestResponse original = makeOriginal(1, "GET", "GET /plain HTTP/1.1");
+			ArrayList<OriginalRequestResponse> originals = new ArrayList<>();
+			originals.add(original);
+
+			Session session = makeSession("missing", 1);
+			session.getRequestResponseMap().clear();
+			ArrayList<Session> sessions = new ArrayList<>();
+			sessions.add(session);
+
+			boolean xmlResult = DataExporter.getDataExporter().createXML(xmlFile, originals, sessions,
+					EnumSet.noneOf(MainColumn.class), EnumSet.noneOf(SessionColumn.class), false);
+			assertTrue(xmlResult);
+			String xmlContent = readFile(xmlFile);
+			assertTrue(xmlContent.contains("<Message>"));
+
+			boolean htmlResult = DataExporter.getDataExporter().createHTML(htmlFile, originals, sessions,
+					EnumSet.noneOf(MainColumn.class), EnumSet.noneOf(SessionColumn.class));
+			assertTrue(htmlResult);
+			String htmlContent = readFile(htmlFile);
+			assertTrue(htmlContent.contains("<tr>"));
+		} finally {
+			xmlFile.delete();
+			htmlFile.delete();
+		}
+	}
+
+	@Test
 	public void createXMLReturnsFalseForUnwritableFilePath() {
 		File file = new File("/nonexistent-dir-abc123/out.xml");
 		boolean result = DataExporter.getDataExporter().createXML(file, new ArrayList<>(), new ArrayList<>(),
