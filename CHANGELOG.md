@@ -8,6 +8,7 @@
 ## Fixes
 
 - Fix `From To String` tokens keeping the "Static Value" placeholder/tooltip after being applied.
+- Fix the session view throwing a NullPointerException for rows with no analyzer response for a session (and for a missing row), rendering a placeholder instead.
 - Fix `StatusPanel` leaking stale token labels/buttons across re-`init` calls (token/status maps now reset each `init`).
 - Fix data export crashing on rows without a session response or empty column sets (and leaking file handles).
 - Fix duplicate header keys (e.g. multiple cookie-style headers) silently dropping every line but the last when building modified requests.

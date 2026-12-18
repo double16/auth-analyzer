@@ -553,7 +553,51 @@ public class StubMontoyaApi implements MontoyaApi {
 			@Override
 			public burp.api.montoya.ui.editor.RawEditor createRawEditor(
 					burp.api.montoya.ui.editor.EditorOptions... options) {
-				throw new UnsupportedOperationException();
+				return new burp.api.montoya.ui.editor.RawEditor() {
+					private byte[] contents = new byte[0];
+
+					@Override
+					public void setEditable(boolean editable) {
+					}
+
+					@Override
+					public burp.api.montoya.core.ByteArray getContents() {
+						return burp.api.montoya.core.ByteArray.byteArray(contents);
+					}
+
+					@Override
+					public void setContents(burp.api.montoya.core.ByteArray contents) {
+						this.contents = contents == null ? new byte[0] : contents.getBytes();
+					}
+
+					@Override
+					public void setSearchExpression(String expression) {
+					}
+
+					@Override
+					public boolean isModified() {
+						return false;
+					}
+
+					@Override
+					public int caretPosition() {
+						return 0;
+					}
+
+					@Override
+					public void setCaretPosition(int position) {
+					}
+
+					@Override
+					public java.util.Optional<burp.api.montoya.ui.Selection> selection() {
+						return java.util.Optional.empty();
+					}
+
+					@Override
+					public java.awt.Component uiComponent() {
+						return new javax.swing.JLabel();
+					}
+				};
 			}
 			@Override
 			public burp.api.montoya.ui.editor.WebSocketMessageEditor createWebSocketMessageEditor(

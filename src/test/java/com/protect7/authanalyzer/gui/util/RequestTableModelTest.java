@@ -79,6 +79,32 @@ public class RequestTableModelTest extends AbstractTest {
 	}
 
 	@Test
+	public void rowRendersWhenSessionMapHasNoEntry() {
+		config.addSession(makeSession("sess"));
+		original.setComment("info");
+		addRow();
+
+		assertEquals(1, model.getRowCount());
+
+		for (int column = 0; column < model.getColumnCount(); column++) {
+			model.getValueAt(0, column);
+			model.getColumnClass(column);
+		}
+
+		assertNull(model.getValueAt(0, 5));
+		assertNull(model.getValueAt(0, 7));
+		assertNull(model.getValueAt(0, 8));
+		assertNull(model.getValueAt(0, 9));
+		assertEquals("info", model.getValueAt(0, 10));
+
+		assertEquals(Integer.class, model.getColumnClass(5));
+		assertEquals(Integer.class, model.getColumnClass(7));
+		assertEquals(Integer.class, model.getColumnClass(8));
+		assertEquals(BypassConstants.class, model.getColumnClass(9));
+		assertEquals(String.class, model.getColumnClass(10));
+	}
+
+	@Test
 	public void populatedColumnsWhenResponsePresent() {
 		Session session = makeSession("sess");
 		config.addSession(session);
