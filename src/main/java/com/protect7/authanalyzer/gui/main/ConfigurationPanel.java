@@ -51,7 +51,6 @@ import com.protect7.authanalyzer.util.CurrentConfig;
 import com.protect7.authanalyzer.util.DataStorageProvider;
 import com.protect7.authanalyzer.util.GenericHelper;
 import com.protect7.authanalyzer.util.ThemeAware;
-import com.protect7.authanalyzer.util.ThemeHelper;
 import burp.AuthAnalyzerExtension;
 
 public class ConfigurationPanel extends JPanel implements ThemeAware {
@@ -60,18 +59,15 @@ public class ConfigurationPanel extends JPanel implements ThemeAware {
 	private static final long serialVersionUID = -4278008236240529083L;
 	private final CurrentConfig config = CurrentConfig.getCurrentConfig();
 	private String analyzerStoppedText() {
-		return "<html><span style='color:" + ThemeHelper.getHtmlStatusColor("red")
-				+ "; font-weight: bold'>&#x26AB;</span> Analyzer Stopped</html>";
+		return "\uD83D\uDD34 Analyzer Stopped";
 	}
 
 	private String analyzerStartedText() {
-		return "<html><span style='color:" + ThemeHelper.getHtmlStatusColor("green")
-				+ "; font-weight: bold'>&#x26AB;</span> Analyzer Running</html>";
+		return "\uD83D\uDFE2 Analyzer Running";
 	}
 
 	private String analyzerPausedText() {
-		return "<html><span style='color:" + ThemeHelper.getHtmlStatusColor("orange")
-				+ "; font-weight: bold'>&#x26AB;</span> Analyzer Paused</html>";
+		return "\uD83D\uDFE0 Analyzer Paused";
 	}
 	private final String DROP_REQUEST_TEXT = "Drop Original Requests";
 	private final String STOP_DROP_REQUEST_TEXT = "Stop Drop Requests";
@@ -178,7 +174,6 @@ public class ConfigurationPanel extends JPanel implements ThemeAware {
 				queryFilterButton,
 				"Enter string literals for queries to be excluded. Comma separated.\r\neg: log, core");
 		filterPanel.add(queryFilterButton);
-		startStopButton.putClientProperty("html.disable", null);
 		startStopButton.setText(analyzerStoppedText());
 		startStopButton.addActionListener(e -> {
 			try {

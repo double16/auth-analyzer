@@ -65,7 +65,6 @@ public class StatusPanel extends JPanel implements ThemeAware {
 		c.gridx = 2;
 		c.anchor = GridBagConstraints.WEST;
 		onOffButton = new JButton(sessionStartedText());
-		onOffButton.putClientProperty("html.disable", null);
 		if (!running) {
 			onOffButton.setText(sessionPausedText());
 		}
@@ -179,13 +178,11 @@ public class StatusPanel extends JPanel implements ThemeAware {
 	}
 
 	private String sessionStartedText() {
-		return "<html><span style='color:" + ThemeHelper.getHtmlStatusColor("green")
-				+ "; font-weight: bold'>&#x26AB;</span> Session Running</html>";
+		return "\uD83D\uDFE2 Session Running";
 	}
 
 	private String sessionPausedText() {
-		return "<html><span style='color:" + ThemeHelper.getHtmlStatusColor("orange")
-				+ "; font-weight: bold'>&#x26AB;</span> Session Paused</html>";
+		return "\uD83D\uDFE0 Session Paused";
 	}
 
 	private String getTokenText(Token token) {
