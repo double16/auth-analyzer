@@ -363,6 +363,42 @@ public class ExtractionHelperTest extends AbstractTest {
 	}
 
 	@Test
+	public void extractTokensFromMessagesCreatesJsonTokenFromNestedArrayOfArrays() {
+		HttpRequest request = requestFromRaw("POST / HTTP/1.1\r\nContent-Type: application/json\r\n\r\n");
+		HttpRequestResponse message = HttpRequestResponse.httpRequestResponse(request, responseFromRaw(
+				"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n[[{\"csrf\":\"jsontoken\"}]]"));
+
+		ArrayList<Token> tokens = ExtractionHelper.extractTokensFromMessages(new HttpRequestResponse[]{message});
+
+		boolean csrfToken = false;
+		for (Token token : tokens) {
+			if ("csrf".equals(token.getName())) {
+				csrfToken = true;
+				assertTrue(token.getTokenLocationSet().contains(TokenLocation.JSON));
+			}
+		}
+		assertTrue("expected a csrf token", csrfToken);
+	}
+
+	@Test
+	public void extractTokensFromMessagesCreatesJsonTokenFromArrayNestedUnderKey() {
+		HttpRequest request = requestFromRaw("POST / HTTP/1.1\r\nContent-Type: application/json\r\n\r\n");
+		HttpRequestResponse message = HttpRequestResponse.httpRequestResponse(request, responseFromRaw(
+				"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n{\"items\":[[{\"csrf\":\"jsontoken\"}]]}"));
+
+		ArrayList<Token> tokens = ExtractionHelper.extractTokensFromMessages(new HttpRequestResponse[]{message});
+
+		boolean csrfToken = false;
+		for (Token token : tokens) {
+			if ("csrf".equals(token.getName())) {
+				csrfToken = true;
+				assertTrue(token.getTokenLocationSet().contains(TokenLocation.JSON));
+			}
+		}
+		assertTrue("expected a csrf token", csrfToken);
+	}
+
+	@Test
 	public void extractTokensFromMessagesSkipsRequestWithNoRequestAndNoTokens() {
 		HttpRequestResponse message = HttpRequestResponse.httpRequestResponse(null, null);
 		ArrayList<Token> tokens = ExtractionHelper.extractTokensFromMessages(new HttpRequestResponse[]{message});

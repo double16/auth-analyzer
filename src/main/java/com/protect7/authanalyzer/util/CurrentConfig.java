@@ -11,6 +11,7 @@ import com.protect7.authanalyzer.controller.RequestController;
 import com.protect7.authanalyzer.entities.Session;
 import com.protect7.authanalyzer.entities.Token;
 import com.protect7.authanalyzer.filter.RequestFilter;
+import com.protect7.authanalyzer.gui.main.MainPanel;
 import com.protect7.authanalyzer.gui.util.RequestTableModel;
 
 import burp.AuthAnalyzerExtension;
@@ -42,8 +43,7 @@ public class CurrentConfig {
 
 	public void performAuthAnalyzerRequest(HttpRequestResponse messageInfo) {
 		analyzerThreadExecutor.execute(() -> {
-			SwingUtilities.invokeLater(() -> AuthAnalyzerExtension.mainPanel.getCenterPanel()
-					.updateAmountOfPendingRequests(analyzerThreadExecutor.getQueue().size()));
+			updatePendingRequestsAsync(analyzerThreadExecutor.getQueue().size());
 			getRequestController().analyze(messageInfo);
 			try {
 				Thread.sleep(delayBetweenRequestsInMilliseconds);
@@ -51,8 +51,16 @@ public class CurrentConfig {
 				Thread.currentThread().interrupt();
 			}
 		});
-		SwingUtilities.invokeLater(() -> AuthAnalyzerExtension.mainPanel.getCenterPanel()
-				.updateAmountOfPendingRequests(analyzerThreadExecutor.getQueue().size()));
+		updatePendingRequestsAsync(analyzerThreadExecutor.getQueue().size());
+	}
+
+	private void updatePendingRequestsAsync(int amountOfPendingRequests) {
+		SwingUtilities.invokeLater(() -> {
+			MainPanel mainPanel = AuthAnalyzerExtension.mainPanel;
+			if (mainPanel != null) {
+				mainPanel.getCenterPanel().updateAmountOfPendingRequests(amountOfPendingRequests);
+			}
+		});
 	}
 
 	public static CurrentConfig getCurrentConfig() {
@@ -83,8 +91,7 @@ public class CurrentConfig {
 			}
 		} else {
 			analyzerThreadExecutor.shutdownNow();
-			SwingUtilities.invokeLater(
-					() -> AuthAnalyzerExtension.mainPanel.getCenterPanel().updateAmountOfPendingRequests(0));
+			updatePendingRequestsAsync(0);
 		}
 		this.running = running;
 	}

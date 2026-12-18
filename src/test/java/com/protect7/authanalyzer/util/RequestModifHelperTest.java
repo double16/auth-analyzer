@@ -574,6 +574,22 @@ public class RequestModifHelperTest extends AbstractTest {
 	}
 
 	@Test
+	public void getModifiedJsonRequestRecursesThroughArrayOfArrays() {
+		ArrayList<Token> tokens = new ArrayList<>();
+		tokens.add(new TokenBuilder().setName("csrf").setValue("secret")
+				.setTokenLocationSet(EnumSet.of(TokenLocation.JSON)).setIsUrlEncoded(false).setIsAddIfNotExists(true)
+				.build());
+		Session session = makeSession("s", tokens, new ArrayList<>());
+
+		HttpRequest request = makeRequest(
+				"POST / HTTP/1.1\r\nContent-Type: application/json\r\nContent-Length: 60\r\n\r\n[[{\"csrf\":\"old\"}]]");
+		HttpRequest modified = RequestModifHelper.getModifiedRequest(request, session, new TokenPriority());
+		assertNotNull(modified);
+		JsonArray body = JsonParser.parseString(modified.bodyToString()).getAsJsonArray();
+		assertEquals("secret", body.get(0).getAsJsonArray().get(0).getAsJsonObject().get("csrf").getAsString());
+	}
+
+	@Test
 	public void getModifiedJsonRequestMatchesCaseInsensitiveKey() {
 		ArrayList<Token> tokens = new ArrayList<>();
 		tokens.add(new TokenBuilder().setName("csrf").setValue("secret")

@@ -99,6 +99,20 @@ public class SettingTest extends AbstractTest {
 	}
 
 	@Test
+	public void getValueAsIntegerFallsBackToDefaultOnUnparseablePersistedValue() {
+		((StubMontoyaApi) AuthAnalyzerExtension.api).preferencesMap.put(Setting.Item.NUMBER_OF_THREADS.toString(),
+				"not-a-number");
+		assertEquals(5, Setting.getValueAsInteger(Setting.Item.NUMBER_OF_THREADS)); // default 5
+	}
+
+	@Test
+	public void getValueAsIntegerFallsBackToDefaultOnBlankPersistedValue() {
+		((StubMontoyaApi) AuthAnalyzerExtension.api).preferencesMap.put(Setting.Item.NUMBER_OF_THREADS.toString(),
+				"   ");
+		assertEquals(5, Setting.getValueAsInteger(Setting.Item.NUMBER_OF_THREADS)); // default 5
+	}
+
+	@Test
 	public void getValueAsIntegerReturnsMinusOneForNonIntegerType() {
 		assertEquals(-1, Setting.getValueAsInteger(Setting.Item.APPLY_FILTER_ON_MANUAL_REPEAT));
 	}

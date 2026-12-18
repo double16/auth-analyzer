@@ -7,6 +7,9 @@
 
 ## Fixes
 
+- Fix JSON token extraction missing tokens from nested arrays of arrays (e.g. `[[{...}]]`).
+- Fix `getValueAsInteger` throwing `NumberFormatException` on a non-numeric persisted value (now falls back to the item default).
+- Fix extension unloading leaving HTTP/proxy handlers, the context menu provider, and the analyzer thread pool running (all are now deregistered/released in `extensionUnloaded`).
 - Fix `From To String` tokens keeping the "Static Value" placeholder/tooltip after being applied.
 - Fix the session view throwing a NullPointerException for rows with no analyzer response for a session (and for a missing row), rendering a placeholder instead.
 - Fix `StatusPanel` leaking stale token labels/buttons across re-`init` calls (token/status maps now reset each `init`).

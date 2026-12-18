@@ -12,6 +12,7 @@ import burp.api.montoya.core.ToolType;
 import burp.api.montoya.http.message.HttpRequestResponse;
 import com.protect7.authanalyzer.filter.RequestFilter;
 import com.protect7.authanalyzer.gui.main.ConfigurationPanel;
+import com.protect7.authanalyzer.gui.main.MainPanel;
 import com.protect7.authanalyzer.util.Setting.Item;
 
 public class GenericHelper {
@@ -73,8 +74,9 @@ public class GenericHelper {
 	}
 
 	private static void animateBurpExtensionTabOnEDT() {
-		if (AuthAnalyzerExtension.mainPanel.getParent() != null
-				&& AuthAnalyzerExtension.mainPanel.getParent() instanceof JTabbedPane burpTabbedPane) {
+		MainPanel mainPanel = AuthAnalyzerExtension.mainPanel;
+		if (mainPanel != null && mainPanel.getParent() != null
+				&& mainPanel.getParent() instanceof JTabbedPane burpTabbedPane) {
 			for (int i = 0; i < burpTabbedPane.getTabCount(); i++) {
 				if (burpTabbedPane.getTitleAt(i).equals(Globals.EXTENSION_NAME)) {
 					Color animationColor = new Color(240, 110, 0);

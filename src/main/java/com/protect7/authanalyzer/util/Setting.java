@@ -45,7 +45,15 @@ public class Setting {
 			value = settingItem.defaultValue;
 		}
 		if (settingItem.getType() == Type.INTEGER) {
-			return Integer.parseInt(value);
+			try {
+				return Integer.parseInt(value.trim());
+			} catch (NumberFormatException e) {
+				try {
+					return Integer.parseInt(settingItem.getDefaultValue().trim());
+				} catch (NumberFormatException ignored) {
+					return -1;
+				}
+			}
 		}
 		return -1;
 	}

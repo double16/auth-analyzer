@@ -329,9 +329,7 @@ public class ExtractionHelper {
 		}
 		if (jsonElement.isJsonArray()) {
 			for (JsonElement arrayJsonEl : jsonElement.getAsJsonArray()) {
-				if (arrayJsonEl.isJsonObject()) {
-					createTokensFromJson(arrayJsonEl, tokenMap);
-				}
+				createTokensFromJson(arrayJsonEl, tokenMap);
 			}
 		}
 	}
