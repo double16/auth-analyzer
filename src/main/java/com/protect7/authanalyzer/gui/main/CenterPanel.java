@@ -9,9 +9,11 @@ import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import javax.swing.BorderFactory;
@@ -709,15 +711,17 @@ public class CenterPanel extends JPanel implements ThemeAware {
 	}
 
 	/**
-	 * Hides the request-table column for the baseline session (if any). The auto
-	 * tab for the baseline session is kept; only the column is hidden. Session
-	 * columns for other sessions are restored to their normal width when they stop
-	 * being the baseline.
+	 * Hides the request-table column for the baseline session (if any) and for
+	 * disabled sessions. The auto tabs are kept; only the columns are hidden.
+	 * Columns of other sessions are restored to their normal width when they stop
+	 * being baseline or disabled.
 	 */
 	private void applyBaselineColumnVisibility() {
 		Set<String> sessionNames = new HashSet<>();
+		Map<String, Boolean> disabledByName = new HashMap<>();
 		for (Session session : config.getSessions()) {
 			sessionNames.add(session.getName());
+			disabledByName.put(session.getName(), session.isDisabled());
 		}
 		Optional<String> baseline = registry.getBaselineUsername();
 		for (int i = 0; i < table.getColumnModel().getColumnCount(); i++) {
@@ -726,7 +730,8 @@ public class CenterPanel extends JPanel implements ThemeAware {
 			if (!sessionNames.contains(header)) {
 				continue;
 			}
-			if (baseline.isPresent() && header.equals(baseline.get())) {
+			if ((baseline.isPresent() && header.equals(baseline.get())) || registry.isDisabled(header)
+					|| Boolean.TRUE.equals(disabledByName.get(header))) {
 				column.setMinWidth(0);
 				column.setMaxWidth(0);
 			} else {

@@ -72,6 +72,7 @@ public class DataStorageProvider {
 			if (material.getCsrfRefreshPath().isPresent()) {
 				element.addProperty("csrfRefreshPath", material.getCsrfRefreshPath().get());
 			}
+			element.addProperty("enabled", !SessionRegistry.getInstance().isDisabled(material.getUsername()));
 			element.addProperty("lastSeen", material.getLastSeenAt().toString());
 			authSessionArray.add(element);
 		}
@@ -184,6 +185,45 @@ public class DataStorageProvider {
 			}
 		} catch (Exception e) {
 			AuthAnalyzerExtension.api.logging().logToError("Could not load saved auth sessions: " + e.getMessage());
+		}
+		return result;
+	}
+
+	/**
+	 * Usernames of the auth sessions persisted as disabled alongside the saved
+	 * setup (empty when none).
+	 */
+	public static List<String> loadDisabledUsernames() {
+		java.util.List<String> result = new java.util.ArrayList<>();
+		try {
+			String storedData = loadSetup();
+			if (storedData == null || storedData.trim().isEmpty()) {
+				return result;
+			}
+			JsonObject root = JsonParser.parseString(storedData).getAsJsonObject();
+			if (!root.has("authSessions") || !root.get("authSessions").isJsonArray()) {
+				return result;
+			}
+			for (JsonElement element : root.get("authSessions").getAsJsonArray()) {
+				try {
+					JsonObject item = element.getAsJsonObject();
+					boolean enabled = !item.has("enabled") || !item.get("enabled").isJsonPrimitive()
+							|| item.get("enabled").getAsBoolean();
+					if (!enabled) {
+						String username = item.has("username") && item.get("username").isJsonPrimitive()
+								? item.get("username").getAsString()
+								: null;
+						if (username != null && !username.isBlank()) {
+							result.add(username.trim());
+						}
+					}
+				} catch (Exception e) {
+					AuthAnalyzerExtension.api.logging()
+							.logToError("Could not parse saved auth session entry: " + e.getMessage());
+				}
+			}
+		} catch (Exception e) {
+			AuthAnalyzerExtension.api.logging().logToError("Could not load disabled auth sessions: " + e.getMessage());
 		}
 		return result;
 	}

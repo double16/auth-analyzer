@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -25,6 +26,10 @@ import burp.api.montoya.http.message.requests.HttpRequest;
  * or because the baseline session itself was removed or the registry was
  * cleared (in which case the first remaining session becomes the baseline
  * again).
+ * <p>
+ * Sessions can also be enabled or disabled. A disabled session makes no
+ * requests and its Analyzer table column is hidden, but its auto tab is kept.
+ * The baseline session cannot be disabled.
  */
 public class SessionRegistry {
 
@@ -53,6 +58,7 @@ public class SessionRegistry {
 	private final List<Listener> listeners = new CopyOnWriteArrayList<>();
 	private volatile AuthFlowProvider provider = new JwtAuthFlowProvider();
 	private volatile String baselineUsername = null;
+	private final Set<String> disabledUsernames = ConcurrentHashMap.newKeySet();
 
 	public SessionRegistry() {
 	}
@@ -92,10 +98,51 @@ public class SessionRegistry {
 		if (!sessions.containsKey(normalized)) {
 			return false;
 		}
+		if (isDisabled(normalized)) {
+			return false;
+		}
 		if (normalized.equals(baselineUsername)) {
 			return false;
 		}
 		baselineUsername = normalized;
+		notifyListeners();
+		return true;
+	}
+
+	/**
+	 * Returns true if the session with the given username is disabled. Unknown
+	 * sessions are treated as enabled.
+	 */
+	public boolean isDisabled(String username) {
+		return username != null && disabledUsernames.contains(username);
+	}
+
+	/**
+	 * Enables or disables the session with the given username. Returns true when
+	 * the enabled state changed (and listeners fired). The baseline session cannot
+	 * be disabled; the call is a no-op (and returns false) in that case.
+	 */
+	public boolean setEnabled(String username, boolean enabled) {
+		if (username == null || username.isBlank()) {
+			return false;
+		}
+		String normalized = username.trim();
+		if (!sessions.containsKey(normalized)) {
+			return false;
+		}
+		boolean currentlyDisabled = disabledUsernames.contains(normalized);
+		if (enabled == !currentlyDisabled) {
+			return false;
+		}
+		if (!enabled && normalized.equals(baselineUsername)) {
+			return false;
+		}
+		if (enabled) {
+			disabledUsernames.remove(normalized);
+		} else {
+			disabledUsernames.add(normalized);
+		}
+		ensureBaselineDefault();
 		notifyListeners();
 		return true;
 	}
@@ -193,6 +240,7 @@ public class SessionRegistry {
 				}
 			}
 		}
+		disabledUsernames.clear();
 		ensureBaselineDefault();
 		notifyListeners();
 	}
@@ -204,6 +252,7 @@ public class SessionRegistry {
 		}
 		sessions.clear();
 		sessionOrder.clear();
+		disabledUsernames.clear();
 		baselineUsername = null;
 		notifyListeners();
 	}
@@ -215,6 +264,7 @@ public class SessionRegistry {
 		AuthMaterial removed = sessions.remove(username);
 		if (removed != null) {
 			sessionOrder.remove(username);
+			disabledUsernames.remove(username);
 			ensureBaselineDefault();
 			notifyListeners();
 			return true;
@@ -253,12 +303,12 @@ public class SessionRegistry {
 	 * first-seen order becomes the baseline. A set baseline is left untouched.
 	 */
 	private void ensureBaselineDefault() {
-		if (baselineUsername != null && sessions.containsKey(baselineUsername)) {
+		if (baselineUsername != null && sessions.containsKey(baselineUsername) && !isDisabled(baselineUsername)) {
 			return;
 		}
 		baselineUsername = null;
 		for (String username : sessionOrder) {
-			if (sessions.containsKey(username)) {
+			if (sessions.containsKey(username) && !isDisabled(username)) {
 				baselineUsername = username;
 				return;
 			}

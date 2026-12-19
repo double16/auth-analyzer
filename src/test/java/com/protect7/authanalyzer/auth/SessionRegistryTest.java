@@ -413,6 +413,113 @@ public class SessionRegistryTest extends AbstractTest {
 	}
 
 	@Test
+	public void setEnabledDisablesSessionAndNotifies() {
+		AtomicInteger notifications = new AtomicInteger(0);
+		registry.addListener(notifications::incrementAndGet);
+
+		registry.processMessage(buildMessage(jwt("{\"username\":\"alice\"}"), null));
+		registry.processMessage(buildMessage(jwt("{\"username\":\"bob\"}"), null));
+		int before = notifications.get();
+
+		assertTrue(registry.setEnabled("bob", false));
+
+		assertTrue(registry.isDisabled("bob"));
+		assertFalse(registry.isDisabled("alice"));
+		assertEquals(before + 1, notifications.get());
+	}
+
+	@Test
+	public void setEnabledRoundTripsAndIsIdempotent() {
+		registry.processMessage(buildMessage(jwt("{\"username\":\"alice\"}"), null));
+		registry.processMessage(buildMessage(jwt("{\"username\":\"bob\"}"), null));
+
+		assertTrue(registry.setEnabled("bob", false));
+		assertFalse(registry.setEnabled("bob", false));
+		assertTrue(registry.setEnabled("bob", true));
+		assertFalse(registry.setEnabled("bob", true));
+		assertFalse(registry.isDisabled("bob"));
+	}
+
+	@Test
+	public void setEnabledRejectsBaselineDisable() {
+		registry.processMessage(buildMessage(jwt("{\"username\":\"alice\"}"), null));
+
+		assertFalse(registry.setEnabled("alice", false));
+		assertFalse(registry.isDisabled("alice"));
+	}
+
+	@Test
+	public void setEnabledRejectsUnknownAndBlankUsers() {
+		registry.processMessage(buildMessage(jwt("{\"username\":\"alice\"}"), null));
+
+		assertFalse(registry.setEnabled("unknown", false));
+		assertFalse(registry.setEnabled("", false));
+		assertFalse(registry.setEnabled(null, false));
+		assertFalse(registry.isDisabled("unknown"));
+	}
+
+	@Test
+	public void setBaselineUsernameRejectsDisabledSession() {
+		registry.processMessage(buildMessage(jwt("{\"username\":\"alice\"}"), null));
+		registry.processMessage(buildMessage(jwt("{\"username\":\"bob\"}"), null));
+		registry.setEnabled("bob", false);
+
+		assertFalse(registry.setBaselineUsername("bob"));
+		assertEquals("alice", registry.getBaselineUsername().orElse(null));
+	}
+
+	@Test
+	public void removingSessionDropsItsDisabledState() {
+		registry.processMessage(buildMessage(jwt("{\"username\":\"alice\"}"), null));
+		registry.processMessage(buildMessage(jwt("{\"username\":\"bob\"}"), null));
+		registry.setEnabled("bob", false);
+
+		assertTrue(registry.remove("bob"));
+
+		assertFalse(registry.isDisabled("bob"));
+	}
+
+	@Test
+	public void replaceAllClearsDisabledState() {
+		registry.processMessage(buildMessage(jwt("{\"username\":\"alice\"}"), null));
+		registry.processMessage(buildMessage(jwt("{\"username\":\"bob\"}"), null));
+		registry.setEnabled("bob", false);
+
+		registry.replaceAll(List.of(new AuthMaterial("alice", "token-a", null, null, Instant.now()),
+				new AuthMaterial("bob", "token-b", null, null, Instant.now())));
+
+		assertFalse(registry.isDisabled("bob"));
+	}
+
+	@Test
+	public void baselineFallsBackToFirstEnabledSession() {
+		registry.processMessage(buildMessage(jwt("{\"username\":\"alice\"}"), null));
+		registry.processMessage(buildMessage(jwt("{\"username\":\"bob\"}"), null));
+		registry.processMessage(buildMessage(jwt("{\"username\":\"carol\"}"), null));
+		registry.setBaselineUsername("carol");
+		// bob is not the baseline, so he can be disabled
+		registry.setEnabled("bob", false);
+
+		// carol was the baseline; removing her must fall back to the first
+		// enabled session (bob is disabled and must never be chosen)
+		registry.remove("carol");
+
+		assertEquals("alice", registry.getBaselineUsername().orElse(null));
+	}
+
+	@Test
+	public void clearResetsDisabledState() {
+		registry.processMessage(buildMessage(jwt("{\"username\":\"alice\"}"), null));
+		registry.processMessage(buildMessage(jwt("{\"username\":\"bob\"}"), null));
+		registry.setEnabled("bob", false);
+		assertTrue(registry.isDisabled("bob"));
+
+		registry.clear();
+
+		assertFalse(registry.isDisabled("bob"));
+	}
+
+	@Test
 	public void setBaselineUsernameSurvivesReplaceAll() {
 		registry.processMessage(buildMessage(jwt("{\"username\":\"alice\"}"), null));
 		registry.processMessage(buildMessage(jwt("{\"username\":\"bob\"}"), null));

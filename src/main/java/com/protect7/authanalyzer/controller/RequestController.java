@@ -74,6 +74,12 @@ public class RequestController {
 					session.putRequestResponse(mapId, analyzerRequestResponse);
 					session.getStatusPanel().incrementAmountOfFitleredRequests();
 					isFiltered = true;
+				} else if (session.isDisabled()) {
+					AnalyzerRequestResponse analyzerRequestResponse = new AnalyzerRequestResponse(null,
+							BypassConstants.NA, "Session disabled.", -1, -1);
+					session.putRequestResponse(mapId, analyzerRequestResponse);
+					session.getStatusPanel().incrementAmountOfFitleredRequests();
+					isFiltered = true;
 				}
 				if (!isFiltered) {
 

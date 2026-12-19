@@ -8,6 +8,7 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import java.util.ArrayList;
+import java.util.List;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
@@ -155,6 +156,38 @@ public class DataStorageProviderTest extends AbstractTest {
 	@Test
 	public void loadSetupReturnsNullWhenNoSettingsStored() {
 		assertNull(DataStorageProvider.loadSetup());
+	}
+
+	@Test
+	public void disabledAuthSessionsArePersistedAndLoaded() {
+		SessionRegistry registry = SessionRegistry.getInstance();
+		try {
+			registry.replaceAll(List.of(new AuthMaterial("alice", "token-alice", null, null, java.time.Instant.now()),
+					new AuthMaterial("bob", "token-bob", null, null, java.time.Instant.now())));
+			registry.setEnabled("bob", false);
+
+			DataStorageProvider.saveSetup();
+
+			List<String> disabled = DataStorageProvider.loadDisabledUsernames();
+			assertEquals(1, disabled.size());
+			assertEquals("bob", disabled.get(0));
+		} finally {
+			registry.clear();
+		}
+	}
+
+	@Test
+	public void enabledAuthSessionsAreNotReportedAsDisabled() {
+		SessionRegistry registry = SessionRegistry.getInstance();
+		try {
+			registry.replaceAll(List.of(new AuthMaterial("alice", "token-alice", null, null, java.time.Instant.now())));
+
+			DataStorageProvider.saveSetup();
+
+			assertTrue(DataStorageProvider.loadDisabledUsernames().isEmpty());
+		} finally {
+			registry.clear();
+		}
 	}
 
 	@Test

@@ -310,6 +310,9 @@ public class ConfigurationPanel extends JPanel implements ThemeAware {
 			}
 			// Feed the auto-tab registry from the persisted sessions (if any)
 			registry.replaceAll(DataStorageProvider.loadAuthSessions());
+			for (String disabledUsername : DataStorageProvider.loadDisabledUsernames()) {
+				registry.setEnabled(disabledUsername, false);
+			}
 			String persistedBaseline = DataStorageProvider.loadBaselineUsername();
 			if (persistedBaseline != null) {
 				registry.setBaselineUsername(persistedBaseline);
@@ -490,6 +493,7 @@ public class ConfigurationPanel extends JPanel implements ThemeAware {
 			// Keep the status panel summary in sync with the refreshed headers
 			// (same as the PwnFox auto-session path does)
 			existing.getStatusPanel().updateHeadersToReplace(existing);
+			existing.setDisabled(registry.isDisabled(title));
 			autoSessionObjects.add(existing);
 			ordered.add(existing);
 		}

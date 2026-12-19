@@ -157,6 +157,52 @@ public class CenterPanelTest extends AbstractTest {
 	}
 
 	@Test
+	public void disablingSessionKeepsAutoTabButHidesColumn() throws Exception {
+		mainPanel = new MainPanel();
+		try {
+			SessionRegistry registry = SessionRegistry.getInstance();
+			registry.replaceAll(
+					java.util.List.of(new AuthMaterial("alice", "token-alice", null, null, java.time.Instant.now()),
+							new AuthMaterial("bob", "token-bob", null, null, java.time.Instant.now())));
+			SwingUtilities.invokeAndWait(() -> {
+			});
+			SwingUtilities.invokeAndWait(() -> {
+			});
+
+			registry.setEnabled("bob", false);
+			SwingUtilities.invokeAndWait(() -> {
+			});
+			SwingUtilities.invokeAndWait(() -> {
+			});
+
+			// the auto tab for the disabled session is kept
+			assertTrue(mainPanel.getConfigurationPanel().getAutoSessionNames().contains("bob"));
+
+			CenterPanel centerPanel = mainPanel.getCenterPanel();
+			JTable table = (JTable) getField(centerPanel, "table");
+			int bobCol = findColumnByHeader(table, "bob");
+			assertTrue(bobCol != -1);
+
+			// the disabled session's column is hidden, the enabled one (baseline) is hidden
+			// too
+			assertEquals(0, table.getColumnModel().getColumn(bobCol).getMaxWidth());
+
+			// re-enabling shows the column again
+			registry.setEnabled("bob", true);
+			SwingUtilities.invokeAndWait(() -> {
+			});
+			SwingUtilities.invokeAndWait(() -> {
+			});
+			int bobColAfter = findColumnByHeader(table, "bob");
+			assertTrue(table.getColumnModel().getColumn(bobColAfter).getMaxWidth() > 0);
+		} finally {
+			SessionRegistry.getInstance().clear();
+			mainPanel.dispose();
+			AuthAnalyzerExtension.mainPanel = null;
+		}
+	}
+
+	@Test
 	public void baselineSessionColumnIsHiddenKeepingAutoTabs() throws Exception {
 		mainPanel = new MainPanel();
 		try {

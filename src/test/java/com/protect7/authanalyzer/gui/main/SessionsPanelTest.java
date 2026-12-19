@@ -3,6 +3,7 @@ package com.protect7.authanalyzer.gui.main;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertTrue;
 
 import burp.api.montoya.core.ByteArray;
 import burp.api.montoya.http.HttpService;
@@ -89,7 +90,7 @@ public class SessionsPanelTest extends AbstractTest {
 		JTable table = findTable();
 		DefaultTableModel model = (DefaultTableModel) table.getModel();
 		assertEquals(1, model.getRowCount());
-		assertEquals("alice", model.getValueAt(0, 1));
+		assertEquals("alice", model.getValueAt(0, 2));
 	}
 
 	@Test
@@ -129,11 +130,11 @@ public class SessionsPanelTest extends AbstractTest {
 		JTable table = findTable();
 		DefaultTableModel model = (DefaultTableModel) table.getModel();
 		assertEquals(1, model.getRowCount());
-		String authCell = (String) model.getValueAt(0, 2);
+		String authCell = (String) model.getValueAt(0, 3);
 		assertEquals(token.substring(0, 4) + "..." + token.substring(token.length() - 4), authCell);
 		assertFalse(authCell.contains(token.substring(4, token.length() - 4)));
-		assertEquals("—", model.getValueAt(0, 3));
 		assertEquals("—", model.getValueAt(0, 4));
+		assertEquals("—", model.getValueAt(0, 5));
 	}
 
 	@Test
@@ -147,8 +148,8 @@ public class SessionsPanelTest extends AbstractTest {
 		JTable table = findTable();
 		DefaultTableModel model = (DefaultTableModel) table.getModel();
 		assertEquals(1, model.getRowCount());
-		assertEquals(csrf.substring(0, 4) + "..." + csrf.substring(csrf.length() - 4), model.getValueAt(0, 3));
-		assertEquals(refresh.substring(0, 4) + "..." + refresh.substring(refresh.length() - 4), model.getValueAt(0, 4));
+		assertEquals(csrf.substring(0, 4) + "..." + csrf.substring(csrf.length() - 4), model.getValueAt(0, 4));
+		assertEquals(refresh.substring(0, 4) + "..." + refresh.substring(refresh.length() - 4), model.getValueAt(0, 5));
 	}
 
 	@Test
@@ -160,8 +161,8 @@ public class SessionsPanelTest extends AbstractTest {
 		JTable table = findTable();
 		DefaultTableModel model = (DefaultTableModel) table.getModel();
 		assertEquals(1, model.getRowCount());
-		assertEquals("/protected", model.getValueAt(0, 5));
 		assertEquals("/protected", model.getValueAt(0, 6));
+		assertEquals("/protected", model.getValueAt(0, 7));
 	}
 
 	@Test
@@ -172,8 +173,8 @@ public class SessionsPanelTest extends AbstractTest {
 		JTable table = findTable();
 		DefaultTableModel model = (DefaultTableModel) table.getModel();
 		assertEquals(1, model.getRowCount());
-		assertEquals("/protected", model.getValueAt(0, 5));
-		assertEquals("—", model.getValueAt(0, 6));
+		assertEquals("/protected", model.getValueAt(0, 6));
+		assertEquals("—", model.getValueAt(0, 7));
 	}
 
 	@Test
@@ -187,8 +188,8 @@ public class SessionsPanelTest extends AbstractTest {
 		JTable table = findTable();
 		DefaultTableModel model = (DefaultTableModel) table.getModel();
 		assertEquals(1, model.getRowCount());
-		assertEquals("**** (6 chars)", model.getValueAt(0, 3));
 		assertEquals("**** (6 chars)", model.getValueAt(0, 4));
+		assertEquals("**** (6 chars)", model.getValueAt(0, 5));
 	}
 
 	@Test
@@ -237,9 +238,67 @@ public class SessionsPanelTest extends AbstractTest {
 		assertEquals(Boolean.TRUE, model.getValueAt(bobRow, 0));
 	}
 
+	@Test
+	public void enabledColumnIsCheckedByDefault() throws Exception {
+		registry.processMessage(messageWith(jwt("{\"username\":\"alice\"}")));
+		flushEvents();
+
+		JTable table = findTable();
+		DefaultTableModel model = (DefaultTableModel) table.getModel();
+		assertEquals(1, model.getRowCount());
+		assertEquals(Boolean.TRUE, model.getValueAt(0, 1));
+	}
+
+	@Test
+	public void disablingSessionUnchecksEnabledColumn() throws Exception {
+		registry.processMessage(messageWith(jwt("{\"username\":\"alice\"}")));
+		registry.processMessage(messageWith(jwt("{\"username\":\"bob\"}")));
+		flushEvents();
+
+		registry.setEnabled("bob", false);
+		flushEvents();
+
+		JTable table = findTable();
+		DefaultTableModel model = (DefaultTableModel) table.getModel();
+		int bobRow = rowIndexOf(model, "bob");
+		assertEquals(Boolean.FALSE, model.getValueAt(bobRow, 1));
+		int aliceRow = rowIndexOf(model, "alice");
+		assertEquals(Boolean.TRUE, model.getValueAt(aliceRow, 1));
+	}
+
+	@Test
+	public void reEnablingSessionChecksEnabledColumn() throws Exception {
+		registry.processMessage(messageWith(jwt("{\"username\":\"alice\"}")));
+		registry.processMessage(messageWith(jwt("{\"username\":\"bob\"}")));
+		registry.setEnabled("bob", false);
+		flushEvents();
+
+		registry.setEnabled("bob", true);
+		flushEvents();
+
+		JTable table = findTable();
+		DefaultTableModel model = (DefaultTableModel) table.getModel();
+		int bobRow = rowIndexOf(model, "bob");
+		assertEquals(Boolean.TRUE, model.getValueAt(bobRow, 1));
+	}
+
+	@Test
+	public void baselineSessionCannotBeDisabled() {
+		registry.processMessage(messageWith(jwt("{\"username\":\"alice\"}")));
+		registry.processMessage(messageWith(jwt("{\"username\":\"bob\"}")));
+
+		// alice is the default baseline and cannot be disabled
+		assertFalse(registry.setEnabled("alice", false));
+		assertFalse(registry.isDisabled("alice"));
+
+		// bob can be disabled; the baseline stays alice
+		assertTrue(registry.setEnabled("bob", false));
+		assertFalse(registry.isDisabled("alice"));
+	}
+
 	private static int rowIndexOf(DefaultTableModel model, String username) {
 		for (int row = 0; row < model.getRowCount(); row++) {
-			if (username.equals(model.getValueAt(row, 1))) {
+			if (username.equals(model.getValueAt(row, 2))) {
 				return row;
 			}
 		}

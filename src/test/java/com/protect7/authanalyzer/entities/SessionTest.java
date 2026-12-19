@@ -173,7 +173,7 @@ public class SessionTest extends AbstractTest {
 		ExclusionStrategy strategy = session.getExclusionStrategy();
 
 		java.util.Set<String> skippedSessionFields = java.util.Set.of("tabbedPaneRequestIndex",
-				"tabbedPaneResponseIndex", "requestResponseMap", "statusPanel");
+				"tabbedPaneResponseIndex", "requestResponseMap", "statusPanel", "disabled");
 		for (java.lang.reflect.Field field : Session.class.getDeclaredFields()) {
 			FieldAttributes fa = new FieldAttributes(field);
 			assertEquals("skip behavior for " + field.getName(), skippedSessionFields.contains(field.getName()),

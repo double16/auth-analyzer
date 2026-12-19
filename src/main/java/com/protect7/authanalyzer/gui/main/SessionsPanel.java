@@ -1,6 +1,7 @@
 package com.protect7.authanalyzer.gui.main;
 
 import java.awt.BorderLayout;
+import java.awt.Color;
 import java.awt.Component;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
@@ -22,6 +23,7 @@ import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTable;
 import javax.swing.JTextField;
+import javax.swing.JCheckBox;
 import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
 import javax.swing.border.EmptyBorder;
@@ -56,6 +58,11 @@ public class SessionsPanel extends JPanel implements ThemeAware {
 	private final JButton removeSelectedButton;
 	private final JButton clearButton;
 	private final JLabel statusLabel;
+
+	/**
+	 * Column index of the "Enabled" checkbox column (right of the Baseline column).
+	 */
+	static final int ENABLED_COLUMN = 1;
 
 	public SessionsPanel() {
 		this(SessionRegistry.getInstance());
@@ -119,8 +126,8 @@ public class SessionsPanel extends JPanel implements ThemeAware {
 		settingsPanel.add(clearButton, c);
 
 		// ---------- table ----------
-		String[] columns = {"Baseline", "Username", "Auth token", "CSRF token", "Refresh token", "Token refresh",
-				"CSRF refresh", "Last seen"};
+		String[] columns = {"Baseline", "Enabled", "Username", "Auth token", "CSRF token", "Refresh token",
+				"Token refresh", "CSRF refresh", "Last seen"};
 		tableModel = new DefaultTableModel(columns, 0) {
 			private static final long serialVersionUID = 1L;
 
@@ -145,6 +152,24 @@ public class SessionsPanel extends JPanel implements ThemeAware {
 				return this;
 			}
 		});
+		sessionsTable.getColumnModel().getColumn(ENABLED_COLUMN).setPreferredWidth(80);
+		sessionsTable.getColumnModel().getColumn(ENABLED_COLUMN).setMaxWidth(80);
+		sessionsTable.getColumnModel().getColumn(ENABLED_COLUMN).setCellRenderer(new EnabledCellRenderer());
+		sessionsTable.getColumnModel().getColumn(ENABLED_COLUMN).setHeaderRenderer(new DefaultTableCellRenderer() {
+			private static final long serialVersionUID = 1L;
+
+			@Override
+			public Component getTableCellRendererComponent(JTable table, Object value, boolean isSelected,
+					boolean hasFocus, int row, int column) {
+				super.getTableCellRendererComponent(table, value, isSelected, hasFocus, row, column);
+				setHorizontalAlignment(SwingConstants.CENTER);
+				return this;
+			}
+		});
+		// Grey out disabled rows (all text columns)
+		for (int i = ENABLED_COLUMN + 1; i < sessionsTable.getColumnModel().getColumnCount(); i++) {
+			sessionsTable.getColumnModel().getColumn(i).setCellRenderer(new DisabledRowRenderer());
+		}
 		sessionsTable.setAutoCreateRowSorter(true);
 		sessionsTable.setFillsViewportHeight(true);
 		sessionsTable.addMouseListener(new MouseAdapter() {
@@ -155,9 +180,18 @@ public class SessionsPanel extends JPanel implements ThemeAware {
 					int row = sessionsTable.rowAtPoint(event.getPoint());
 					if (row >= 0) {
 						int modelRow = sessionsTable.convertRowIndexToModel(row);
-						String username = (String) tableModel.getValueAt(modelRow, 1);
+						String username = (String) tableModel.getValueAt(modelRow, 2);
 						if (username != null) {
 							registry.setBaselineUsername(username);
+						}
+					}
+				} else if (column == ENABLED_COLUMN) {
+					int row = sessionsTable.rowAtPoint(event.getPoint());
+					if (row >= 0) {
+						int modelRow = sessionsTable.convertRowIndexToModel(row);
+						String username = (String) tableModel.getValueAt(modelRow, 2);
+						if (username != null) {
+							toggleEnabled(username);
 						}
 					}
 				}
@@ -214,7 +248,7 @@ public class SessionsPanel extends JPanel implements ThemeAware {
 	private void removeSelected() {
 		int selectedRow = sessionsTable.getSelectedRow();
 		if (selectedRow >= 0) {
-			String username = (String) tableModel.getValueAt(sessionsTable.convertRowIndexToModel(selectedRow), 1);
+			String username = (String) tableModel.getValueAt(sessionsTable.convertRowIndexToModel(selectedRow), 2);
 			registry.remove(username);
 		}
 	}
@@ -252,7 +286,8 @@ public class SessionsPanel extends JPanel implements ThemeAware {
 		String baselineUsername = registry.getBaselineUsername().orElse(null);
 		for (AuthMaterial material : materials) {
 			tableModel.addRow(new Object[]{baselineUsername != null && baselineUsername.equals(material.getUsername()),
-					material.getUsername(), masked(material.getAuthToken()),
+					!registry.isDisabled(material.getUsername()), material.getUsername(),
+					masked(material.getAuthToken()),
 					material.getCsrfToken().isPresent() ? masked(material.getCsrfToken().get()) : "—",
 					material.getRefreshToken().isPresent() ? masked(material.getRefreshToken().get()) : "—",
 					material.getTokenRefreshPath().orElse("—"), material.getCsrfRefreshPath().orElse("—"),
@@ -286,6 +321,77 @@ public class SessionsPanel extends JPanel implements ThemeAware {
 	@Override
 	public void refreshTheme() {
 		setOpaque(true);
+	}
+
+	/**
+	 * Toggles the enabled flag for the given session. The baseline session cannot
+	 * be disabled: a dialog explains that another session must be chosen as the
+	 * baseline first, and the checkbox stays checked.
+	 */
+	private void toggleEnabled(String username) {
+		boolean currentlyDisabled = registry.isDisabled(username);
+		if (!currentlyDisabled) {
+			// disabling
+			if (username.equals(registry.getBaselineUsername().orElse(null))) {
+				JOptionPane.showMessageDialog(this,
+						"The baseline session cannot be disabled. Select another session as the baseline first.",
+						"Baseline session", JOptionPane.WARNING_MESSAGE);
+				return;
+			}
+			registry.setEnabled(username, false);
+		} else {
+			registry.setEnabled(username, true);
+		}
+	}
+
+	/** Cell renderer for text columns that greys out disabled rows. */
+	private static class DisabledRowRenderer extends DefaultTableCellRenderer {
+
+		private static final long serialVersionUID = 1L;
+
+		@Override
+		public Component getTableCellRendererComponent(JTable table, Object value, boolean isSelected, boolean hasFocus,
+				int row, int column) {
+			super.getTableCellRendererComponent(table, value, isSelected, hasFocus, row, column);
+			if (isRowDisabled(table, row)) {
+				setForeground(isSelected ? new Color(0x90, 0x90, 0x90) : new Color(0x70, 0x70, 0x70));
+			}
+			return this;
+		}
+	}
+
+	/**
+	 * Cell renderer that paints a checkbox for the enabled column. Checked means
+	 * enabled; the box is greyed out when the row is disabled.
+	 */
+	private static class EnabledCellRenderer extends DefaultTableCellRenderer {
+
+		private static final long serialVersionUID = 1L;
+
+		@Override
+		public Component getTableCellRendererComponent(JTable table, Object value, boolean isSelected, boolean hasFocus,
+				int row, int column) {
+			boolean enabled = value == null || Boolean.TRUE.equals(value);
+			JCheckBox checkBox = new JCheckBox();
+			checkBox.setSelected(enabled);
+			checkBox.setOpaque(false);
+			checkBox.setForeground(isSelected ? table.getSelectionForeground() : table.getForeground());
+			checkBox.setBackground(table.getBackground());
+			if (isRowDisabled(table, row)) {
+				checkBox.setForeground(new Color(0x70, 0x70, 0x70));
+			}
+			return checkBox;
+		}
+	}
+
+	/** True when the model row for the given view row is a disabled session. */
+	private static boolean isRowDisabled(JTable table, int viewRow) {
+		int modelRow = table.convertRowIndexToModel(viewRow);
+		if (modelRow < 0) {
+			return false;
+		}
+		Object value = table.getModel().getValueAt(modelRow, ENABLED_COLUMN);
+		return value instanceof Boolean && !Boolean.TRUE.equals(value);
 	}
 
 	/**

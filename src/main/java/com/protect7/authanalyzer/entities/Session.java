@@ -34,6 +34,7 @@ public class Session {
 	private volatile List<Token> tokens = new CopyOnWriteArrayList<>();
 	private volatile List<MatchAndReplace> matchAndReplaceList = new CopyOnWriteArrayList<>();
 	private final StatusPanel statusPanel;
+	private volatile boolean disabled = false;
 
 	public Session(String name, String headersToReplace, boolean removeHeaders, String headersToRemove,
 			boolean filterRequestsWithSameHeader, boolean restrictToScope, URI scopeUrl, boolean testCors,
@@ -103,6 +104,18 @@ public class Session {
 		return statusPanel;
 	}
 
+	/**
+	 * True when the session is disabled (no requests are made for it). Not
+	 * persisted.
+	 */
+	public boolean isDisabled() {
+		return disabled;
+	}
+
+	public void setDisabled(boolean disabled) {
+		this.disabled = disabled;
+	}
+
 	public List<Token> getTokens() {
 		return Collections.unmodifiableList(tokens);
 	}
@@ -126,6 +139,9 @@ public class Session {
 					return true;
 				}
 				if (field.getDeclaringClass() == Session.class && field.getName().equals("statusPanel")) {
+					return true;
+				}
+				if (field.getDeclaringClass() == Session.class && field.getName().equals("disabled")) {
 					return true;
 				}
 				return field.getDeclaringClass() == Token.class && field.getName().equals("requestResponse");
