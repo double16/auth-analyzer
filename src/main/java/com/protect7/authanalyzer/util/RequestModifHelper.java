@@ -4,10 +4,12 @@ import java.awt.Component;
 import java.io.StringReader;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
+import java.util.HashSet;
 import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.regex.Pattern;
 
 import javax.swing.JLabel;
@@ -59,16 +61,24 @@ public class RequestModifHelper {
 			}
 		}
 		Map<String, List<String>> headersByKey = new LinkedHashMap<>();
+		List<String> cookieLines = new ArrayList<>();
 		for (String headerToReplace : getHeaderToReplaceList(session)) {
 			int keyIndex = headerToReplace.indexOf(":");
 			if (keyIndex != -1) {
 				String headerKey = headerToReplace.substring(0, keyIndex + 1);
-				headersByKey.computeIfAbsent(headerKey, key -> new ArrayList<>()).add(headerToReplace);
+				if (headerKey.equalsIgnoreCase("Cookie:")) {
+					cookieLines.add(headerToReplace);
+				} else {
+					headersByKey.computeIfAbsent(headerKey, key -> new ArrayList<>()).add(headerToReplace);
+				}
 			}
+		}
+		if (!cookieLines.isEmpty()) {
+			mergeCookieHeaders(headers, cookieLines);
 		}
 		// Every configured line is applied: matching existing headers are replaced
 		// in order, and any remaining lines are appended (a given key can occur more
-		// than once, e.g. multiple cookie-style headers)
+		// than once, e.g. multiple non-cookie headers)
 		for (Map.Entry<String, List<String>> entry : headersByKey.entrySet()) {
 			String headerKey = entry.getKey();
 			List<String> lines = entry.getValue();
@@ -87,6 +97,100 @@ public class RequestModifHelper {
 			}
 		}
 		return headers;
+	}
+
+	/**
+	 * Merges configured cookies into the request's Cookie header(s). Each
+	 * configured line is parsed as a semicolon-separated list of cookies
+	 * ("name=value" or a bare name, which removes the cookie). Existing cookies
+	 * with a configured name are replaced in place, configured cookies missing from
+	 * the request are appended in line order and every other cookie is kept as-is.
+	 */
+	private static void mergeCookieHeaders(List<String> headers, List<String> cookieLines) {
+		// name -> value; null value marks a configured removal
+		Map<String, String> configuredCookies = new LinkedHashMap<>();
+		for (String line : cookieLines) {
+			int keyIndex = line.indexOf(":");
+			String remainder = line.substring(keyIndex + 1).trim();
+			for (String part : remainder.split(";")) {
+				String segment = part.trim();
+				if (segment.isEmpty()) {
+					continue;
+				}
+				int valueIndex = segment.indexOf("=");
+				if (valueIndex == -1) {
+					configuredCookies.put(segment, null);
+				} else {
+					String name = segment.substring(0, valueIndex).trim();
+					if (!name.isEmpty()) {
+						configuredCookies.put(name, segment.substring(valueIndex + 1).trim());
+					}
+				}
+			}
+		}
+		if (configuredCookies.isEmpty()) {
+			return;
+		}
+
+		// Collect existing cookie segments and the indices of the existing Cookie
+		// header lines
+		List<List<String>> existingSegments = new ArrayList<>();
+		List<Integer> cookieHeaderIndices = new ArrayList<>();
+		for (int i = 0; i < headers.size(); i++) {
+			String header = headers.get(i);
+			int keyIndex = header.indexOf(":");
+			if (keyIndex != -1 && header.substring(0, keyIndex).trim().equalsIgnoreCase("Cookie")) {
+				cookieHeaderIndices.add(i);
+				List<String> lineSegments = new ArrayList<>();
+				for (String part : header.substring(keyIndex + 1).split(";")) {
+					String segment = part.trim();
+					if (!segment.isEmpty()) {
+						lineSegments.add(segment);
+					}
+				}
+				existingSegments.add(lineSegments);
+			}
+		}
+
+		List<String> mergedSegments = new ArrayList<>();
+		Set<String> consumedNames = new HashSet<>();
+		for (List<String> lineSegments : existingSegments) {
+			for (String segment : lineSegments) {
+				int valueIndex = segment.indexOf("=");
+				String name = valueIndex == -1 ? segment : segment.substring(0, valueIndex).trim();
+				if (configuredCookies.containsKey(name)) {
+					String configuredValue = configuredCookies.get(name);
+					if (!consumedNames.add(name)) {
+						// duplicate segment of an already replaced cookie: drop it
+						continue;
+					}
+					if (configuredValue != null) {
+						mergedSegments.add(name + "=" + configuredValue);
+					}
+					// a removal: drop the segment
+				} else {
+					mergedSegments.add(segment);
+				}
+			}
+		}
+		// Append configured cookies which did not exist in the request
+		for (Map.Entry<String, String> entry : configuredCookies.entrySet()) {
+			if (!consumedNames.contains(entry.getKey()) && entry.getValue() != null) {
+				mergedSegments.add(entry.getKey() + "=" + entry.getValue());
+			}
+		}
+
+		// Remove the old Cookie header lines (from the back to keep indices valid)
+		for (int i = cookieHeaderIndices.size() - 1; i >= 0; i--) {
+			headers.remove((int) cookieHeaderIndices.get(i));
+		}
+		if (mergedSegments.isEmpty()) {
+			return;
+		}
+		// Insert the merged Cookie header at the position of the first removed one (or
+		// at the end)
+		int insertIndex = cookieHeaderIndices.isEmpty() ? headers.size() : cookieHeaderIndices.get(0);
+		headers.add(insertIndex, "Cookie: " + String.join("; ", mergedSegments));
 	}
 
 	private static void replaceParamInPath(List<String> headers, Session session) {

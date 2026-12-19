@@ -98,6 +98,21 @@ Both tabs' headers are populated from the configured auth flow (`AuthFlowProvide
 
 Auto tabs are rebuilt as sessions are discovered or removed: new tabs appear when a session is first seen, and disappear when the session is removed from the registry. Custom sessions created in the Analyzer tab are never touched by this sync and keep their own settings. A custom tab with the same name as a discovered session shadows the auto tab.
 
+### Cookie handling
+Cookies are handled differently from other headers. In `Header(s) to Replace`, a `Cookie:` line never clears the whole `Cookie` header — instead each line replaces or adds only the listed cookies while every other cookie (e.g. the session cookie or the CSRF cookie) is preserved:
+
+```
+Cookie: session=06q7c9fj33rhb72f6qb60f52s6
+Cookie: csrf=somevalue
+AnyHeader: key=value
+```
+
+* Each `Cookie:` line is parsed as a semicolon-separated list of `name=value` pairs (one or more per line).
+* A configured cookie with the same name as an existing cookie replaces that cookie in place; unmatched cookies are kept as-is.
+* A named cookie that does not exist in the request is added to the `Cookie` header.
+* A `Cookie:` line with a bare name (e.g. `Cookie: csrf`, no `=`) removes that cookie from the request.
+* The whole `Cookie` header can still be removed via `Header(s) to Remove` (the `unauth` tab does this).
+
 ### Persistence
 Discovered auth sessions are saved alongside the usual session setup (when the extension unloads or the setup is saved), so they are restored on the next start. `unauth` and `invalid` are re-created automatically and are not stored as regular sessions.
 

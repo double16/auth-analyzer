@@ -51,7 +51,7 @@ public class RequestModifHelperTest extends AbstractTest {
 	}
 
 	@Test
-	public void getModifiedHeadersKeepsDuplicateKeyedLines() {
+	public void getModifiedHeadersMergesCookieLinesPreservingOtherCookies() {
 		Session session = makeSession("s", new ArrayList<>(), new ArrayList<>());
 		session.setHeadersToReplace("Cookie: a=1\nCookie: b=2");
 
@@ -60,14 +60,13 @@ public class RequestModifHelperTest extends AbstractTest {
 		lines.add("Cookie: session=original");
 
 		List<String> modified = RequestModifHelper.getModifiedHeaders(lines, session);
-		assertEquals(3, modified.size());
+		assertEquals(2, modified.size());
 		assertEquals("GET / HTTP/1.1", modified.get(0));
-		assertEquals("Cookie: a=1", modified.get(1));
-		assertEquals("Cookie: b=2", modified.get(2));
+		assertEquals("Cookie: session=original; a=1; b=2", modified.get(1));
 	}
 
 	@Test
-	public void getModifiedHeadersAppendsDuplicateLinesWhenKeyMissing() {
+	public void getModifiedHeadersAppendsCookiesWhenNoCookieHeaderExists() {
 		Session session = makeSession("s", new ArrayList<>(), new ArrayList<>());
 		session.setHeadersToReplace("Cookie: a=1\nCookie: b=2");
 
@@ -75,9 +74,171 @@ public class RequestModifHelperTest extends AbstractTest {
 		lines.add("GET / HTTP/1.1");
 
 		List<String> modified = RequestModifHelper.getModifiedHeaders(lines, session);
-		assertEquals(3, modified.size());
+		assertEquals(2, modified.size());
+		assertEquals("Cookie: a=1; b=2", modified.get(1));
+	}
+
+	@Test
+	public void getModifiedHeadersReplacesOnlyNamedCookies() {
+		Session session = makeSession("s", new ArrayList<>(), new ArrayList<>());
+		session.setHeadersToReplace("Cookie: csrf=new");
+
+		List<String> lines = new ArrayList<>();
+		lines.add("GET / HTTP/1.1");
+		lines.add("Cookie: session=old; csrf=old; theme=dark");
+
+		List<String> modified = RequestModifHelper.getModifiedHeaders(lines, session);
+		assertEquals("Cookie: session=old; csrf=new; theme=dark", modified.get(1));
+	}
+
+	@Test
+	public void getModifiedHeadersRemovesCookiesByBareName() {
+		Session session = makeSession("s", new ArrayList<>(), new ArrayList<>());
+		session.setHeadersToReplace("Cookie: csrf");
+
+		List<String> lines = new ArrayList<>();
+		lines.add("GET / HTTP/1.1");
+		lines.add("Cookie: session=old; csrf=old");
+
+		List<String> modified = RequestModifHelper.getModifiedHeaders(lines, session);
+		assertEquals("Cookie: session=old", modified.get(1));
+	}
+
+	@Test
+	public void getModifiedHeadersMergesMultipleExistingCookieHeaders() {
+		Session session = makeSession("s", new ArrayList<>(), new ArrayList<>());
+		session.setHeadersToReplace("Cookie: b=2");
+
+		List<String> lines = new ArrayList<>();
+		lines.add("GET / HTTP/1.1");
+		lines.add("Cookie: a=1");
+		lines.add("Cookie: c=3");
+
+		List<String> modified = RequestModifHelper.getModifiedHeaders(lines, session);
+		assertEquals("Cookie: a=1; c=3; b=2", modified.get(1));
+		assertEquals(2, modified.size());
+	}
+
+	@Test
+	public void getModifiedHeadersMatchesCookieHeaderNamesCaseInsensitively() {
+		Session session = makeSession("s", new ArrayList<>(), new ArrayList<>());
+		session.setHeadersToReplace("cookie: csrf=new");
+
+		List<String> lines = new ArrayList<>();
+		lines.add("GET / HTTP/1.1");
+		lines.add("COOKIE: session=old; csrf=old");
+
+		List<String> modified = RequestModifHelper.getModifiedHeaders(lines, session);
+		assertEquals("Cookie: session=old; csrf=new", modified.get(1));
+	}
+
+	@Test
+	public void getModifiedHeadersKeepsOriginalCookiesOrder() {
+		Session session = makeSession("s", new ArrayList<>(), new ArrayList<>());
+		session.setHeadersToReplace("Cookie: b=2\nCookie: a=1");
+
+		List<String> lines = new ArrayList<>();
+		lines.add("GET / HTTP/1.1");
+		lines.add("Cookie: a=old; c=3");
+
+		List<String> modified = RequestModifHelper.getModifiedHeaders(lines, session);
+		assertEquals("Cookie: a=1; c=3; b=2", modified.get(1));
+	}
+
+	@Test
+	public void getModifiedHeadersDropsDuplicateExistingCookies() {
+		Session session = makeSession("s", new ArrayList<>(), new ArrayList<>());
+		session.setHeadersToReplace("Cookie: a=5");
+
+		List<String> lines = new ArrayList<>();
+		lines.add("GET / HTTP/1.1");
+		lines.add("Cookie: a=1; a=2; b=3");
+
+		List<String> modified = RequestModifHelper.getModifiedHeaders(lines, session);
+		assertEquals("Cookie: a=5; b=3", modified.get(1));
+	}
+
+	@Test
+	public void getModifiedHeadersRemovesOnlyCookieLine() {
+		Session session = makeSession("s", new ArrayList<>(), new ArrayList<>());
+		session.setHeadersToReplace("Cookie: a");
+
+		List<String> lines = new ArrayList<>();
+		lines.add("GET / HTTP/1.1");
+		lines.add("Cookie: a=1");
+
+		List<String> modified = RequestModifHelper.getModifiedHeaders(lines, session);
+		assertEquals(1, modified.size());
+		assertEquals("GET / HTTP/1.1", modified.get(0));
+	}
+
+	@Test
+	public void getModifiedHeadersIgnoresConfiguredRemovalWhenCookieDoesNotExist() {
+		Session session = makeSession("s", new ArrayList<>(), new ArrayList<>());
+		session.setHeadersToReplace("Cookie: a");
+
+		List<String> lines = new ArrayList<>();
+		lines.add("GET / HTTP/1.1");
+		lines.add("Cookie: b=2");
+
+		List<String> modified = RequestModifHelper.getModifiedHeaders(lines, session);
+		assertEquals("Cookie: b=2", modified.get(1));
+	}
+
+	@Test
+	public void getModifiedHeadersKeepsExistingCookiesWhenCookieLineIsEmpty() {
+		Session session = makeSession("s", new ArrayList<>(), new ArrayList<>());
+		session.setHeadersToReplace("Cookie:");
+
+		List<String> lines = new ArrayList<>();
+		lines.add("GET / HTTP/1.1");
+		lines.add("Cookie: a=1");
+
+		List<String> modified = RequestModifHelper.getModifiedHeaders(lines, session);
 		assertEquals("Cookie: a=1", modified.get(1));
-		assertEquals("Cookie: b=2", modified.get(2));
+	}
+
+	@Test
+	public void getModifiedHeadersKeepsTrailingSegmentsAndBareNamedSegments() {
+		Session session = makeSession("s", new ArrayList<>(), new ArrayList<>());
+		session.setHeadersToReplace("Cookie: b=2");
+
+		List<String> lines = new ArrayList<>();
+		lines.add("GET / HTTP/1.1");
+		lines.add("Cookie: a=1; barecookie;");
+
+		List<String> modified = RequestModifHelper.getModifiedHeaders(lines, session);
+		assertEquals("Cookie: a=1; barecookie; b=2", modified.get(1));
+	}
+
+	@Test
+	public void getModifiedHeadersKeepsNonCookieHeaders() {
+		Session session = makeSession("s", new ArrayList<>(), new ArrayList<>());
+		session.setHeadersToReplace("Cookie: a=1\nX-Custom: 2");
+
+		List<String> lines = new ArrayList<>();
+		lines.add("GET / HTTP/1.1");
+		lines.add("X-Custom: old");
+
+		List<String> modified = RequestModifHelper.getModifiedHeaders(lines, session);
+		assertEquals("X-Custom: 2", modified.get(1));
+		assertEquals("Cookie: a=1", modified.get(2));
+	}
+
+	@Test
+	public void getModifiedHeadersUsesInsertionPointValuesInCookieLines() {
+		ArrayList<Token> tokens = new ArrayList<>();
+		Token token = token("mytoken", "abc", EnumSet.of(TokenLocation.BODY));
+		tokens.add(token);
+		Session session = new Session("s", "", false, "", false, false, null, false, tokens, new ArrayList<>(), null);
+		session.setHeadersToReplace("Cookie: session=$$mytoken$$");
+
+		List<String> lines = new ArrayList<>();
+		lines.add("GET / HTTP/1.1");
+		lines.add("Cookie: csrf=x");
+
+		List<String> modified = RequestModifHelper.getModifiedHeaders(lines, session);
+		assertEquals("Cookie: csrf=x; session=abc", modified.get(1));
 	}
 
 	@Test

@@ -73,11 +73,11 @@ public class SessionPanel extends JPanel {
 		c.gridy = 0;
 		sessionPanel.add(headerToReplaceLabel, c);
 		headersToReplaceText.setAlignmentX(Component.LEFT_ALIGNMENT);
-		headersToReplaceText.setPlaceholder("Cookie: Session=d3c2b484-5fed-11eb-ae93-0242ac130002;");
+		headersToReplaceText.setPlaceholder("Cookie: session=d3c2b484-5fed-11eb-ae93-0242ac130002");
 		c.gridy++;
 		sessionPanel.add(headersToReplaceText, c);
 		headersToReplaceText.setToolTipText(
-				"<html>eg:<br>Cookie: session=06q7c9fj33rhb72f6qb60f52s6<br>AnyHeader: key=value</html>");
+				"<html>eg:<br>Cookie: session=06q7c9fj33rhb72f6qb60f52s6<br>Cookie: csrf=somevalue<br>AnyHeader: key=value<br><br>Cookie lines replace / add only the listed cookies and keep all other cookies.<br>A Cookie line with a bare name (without =) removes that cookie.</html>");
 		headersToReplaceText.putClientProperty("html.disable", null);
 		removeHeaders = new HintCheckBox("Remove Header(s)", false, "The defined Headers will be removed");
 		c.gridwidth = 1;
@@ -297,6 +297,25 @@ public class SessionPanel extends JPanel {
 				valid = false;
 				break;
 			}
+			if (keyValueSplit[0].trim().equalsIgnoreCase("Cookie")) {
+				int valueIndex = header.indexOf(":");
+				String remainder = header.substring(valueIndex + 1);
+				for (String part : remainder.split(";")) {
+					String segment = part.trim();
+					if (segment.isEmpty()) {
+						continue;
+					}
+					int eqIndex = segment.indexOf("=");
+					String name = eqIndex == -1 ? segment : segment.substring(0, eqIndex).trim();
+					if (name.isEmpty()) {
+						valid = false;
+						break;
+					}
+				}
+				if (!valid) {
+					break;
+				}
+			}
 		}
 		if (!valid) {
 			showValidationFailedDialog(
@@ -401,7 +420,7 @@ public class SessionPanel extends JPanel {
 				: UIManager.getColor("TextArea.background"));
 		headersToReplaceText.setToolTipText(autoManaged
 				? "Auto-managed session - headers are kept in sync with the Sessions tab"
-				: "<html>eg:<br>Cookie: session=06q7c9fj33rhb72f6qb60f52s6<br>AnyHeader: key=value</html>");
+				: "<html>eg:<br>Cookie: session=06q7c9fj33rhb72f6qb60f52s6<br>Cookie: csrf=somevalue<br>AnyHeader: key=value<br><br>Cookie lines replace / add only the listed cookies and keep all other cookies.<br>A Cookie line with a bare name (without =) removes that cookie.</html>");
 		updateGui();
 	}
 
