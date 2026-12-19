@@ -18,6 +18,13 @@ import burp.api.montoya.http.message.requests.HttpRequest;
  * The registry is updated by the proxy traffic watchers via
  * {@link #processMessage(HttpRequestResponse)}. UUIDs the Sessions tab and the
  * auto Analyzer tabs observe it and react to changes.
+ * <p>
+ * A single session is identified as the baseline. The first session seen
+ * becomes the baseline by default; once a baseline is set it is not changed
+ * automatically — only by an explicit {@link #setBaselineUsername(String)} call
+ * or because the baseline session itself was removed or the registry was
+ * cleared (in which case the first remaining session becomes the baseline
+ * again).
  */
 public class SessionRegistry {
 
@@ -42,8 +49,10 @@ public class SessionRegistry {
 	private static final long FRESHNESS_NOTIFY_INTERVAL_SECONDS = 10;
 
 	private final Map<String, AuthMaterial> sessions = new ConcurrentHashMap<>();
+	private final List<String> sessionOrder = new CopyOnWriteArrayList<>();
 	private final List<Listener> listeners = new CopyOnWriteArrayList<>();
 	private volatile AuthFlowProvider provider = new JwtAuthFlowProvider();
+	private volatile String baselineUsername = null;
 
 	public SessionRegistry() {
 	}
@@ -61,6 +70,34 @@ public class SessionRegistry {
 		}
 		this.provider = provider;
 		notifyListeners();
+	}
+
+	/**
+	 * The session identified as the baseline, or empty when no session exists.
+	 */
+	public Optional<String> getBaselineUsername() {
+		return Optional.ofNullable(baselineUsername);
+	}
+
+	/**
+	 * Sets the baseline session by username. Returns true when the baseline changed
+	 * (and listeners fired). The username must refer to a registered session;
+	 * otherwise the call is a no-op and returns false.
+	 */
+	public boolean setBaselineUsername(String username) {
+		if (username == null || username.isBlank()) {
+			return false;
+		}
+		String normalized = username.trim();
+		if (!sessions.containsKey(normalized)) {
+			return false;
+		}
+		if (normalized.equals(baselineUsername)) {
+			return false;
+		}
+		baselineUsername = normalized;
+		notifyListeners();
+		return true;
 	}
 
 	/**
@@ -82,6 +119,7 @@ public class SessionRegistry {
 		}
 		AuthMaterial fresh = extracted.get();
 		AuthMaterial existing = sessions.get(fresh.getUsername());
+		boolean isNewSession = existing == null;
 
 		String path = requestPath(message);
 		HttpRequest requestCopy = message.request();
@@ -130,6 +168,10 @@ public class SessionRegistry {
 			return;
 		}
 		sessions.put(candidate.getUsername(), candidate);
+		if (isNewSession && !sessionOrder.contains(candidate.getUsername())) {
+			sessionOrder.add(candidate.getUsername());
+		}
+		ensureBaselineDefault();
 		notifyListeners();
 	}
 
@@ -138,22 +180,31 @@ public class SessionRegistry {
 	 */
 	public void replaceAll(List<AuthMaterial> materials) {
 		sessions.clear();
+		sessionOrder.clear();
 		if (materials != null) {
 			for (AuthMaterial material : materials) {
-				if (material != null) {
-					sessions.put(material.getUsername(), material);
+				if (material == null) {
+					continue;
+				}
+				String username = material.getUsername();
+				sessions.put(username, material);
+				if (!sessionOrder.contains(username)) {
+					sessionOrder.add(username);
 				}
 			}
 		}
+		ensureBaselineDefault();
 		notifyListeners();
 	}
 
 	/** Clears every session. Fires listeners only if anything was cleared. */
 	public void clear() {
-		if (sessions.isEmpty()) {
+		if (sessions.isEmpty() && baselineUsername == null) {
 			return;
 		}
 		sessions.clear();
+		sessionOrder.clear();
+		baselineUsername = null;
 		notifyListeners();
 	}
 
@@ -163,6 +214,8 @@ public class SessionRegistry {
 		}
 		AuthMaterial removed = sessions.remove(username);
 		if (removed != null) {
+			sessionOrder.remove(username);
+			ensureBaselineDefault();
 			notifyListeners();
 			return true;
 		}
@@ -192,6 +245,24 @@ public class SessionRegistry {
 
 	public void removeListener(Listener listener) {
 		listeners.remove(listener);
+	}
+
+	/**
+	 * Makes the baseline point at a valid session. Called after mutations: if the
+	 * current baseline is missing (never set or removed), the first session in
+	 * first-seen order becomes the baseline. A set baseline is left untouched.
+	 */
+	private void ensureBaselineDefault() {
+		if (baselineUsername != null && sessions.containsKey(baselineUsername)) {
+			return;
+		}
+		baselineUsername = null;
+		for (String username : sessionOrder) {
+			if (sessions.containsKey(username)) {
+				baselineUsername = username;
+				return;
+			}
+		}
 	}
 
 	private void notifyListeners() {

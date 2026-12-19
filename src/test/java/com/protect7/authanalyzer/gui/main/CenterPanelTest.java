@@ -13,6 +13,7 @@ import java.util.Map;
 import javax.swing.JLabel;
 import javax.swing.JTabbedPane;
 import javax.swing.JTable;
+import javax.swing.SwingUtilities;
 import javax.swing.table.TableRowSorter;
 
 import org.junit.After;
@@ -26,6 +27,8 @@ import burp.api.montoya.http.message.HttpRequestResponse;
 import burp.api.montoya.http.message.requests.HttpRequest;
 import burp.api.montoya.http.message.responses.HttpResponse;
 
+import com.protect7.authanalyzer.auth.AuthMaterial;
+import com.protect7.authanalyzer.auth.SessionRegistry;
 import com.protect7.authanalyzer.entities.OriginalRequestResponse;
 import com.protect7.authanalyzer.entities.Session;
 import com.protect7.authanalyzer.gui.util.RequestTableModel;
@@ -141,6 +144,60 @@ public class CenterPanelTest extends AbstractTest {
 		assertNotNull(sessionPane);
 		assertEquals("(No response)", ((JLabel) sessionPane.getComponentAt(0)).getText());
 		assertEquals("(No response)", ((JLabel) sessionPane.getComponentAt(1)).getText());
+	}
+
+	private static int findColumnByHeader(JTable table, String header) {
+		for (int i = 0; i < table.getColumnModel().getColumnCount(); i++) {
+			Object value = table.getColumnModel().getColumn(i).getHeaderValue();
+			if (value != null && value.toString().equals(header)) {
+				return i;
+			}
+		}
+		return -1;
+	}
+
+	@Test
+	public void baselineSessionColumnIsHiddenKeepingAutoTabs() throws Exception {
+		mainPanel = new MainPanel();
+		try {
+			SessionRegistry registry = SessionRegistry.getInstance();
+			registry.replaceAll(
+					java.util.List.of(new AuthMaterial("alice", "token-alice", null, null, java.time.Instant.now()),
+							new AuthMaterial("bob", "token-bob", null, null, java.time.Instant.now())));
+			SwingUtilities.invokeAndWait(() -> {
+			});
+			SwingUtilities.invokeAndWait(() -> {
+			});
+
+			// auto tabs kept for both sessions
+			assertTrue(mainPanel.getConfigurationPanel().getAutoSessionNames().contains("alice"));
+			assertTrue(mainPanel.getConfigurationPanel().getAutoSessionNames().contains("bob"));
+
+			CenterPanel centerPanel = mainPanel.getCenterPanel();
+			JTable table = (JTable) getField(centerPanel, "table");
+
+			int aliceCol = findColumnByHeader(table, "alice");
+			int bobCol = findColumnByHeader(table, "bob");
+			assertTrue(aliceCol != -1);
+			assertTrue(bobCol != -1);
+
+			// default baseline is the first session seen
+			assertEquals(0, table.getColumnModel().getColumn(aliceCol).getMaxWidth());
+			assertTrue(table.getColumnModel().getColumn(bobCol).getMaxWidth() > 0);
+
+			// switching the baseline hides the other column
+			registry.setBaselineUsername("bob");
+			SwingUtilities.invokeAndWait(() -> {
+			});
+			SwingUtilities.invokeAndWait(() -> {
+			});
+
+			assertTrue(table.getColumnModel().getColumn(findColumnByHeader(table, "alice")).getMaxWidth() > 0);
+			assertEquals(0, table.getColumnModel().getColumn(findColumnByHeader(table, "bob")).getMaxWidth());
+		} finally {
+			mainPanel.dispose();
+			AuthAnalyzerExtension.mainPanel = null;
+		}
 	}
 
 }

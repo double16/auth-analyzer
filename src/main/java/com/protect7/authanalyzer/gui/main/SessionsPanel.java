@@ -1,9 +1,14 @@
 package com.protect7.authanalyzer.gui.main;
 
 import java.awt.BorderLayout;
+import java.awt.Component;
+import java.awt.Graphics;
+import java.awt.Graphics2D;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.Insets;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
@@ -17,8 +22,10 @@ import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTable;
 import javax.swing.JTextField;
+import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
 import javax.swing.border.EmptyBorder;
+import javax.swing.table.DefaultTableCellRenderer;
 import javax.swing.table.DefaultTableModel;
 
 import com.protect7.authanalyzer.auth.AuthMaterial;
@@ -112,8 +119,8 @@ public class SessionsPanel extends JPanel implements ThemeAware {
 		settingsPanel.add(clearButton, c);
 
 		// ---------- table ----------
-		String[] columns = {"Username", "Auth token", "CSRF token", "Refresh token", "Token refresh", "CSRF refresh",
-				"Last seen"};
+		String[] columns = {"Baseline", "Username", "Auth token", "CSRF token", "Refresh token", "Token refresh",
+				"CSRF refresh", "Last seen"};
 		tableModel = new DefaultTableModel(columns, 0) {
 			private static final long serialVersionUID = 1L;
 
@@ -123,8 +130,39 @@ public class SessionsPanel extends JPanel implements ThemeAware {
 			}
 		};
 		sessionsTable = new JTable(tableModel);
+		sessionsTable.getColumnModel().getColumn(0).setCellRenderer(new BaselineCellRenderer());
+		sessionsTable.getColumnModel().getColumn(0).setPreferredWidth(70);
+		sessionsTable.getColumnModel().getColumn(0).setMinWidth(70);
+		sessionsTable.getColumnModel().getColumn(0).setMaxWidth(70);
+		sessionsTable.getColumnModel().getColumn(0).setHeaderRenderer(new DefaultTableCellRenderer() {
+			private static final long serialVersionUID = 1L;
+
+			@Override
+			public Component getTableCellRendererComponent(JTable table, Object value, boolean isSelected,
+					boolean hasFocus, int row, int column) {
+				super.getTableCellRendererComponent(table, value, isSelected, hasFocus, row, column);
+				setHorizontalAlignment(SwingConstants.CENTER);
+				return this;
+			}
+		});
 		sessionsTable.setAutoCreateRowSorter(true);
 		sessionsTable.setFillsViewportHeight(true);
+		sessionsTable.addMouseListener(new MouseAdapter() {
+			@Override
+			public void mouseClicked(MouseEvent event) {
+				int column = sessionsTable.getColumnModel().getColumnIndexAtX(event.getX());
+				if (column == 0) {
+					int row = sessionsTable.rowAtPoint(event.getPoint());
+					if (row >= 0) {
+						int modelRow = sessionsTable.convertRowIndexToModel(row);
+						String username = (String) tableModel.getValueAt(modelRow, 1);
+						if (username != null) {
+							registry.setBaselineUsername(username);
+						}
+					}
+				}
+			}
+		});
 		JScrollPane scrollPane = new JScrollPane(sessionsTable);
 		scrollPane.setBorder(null);
 
@@ -176,7 +214,7 @@ public class SessionsPanel extends JPanel implements ThemeAware {
 	private void removeSelected() {
 		int selectedRow = sessionsTable.getSelectedRow();
 		if (selectedRow >= 0) {
-			String username = (String) tableModel.getValueAt(sessionsTable.convertRowIndexToModel(selectedRow), 0);
+			String username = (String) tableModel.getValueAt(sessionsTable.convertRowIndexToModel(selectedRow), 1);
 			registry.remove(username);
 		}
 	}
@@ -211,8 +249,10 @@ public class SessionsPanel extends JPanel implements ThemeAware {
 	private void updateTable() {
 		tableModel.setRowCount(0);
 		List<AuthMaterial> materials = registry.getSessions();
+		String baselineUsername = registry.getBaselineUsername().orElse(null);
 		for (AuthMaterial material : materials) {
-			tableModel.addRow(new Object[]{material.getUsername(), masked(material.getAuthToken()),
+			tableModel.addRow(new Object[]{baselineUsername != null && baselineUsername.equals(material.getUsername()),
+					material.getUsername(), masked(material.getAuthToken()),
 					material.getCsrfToken().isPresent() ? masked(material.getCsrfToken().get()) : "—",
 					material.getRefreshToken().isPresent() ? masked(material.getRefreshToken().get()) : "—",
 					material.getTokenRefreshPath().orElse("—"), material.getCsrfRefreshPath().orElse("—"),
@@ -246,5 +286,40 @@ public class SessionsPanel extends JPanel implements ThemeAware {
 	@Override
 	public void refreshTheme() {
 		setOpaque(true);
+	}
+
+	/**
+	 * Cell renderer that paints a radio button for the baseline column. The
+	 * selected state comes from the model value ({@code Boolean.TRUE}).
+	 */
+	private static class BaselineCellRenderer extends DefaultTableCellRenderer {
+
+		private static final long serialVersionUID = 1L;
+
+		private boolean selected = false;
+
+		@Override
+		public Component getTableCellRendererComponent(JTable table, Object value, boolean isSelected, boolean hasFocus,
+				int row, int column) {
+			super.getTableCellRendererComponent(table, value, isSelected, hasFocus, row, column);
+			this.selected = Boolean.TRUE.equals(value);
+			setText("");
+			return this;
+		}
+
+		@Override
+		protected void paintComponent(Graphics g) {
+			super.paintComponent(g);
+			int size = 14;
+			int x = (getWidth() - size) / 2;
+			int y = (getHeight() - size) / 2;
+			Graphics2D g2 = (Graphics2D) g.create();
+			g2.setColor(getForeground());
+			g2.drawOval(x, y, size, size);
+			if (selected) {
+				g2.fillOval(x + 3, y + 3, size - 6, size - 6);
+			}
+			g2.dispose();
+		}
 	}
 }

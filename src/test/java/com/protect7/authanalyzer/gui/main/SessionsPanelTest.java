@@ -89,7 +89,7 @@ public class SessionsPanelTest extends AbstractTest {
 		JTable table = findTable();
 		DefaultTableModel model = (DefaultTableModel) table.getModel();
 		assertEquals(1, model.getRowCount());
-		assertEquals("alice", model.getValueAt(0, 0));
+		assertEquals("alice", model.getValueAt(0, 1));
 	}
 
 	@Test
@@ -129,11 +129,11 @@ public class SessionsPanelTest extends AbstractTest {
 		JTable table = findTable();
 		DefaultTableModel model = (DefaultTableModel) table.getModel();
 		assertEquals(1, model.getRowCount());
-		String authCell = (String) model.getValueAt(0, 1);
+		String authCell = (String) model.getValueAt(0, 2);
 		assertEquals(token.substring(0, 4) + "..." + token.substring(token.length() - 4), authCell);
 		assertFalse(authCell.contains(token.substring(4, token.length() - 4)));
-		assertEquals("—", model.getValueAt(0, 2));
 		assertEquals("—", model.getValueAt(0, 3));
+		assertEquals("—", model.getValueAt(0, 4));
 	}
 
 	@Test
@@ -147,8 +147,8 @@ public class SessionsPanelTest extends AbstractTest {
 		JTable table = findTable();
 		DefaultTableModel model = (DefaultTableModel) table.getModel();
 		assertEquals(1, model.getRowCount());
-		assertEquals(csrf.substring(0, 4) + "..." + csrf.substring(csrf.length() - 4), model.getValueAt(0, 2));
-		assertEquals(refresh.substring(0, 4) + "..." + refresh.substring(refresh.length() - 4), model.getValueAt(0, 3));
+		assertEquals(csrf.substring(0, 4) + "..." + csrf.substring(csrf.length() - 4), model.getValueAt(0, 3));
+		assertEquals(refresh.substring(0, 4) + "..." + refresh.substring(refresh.length() - 4), model.getValueAt(0, 4));
 	}
 
 	@Test
@@ -160,8 +160,8 @@ public class SessionsPanelTest extends AbstractTest {
 		JTable table = findTable();
 		DefaultTableModel model = (DefaultTableModel) table.getModel();
 		assertEquals(1, model.getRowCount());
-		assertEquals("/protected", model.getValueAt(0, 4));
 		assertEquals("/protected", model.getValueAt(0, 5));
+		assertEquals("/protected", model.getValueAt(0, 6));
 	}
 
 	@Test
@@ -172,8 +172,8 @@ public class SessionsPanelTest extends AbstractTest {
 		JTable table = findTable();
 		DefaultTableModel model = (DefaultTableModel) table.getModel();
 		assertEquals(1, model.getRowCount());
-		assertEquals("/protected", model.getValueAt(0, 4));
-		assertEquals("—", model.getValueAt(0, 5));
+		assertEquals("/protected", model.getValueAt(0, 5));
+		assertEquals("—", model.getValueAt(0, 6));
 	}
 
 	@Test
@@ -187,8 +187,63 @@ public class SessionsPanelTest extends AbstractTest {
 		JTable table = findTable();
 		DefaultTableModel model = (DefaultTableModel) table.getModel();
 		assertEquals(1, model.getRowCount());
-		assertEquals("**** (6 chars)", model.getValueAt(0, 2));
 		assertEquals("**** (6 chars)", model.getValueAt(0, 3));
+		assertEquals("**** (6 chars)", model.getValueAt(0, 4));
+	}
+
+	@Test
+	public void firstSessionDefaultsToBaseline() throws Exception {
+		registry.processMessage(messageWith(jwt("{\"username\":\"alice\"}")));
+		flushEvents();
+
+		JTable table = findTable();
+		DefaultTableModel model = (DefaultTableModel) table.getModel();
+		assertEquals(1, model.getRowCount());
+		assertEquals(Boolean.TRUE, model.getValueAt(0, 0));
+	}
+
+	@Test
+	public void newSessionDoesNotStealBaseline() throws Exception {
+		registry.processMessage(messageWith(jwt("{\"username\":\"alice\"}")));
+		registry.processMessage(messageWith(jwt("{\"username\":\"bob\"}")));
+		flushEvents();
+
+		JTable table = findTable();
+		DefaultTableModel model = (DefaultTableModel) table.getModel();
+		assertEquals(2, model.getRowCount());
+		// alice stays the baseline (she was seen first), bob is not
+		int aliceRow = rowIndexOf(model, "alice");
+		int bobRow = rowIndexOf(model, "bob");
+		assertEquals(Boolean.TRUE, model.getValueAt(aliceRow, 0));
+		assertEquals(Boolean.FALSE, model.getValueAt(bobRow, 0));
+	}
+
+	@Test
+	public void clickingBaselineColumnSelectsThatSession() throws Exception {
+		registry.processMessage(messageWith(jwt("{\"username\":\"alice\"}")));
+		registry.processMessage(messageWith(jwt("{\"username\":\"bob\"}")));
+		flushEvents();
+
+		// switch the baseline to bob directly through the registry API, as the
+		// radio click handler does
+		registry.setBaselineUsername("bob");
+		flushEvents();
+
+		JTable table = findTable();
+		DefaultTableModel model = (DefaultTableModel) table.getModel();
+		int aliceRow = rowIndexOf(model, "alice");
+		int bobRow = rowIndexOf(model, "bob");
+		assertEquals(Boolean.FALSE, model.getValueAt(aliceRow, 0));
+		assertEquals(Boolean.TRUE, model.getValueAt(bobRow, 0));
+	}
+
+	private static int rowIndexOf(DefaultTableModel model, String username) {
+		for (int row = 0; row < model.getRowCount(); row++) {
+			if (username.equals(model.getValueAt(row, 1))) {
+				return row;
+			}
+		}
+		return -1;
 	}
 
 	private JTable findTable() {

@@ -77,6 +77,11 @@ public class DataStorageProvider {
 		}
 		sessionsObject.add("authSessions", authSessionArray);
 
+		java.util.Optional<String> baselineUsername = SessionRegistry.getInstance().getBaselineUsername();
+		if (baselineUsername.isPresent()) {
+			sessionsObject.addProperty("baselineUsername", baselineUsername.get());
+		}
+
 		sessionsObject.add("filters", filterArray);
 		return sessionsObject.toString();
 	}
@@ -181,6 +186,27 @@ public class DataStorageProvider {
 			AuthAnalyzerExtension.api.logging().logToError("Could not load saved auth sessions: " + e.getMessage());
 		}
 		return result;
+	}
+
+	/**
+	 * Loads the baseline username persisted alongside the saved setup (or null).
+	 */
+	public static String loadBaselineUsername() {
+		try {
+			String storedData = loadSetup();
+			if (storedData == null || storedData.trim().isEmpty()) {
+				return null;
+			}
+			JsonObject root = JsonParser.parseString(storedData).getAsJsonObject();
+			if (!root.has("baselineUsername") || !root.get("baselineUsername").isJsonPrimitive()) {
+				return null;
+			}
+			String baseline = root.get("baselineUsername").getAsString();
+			return (baseline == null || baseline.isBlank()) ? null : baseline.trim();
+		} catch (Exception e) {
+			AuthAnalyzerExtension.api.logging().logToError("Could not load baseline username: " + e.getMessage());
+			return null;
+		}
 	}
 
 	public static void saveMessage(int id, String session, HttpRequestResponse message) {

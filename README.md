@@ -79,7 +79,9 @@ Every request/response that is watched by the proxy is inspected with the curren
 The tokens are never shown in full in the UI or logged: the Sessions table shows only the first 4 and last 4 characters of each token (tokens too short to mask safely are hidden entirely), so a token can be identified elsewhere without leaking the useful part.
 
 ### Sessions tab
-The Sessions tab lists one row per discovered session with the username, the masked auth token, the masked CSRF and refresh tokens (shown as `—` when absent), the `Token refresh` and `CSRF refresh` URL paths and the last-seen time.
+The Sessions tab lists one row per discovered session with a **Baseline** radio column, the username, the masked auth token, the masked CSRF and refresh tokens (shown as `—` when absent), the `Token refresh` and `CSRF refresh` URL paths and the last-seen time.
+
+The **Baseline** radio identifies the session that is treated as the reference for the Analyzer table. The first session seen is selected by default; once a baseline is selected it is not changed automatically — it is only changed by clicking a different radio button (or when the baseline session is removed/cleared, in which case the first remaining session becomes the baseline). The baseline choice is saved and restored with the setup.
 
 The **Token refresh** and **CSRF refresh** columns show only the URL paths of the proxy requests that last refreshed the auth token and the CSRF token, respectively (`—` when the token has never been refreshed). When a request re-issues the auth token or the CSRF token, a copy of that request is captured and kept in memory only (never persisted, never logged — the table shows just the path).
 
@@ -265,10 +267,11 @@ New sessions are only created while the Auth Analyzer is stopped, since a runnin
 *	The Response will be declared as DIFFERENT in every other case
 
 ### Table Columns
-The Analyzer tab table shows the per-request columns `ID`, `Method`, `Host`, `Path`, `Code` and `Comment`, plus one column per tab named `<session> Signal`. Each signal cell shows the bypass status and the highest-priority signal behind the comparison: the content signal (`content`, when both response bodies are byte-identical) is shown first, then the status code (e.g. `200`, when the status codes match) and then the length signal (`length`, when the body lengths are within the similar-status tolerance). When nothing matches the cell shows `none`; when a session has no response for the row it shows `N/A (—)`.
+The Analyzer tab table shows the per-request columns `ID`, `Method`, `Host`, `Path`, `Code` and `Comment`, plus one column per tab named `<session> Signal`. For the baseline session (see [Session Management](#session-management)) the table column is hidden — the auto tab for the baseline session is kept and the other columns are untouched. Each signal cell shows the bypass status and the highest-priority signal behind the comparison: the content signal (`content`, when both response bodies are byte-identical) is shown first, then the status code (e.g. `200`, when the status codes match) and then the length signal (`length`, when the body lengths are within the similar-status tolerance). When nothing matches the cell shows `none`; when a session has no response for the row it shows `N/A (—)`.
 
 ## Features
 *	Session Management (Sessions tab, auto `unauth`/`invalid`/per-session Analyzer tabs, JWT-style default auth flow)
+*	Baseline session selection (radio column in the Sessions tab; the Analyzer table hides the baseline session's column)
 *	Session Creation for each user role
 *	Automatic Session Creation / Update per PwnFox Container Color
 *	Renaming and Removing a Session

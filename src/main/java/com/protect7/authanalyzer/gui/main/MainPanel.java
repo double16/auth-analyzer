@@ -25,8 +25,8 @@ public class MainPanel extends JPanel {
 		setLayout(new BorderLayout(10, 10));
 		setBorder(new EmptyBorder(5, 5, 5, 5));
 		sessionsPanel = new SessionsPanel();
-		centerPanel = new CenterPanel(this);
 		configurationPanel = new ConfigurationPanel(this);
+		centerPanel = new CenterPanel(this);
 		JScrollPane scrollPane = new JScrollPane(configurationPanel);
 		scrollPane.getVerticalScrollBar().setUnitIncrement(20);
 		splitPane = new JSplitPane(JSplitPane.VERTICAL_SPLIT, scrollPane, centerPanel);
@@ -76,6 +76,7 @@ public class MainPanel extends JPanel {
 	/** Releases resources held by this panel (registry listeners). */
 	public void dispose() {
 		sessionsPanel.dispose();
+		centerPanel.dispose();
 		configurationPanel.dispose();
 	}
 }

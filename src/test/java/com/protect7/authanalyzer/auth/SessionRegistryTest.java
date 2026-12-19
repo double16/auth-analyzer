@@ -331,4 +331,97 @@ public class SessionRegistryTest extends AbstractTest {
 
 		assertEquals(1, notifications.get());
 	}
+
+	@Test
+	public void firstSessionBecomesBaselineByDefault() {
+		registry.processMessage(buildMessage(jwt("{\"username\":\"alice\"}"), null));
+
+		assertEquals("alice", registry.getBaselineUsername().orElse(null));
+	}
+
+	@Test
+	public void baselineDoesNotChangeWhenLaterSessionsArrive() {
+		registry.processMessage(buildMessage(jwt("{\"username\":\"alice\"}"), null));
+		registry.processMessage(buildMessage(jwt("{\"username\":\"bob\"}"), null));
+
+		assertEquals("alice", registry.getBaselineUsername().orElse(null));
+	}
+
+	@Test
+	public void setBaselineUsernameSwitchesBaselineAndNotifies() {
+		AtomicInteger notifications = new AtomicInteger(0);
+		registry.addListener(notifications::incrementAndGet);
+
+		registry.processMessage(buildMessage(jwt("{\"username\":\"alice\"}"), null));
+		registry.processMessage(buildMessage(jwt("{\"username\":\"bob\"}"), null));
+		int before = notifications.get();
+
+		assertTrue(registry.setBaselineUsername("bob"));
+
+		assertEquals("bob", registry.getBaselineUsername().orElse(null));
+		assertEquals(before + 1, notifications.get());
+	}
+
+	@Test
+	public void setBaselineUsernameWithSameUsernameDoesNotNotify() {
+		registry.processMessage(buildMessage(jwt("{\"username\":\"alice\"}"), null));
+		AtomicInteger notifications = new AtomicInteger(0);
+		registry.addListener(notifications::incrementAndGet);
+
+		assertFalse(registry.setBaselineUsername("alice"));
+		assertEquals(0, notifications.get());
+	}
+
+	@Test
+	public void setBaselineUsernameRejectsUnknownAndBlankUsers() {
+		registry.processMessage(buildMessage(jwt("{\"username\":\"alice\"}"), null));
+
+		assertFalse(registry.setBaselineUsername("unknown"));
+		assertFalse(registry.setBaselineUsername(""));
+		assertFalse(registry.setBaselineUsername(null));
+		assertEquals("alice", registry.getBaselineUsername().orElse(null));
+	}
+
+	@Test
+	public void removingBaselineSessionFallsBackToFirstRemainingSession() {
+		registry.processMessage(buildMessage(jwt("{\"username\":\"alice\"}"), null));
+		registry.processMessage(buildMessage(jwt("{\"username\":\"bob\"}"), null));
+
+		assertTrue(registry.remove("alice"));
+
+		assertEquals("bob", registry.getBaselineUsername().orElse(null));
+	}
+
+	@Test
+	public void clearResetsBaselineAndFirstNewSessionBecomesBaseline() {
+		registry.processMessage(buildMessage(jwt("{\"username\":\"alice\"}"), null));
+		registry.clear();
+
+		assertFalse(registry.getBaselineUsername().isPresent());
+
+		registry.processMessage(buildMessage(jwt("{\"username\":\"bob\"}"), null));
+
+		assertEquals("bob", registry.getBaselineUsername().orElse(null));
+	}
+
+	@Test
+	public void replaceAllDefaultsBaselineToFirstMaterial() {
+		registry.replaceAll(List.of(new AuthMaterial("alice", "token-a", null, null, Instant.now()),
+				new AuthMaterial("bob", "token-b", null, null, Instant.now())));
+
+		assertEquals("alice", registry.getBaselineUsername().orElse(null));
+	}
+
+	@Test
+	public void setBaselineUsernameSurvivesReplaceAll() {
+		registry.processMessage(buildMessage(jwt("{\"username\":\"alice\"}"), null));
+		registry.processMessage(buildMessage(jwt("{\"username\":\"bob\"}"), null));
+		registry.setBaselineUsername("bob");
+
+		registry.replaceAll(List.of(new AuthMaterial("alice", "token-a", null, null, Instant.now()),
+				new AuthMaterial("bob", "token-b", null, null, Instant.now())));
+
+		assertEquals("bob", registry.getBaselineUsername().orElse(null));
+	}
+
 }

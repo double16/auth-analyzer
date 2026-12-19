@@ -12,6 +12,8 @@ import java.util.Collections;
 import java.util.HashSet;
 import java.util.LinkedList;
 import java.util.List;
+import java.util.Optional;
+import java.util.Set;
 import javax.swing.BorderFactory;
 import javax.swing.ImageIcon;
 import javax.swing.BoxLayout;
@@ -31,7 +33,9 @@ import javax.swing.JTextArea;
 import javax.swing.ListSelectionModel;
 import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
+import javax.swing.table.TableColumn;
 
+import com.protect7.authanalyzer.auth.SessionRegistry;
 import com.protect7.authanalyzer.entities.AnalyzerRequestResponse;
 import com.protect7.authanalyzer.entities.OriginalRequestResponse;
 import com.protect7.authanalyzer.entities.Session;
@@ -61,6 +65,9 @@ public class CenterPanel extends JPanel implements ThemeAware {
 	private final MainPanel mainPanel;
 	private final String TABLE_SETTINGS = "TABLE_SETTINGS";
 	private final CurrentConfig config = CurrentConfig.getCurrentConfig();
+	private final SessionRegistry registry = SessionRegistry.getInstance();
+	private final SessionRegistry.Listener baselineListener = () -> SwingUtilities
+			.invokeLater(() -> updateColumnWidths());
 	private ImageIcon loaderImageIcon = IconLoader.getIcon("loader.gif");
 	private final JButton filterButton;
 	private final JButton settingsButton;
@@ -250,6 +257,13 @@ public class CenterPanel extends JPanel implements ThemeAware {
 		selectionModel = table.getSelectionModel();
 		selectionModel.addListSelectionListener(e -> changeRequestResponseView(false));
 		setupTableContextMenu();
+
+		registry.addListener(baselineListener);
+	}
+
+	/** Unregisters from the registry so no stale callbacks fire. */
+	public void dispose() {
+		registry.removeListener(baselineListener);
 	}
 
 	private void loadTableSettings() {
@@ -689,6 +703,35 @@ public class CenterPanel extends JPanel implements ThemeAware {
 						}
 					}
 				}
+			}
+		}
+		applyBaselineColumnVisibility();
+	}
+
+	/**
+	 * Hides the request-table column for the baseline session (if any). The auto
+	 * tab for the baseline session is kept; only the column is hidden. Session
+	 * columns for other sessions are restored to their normal width when they stop
+	 * being the baseline.
+	 */
+	private void applyBaselineColumnVisibility() {
+		Set<String> sessionNames = new HashSet<>();
+		for (Session session : config.getSessions()) {
+			sessionNames.add(session.getName());
+		}
+		Optional<String> baseline = registry.getBaselineUsername();
+		for (int i = 0; i < table.getColumnModel().getColumnCount(); i++) {
+			TableColumn column = table.getColumnModel().getColumn(i);
+			String header = String.valueOf(column.getHeaderValue());
+			if (!sessionNames.contains(header)) {
+				continue;
+			}
+			if (baseline.isPresent() && header.equals(baseline.get())) {
+				column.setMinWidth(0);
+				column.setMaxWidth(0);
+			} else {
+				column.setMaxWidth(10000);
+				column.setPreferredWidth(80);
 			}
 		}
 	}

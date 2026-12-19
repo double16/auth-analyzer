@@ -310,6 +310,10 @@ public class ConfigurationPanel extends JPanel implements ThemeAware {
 			}
 			// Feed the auto-tab registry from the persisted sessions (if any)
 			registry.replaceAll(DataStorageProvider.loadAuthSessions());
+			String persistedBaseline = DataStorageProvider.loadBaselineUsername();
+			if (persistedBaseline != null) {
+				registry.setBaselineUsername(persistedBaseline);
+			}
 			refreshAutoTabs();
 			mainPanel.updateDividerLocation();
 		} catch (Exception e) {

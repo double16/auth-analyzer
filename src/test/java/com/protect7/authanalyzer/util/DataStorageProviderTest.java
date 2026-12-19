@@ -478,4 +478,77 @@ public class DataStorageProviderTest extends AbstractTest {
 				.httpResponse("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n" + body);
 		AuthAnalyzerExtension.api.siteMap().add(HttpRequestResponse.httpRequestResponse(request, response));
 	}
+
+	@Test
+	public void getSetupAsJsonStringPersistsBaselineUsername() {
+		SessionRegistry registry = SessionRegistry.getInstance();
+		registry.replaceAll(java.util.List.of(
+				new AuthMaterial("alice", "token-alice", null, null, java.time.Instant.ofEpochSecond(1_700_000_000)),
+				new AuthMaterial("bob", "token-bob", null, null, java.time.Instant.ofEpochSecond(1_700_000_100))));
+		registry.setBaselineUsername("bob");
+
+		String jsonString = DataStorageProvider.getSetupAsJsonString();
+		JsonObject root = JsonParser.parseString(jsonString).getAsJsonObject();
+
+		assertEquals("bob", root.get("baselineUsername").getAsString());
+	}
+
+	@Test
+	public void getSetupAsJsonStringOmitsBaselineUsernameWhenAbsent() {
+		SessionRegistry registry = SessionRegistry.getInstance();
+		registry.replaceAll(java.util.List.of(
+				new AuthMaterial("alice", "token-alice", null, null, java.time.Instant.ofEpochSecond(1_700_000_000))));
+		registry.clear();
+
+		String jsonString = DataStorageProvider.getSetupAsJsonString();
+		JsonObject root = JsonParser.parseString(jsonString).getAsJsonObject();
+
+		assertFalse(root.has("baselineUsername"));
+	}
+
+	@Test
+	public void loadBaselineUsernameRoundTripsPersistedBaseline() {
+		SessionRegistry registry = SessionRegistry.getInstance();
+		registry.replaceAll(java.util.List.of(
+				new AuthMaterial("alice", "token-alice", null, null, java.time.Instant.ofEpochSecond(1_700_000_000)),
+				new AuthMaterial("bob", "token-bob", null, null, java.time.Instant.ofEpochSecond(1_700_000_100))));
+		registry.setBaselineUsername("bob");
+
+		DataStorageProvider.saveSetup();
+
+		assertEquals("bob", DataStorageProvider.loadBaselineUsername());
+	}
+
+	@Test
+	public void loadBaselineUsernameReturnsNullWhenAbsent() {
+		addRawSettingsBody("{\"sessions\":[],\"authSessions\":[]}");
+
+		assertNull(DataStorageProvider.loadBaselineUsername());
+	}
+
+	@Test
+	public void loadBaselineUsernameReturnsNullWhenNotPrimitive() {
+		addRawSettingsBody("{\"baselineUsername\":{\"x\":1}}");
+
+		assertNull(DataStorageProvider.loadBaselineUsername());
+	}
+
+	@Test
+	public void loadBaselineUsernameReturnsNullOnUnparseableBody() {
+		addRawSettingsBody("this is not json");
+
+		assertNull(DataStorageProvider.loadBaselineUsername());
+	}
+
+	@Test
+	public void loadBaselineUsernameTrimsAndSkipsBlankValues() {
+		addRawSettingsBody("{\"baselineUsername\":\"  bob  \"}");
+
+		assertEquals("bob", DataStorageProvider.loadBaselineUsername());
+
+		addRawSettingsBody("{\"baselineUsername\":\"   \"}");
+
+		assertNull(DataStorageProvider.loadBaselineUsername());
+	}
+
 }
