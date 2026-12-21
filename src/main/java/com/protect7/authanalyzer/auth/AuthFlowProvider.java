@@ -1,7 +1,10 @@
 package com.protect7.authanalyzer.auth;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+
+import burp.api.montoya.http.message.responses.HttpResponse;
 
 import burp.api.montoya.http.message.HttpRequestResponse;
 
@@ -41,6 +44,60 @@ public interface AuthFlowProvider {
 	 */
 	default Optional<String> requestRefreshTokenValue(HttpRequestResponse message) {
 		return Optional.empty();
+	}
+
+	/**
+	 * Whether this flow can refresh auth/CSRF material (Jython flows; JWT does
+	 * not).
+	 */
+	default boolean supportsRefresh() {
+		return false;
+	}
+
+	/**
+	 * Whether the response status signals an unauthorized/forbidden response
+	 * (401/403).
+	 */
+	default boolean isUnauthorized(HttpResponse response) {
+		return response != null && (response.statusCode() == 401 || response.statusCode() == 403);
+	}
+
+	/**
+	 * Refreshes the auth token for a failed request; empty when no refresh is
+	 * possible.
+	 */
+	default Optional<AuthMaterial> refreshAuthToken(HttpRequestResponse failed, AuthMaterial current) {
+		return Optional.empty();
+	}
+
+	/**
+	 * Refreshes the CSRF token for a failed request; empty when no refresh is
+	 * possible.
+	 */
+	default Optional<AuthMaterial> refreshCsrfToken(HttpRequestResponse failed, AuthMaterial current) {
+		return Optional.empty();
+	}
+
+	/**
+	 * URL paths of the flow's own refresh endpoints (never rewritten or retried).
+	 */
+	default List<String> refreshPaths() {
+		return List.of();
+	}
+
+	/**
+	 * Login credentials supplied by the flow itself (e.g. from the Jython file);
+	 * never logged.
+	 */
+	default Map<String, String> loginCredentials() {
+		return Map.of();
+	}
+
+	/**
+	 * Releases flow resources (e.g. a Jython interpreter). Called when
+	 * replaced/unloaded.
+	 */
+	default void close() {
 	}
 
 	/**

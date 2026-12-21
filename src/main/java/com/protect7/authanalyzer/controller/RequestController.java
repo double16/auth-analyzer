@@ -18,6 +18,7 @@ import com.protect7.authanalyzer.entities.OriginalRequestResponse;
 import com.protect7.authanalyzer.entities.Session;
 import com.protect7.authanalyzer.entities.Token;
 import com.protect7.authanalyzer.entities.TokenPriority;
+import com.protect7.authanalyzer.auth.AuthRefreshCoordinator;
 import com.protect7.authanalyzer.auth.SessionRegistry;
 import com.protect7.authanalyzer.util.BypassConstants;
 import com.protect7.authanalyzer.util.CurrentConfig;
@@ -111,6 +112,24 @@ public class RequestController {
 					// Perform modified request
 					HttpRequestResponse sessionRequestResponse = AuthAnalyzerExtension.api.http()
 							.sendRequest(requestToSend);
+
+					// Unauthorized detection for replayed requests: refresh auth + CSRF
+					// and retry once, then analyze the retried response.
+					if (sessionRequestResponse != null && sessionRequestResponse.response() != null
+							&& SessionRegistry.getInstance().getProvider().supportsRefresh()) {
+						try {
+							HttpResponse retried = new AuthRefreshCoordinator(SessionRegistry.getInstance(),
+									SessionRegistry.getInstance()::getProvider,
+									req -> AuthAnalyzerExtension.api.http().sendRequest(req))
+									.handleUnauthorized(sessionRequestResponse);
+							if (retried != sessionRequestResponse.response()) {
+								sessionRequestResponse = HttpRequestResponse.httpRequestResponse(requestToSend,
+										retried);
+							}
+						} catch (Exception ignored) {
+							// Keep the original replayed response.
+						}
+					}
 
 					// Analyze Response of modified Request
 					HttpResponse sessionResponse = sessionRequestResponse == null

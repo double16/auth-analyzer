@@ -81,10 +81,16 @@ public class SessionRegistry {
 		if (provider == null) {
 			throw new IllegalArgumentException("Provider must not be null");
 		}
-		if (this.provider == provider) {
+		AuthFlowProvider previous = this.provider;
+		if (previous == provider) {
 			return;
 		}
 		this.provider = provider;
+		try {
+			previous.close();
+		} catch (Exception ignored) {
+			// Closing a replaced flow must never break provider switching.
+		}
 		notifyListeners();
 	}
 
@@ -181,9 +187,7 @@ public class SessionRegistry {
 		Optional<String> requestRefresh = provider.requestRefreshTokenValue(message);
 		Optional<AuthMaterial> extracted = provider.extractSession(message);
 		if (extracted.isEmpty()) {
-			if (requestRefresh.isPresent()) {
-				provider.extractResponseUpdate(message).ifPresent(update -> stashPending(requestRefresh.get(), update));
-			}
+            requestRefresh.ifPresent(s -> provider.extractResponseUpdate(message).ifPresent(update -> stashPending(s, update)));
 			return;
 		}
 		AuthMaterial fresh = extracted.get();
@@ -324,6 +328,39 @@ public class SessionRegistry {
 
 	public int size() {
 		return sessions.size();
+	}
+
+	/**
+	 * Stores refreshed material directly (used by the unauthorized-refresh
+	 * coordinator).
+	 */
+	public void updateMaterial(AuthMaterial material) {
+		if (material == null) {
+			return;
+		}
+		AuthMaterial existing = sessions.get(material.getUsername());
+		if (existing != null && existing.isSameMaterial(material)) {
+			sessions.put(material.getUsername(), material);
+			return;
+		}
+		sessions.put(material.getUsername(), material);
+		if (!sessionOrder.contains(material.getUsername())) {
+			sessionOrder.add(material.getUsername());
+		}
+		ensureBaselineDefault();
+		notifyListeners();
+	}
+
+	public Optional<AuthMaterial> getByRefreshTokenValue(String refreshTokenValue) {
+		if (refreshTokenValue == null || refreshTokenValue.isBlank()) {
+			return Optional.empty();
+		}
+		for (AuthMaterial material : sessions.values()) {
+			if (refreshTokenValue.equals(material.getRefreshToken().orElse(null))) {
+				return Optional.of(material);
+			}
+		}
+		return Optional.empty();
 	}
 
 	public Optional<AuthMaterial> get(String username) {

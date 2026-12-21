@@ -104,7 +104,19 @@ public class Setting {
 																								null), USERNAME_CLAIM(
 																										"", Type.STRING,
 																										"JWT claim used to identify the user (auth flow); blank enables auto-discovery",
-																										null);
+																										null), JYTHON_AUTH_FLOW_FILE(
+																												"",
+																												Type.STRING,
+																												"Path to the Jython auth flow file used by the Jython flow",
+																												null), JYTHON_LOGIN_USERNAME(
+																														"",
+																														Type.STRING,
+																														"Username for Jython login-based auth refresh (never logged)",
+																														null), JYTHON_LOGIN_PASSWORD(
+																																"",
+																																Type.STRING,
+																																"Password for Jython login-based auth refresh (never logged)",
+																																null);
 
 		private final String defaultValue;
 		private final Type type;

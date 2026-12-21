@@ -14,6 +14,7 @@ import burp.api.montoya.proxy.http.ProxyRequestHandler;
 import burp.api.montoya.proxy.http.ProxyRequestToBeSentAction;
 import burp.api.montoya.proxy.http.ProxyRequestReceivedAction;
 import burp.AuthAnalyzerExtension;
+import com.protect7.authanalyzer.auth.AuthRefreshCoordinator;
 import com.protect7.authanalyzer.auth.SessionRegistry;
 import com.protect7.authanalyzer.filter.RequestFilter;
 import com.protect7.authanalyzer.util.CurrentConfig;
@@ -23,6 +24,8 @@ public class HttpListener implements HttpHandler, ProxyRequestHandler {
 	private final CurrentConfig config = CurrentConfig.getCurrentConfig();
 	private final PwnFoxController pwnFoxController = new PwnFoxController();
 	private final SessionRegistry registry = SessionRegistry.getInstance();
+	private final AuthRefreshCoordinator refreshCoordinator = new AuthRefreshCoordinator(registry,
+			registry::getProvider, request -> AuthAnalyzerExtension.api.http().sendRequest(request));
 
 	@Override
 	public RequestToBeSentAction handleHttpRequestToBeSent(HttpRequestToBeSent request) {
@@ -36,12 +39,27 @@ public class HttpListener implements HttpHandler, ProxyRequestHandler {
 
 	@Override
 	public ResponseReceivedAction handleHttpResponseReceived(HttpResponseReceived response) {
-		if (response != null && response.toolSource() != null && response.toolSource().toolType() == ToolType.PROXY) {
+		if (response == null) {
+			return ResponseReceivedAction.continueWith(response);
+		}
+		HttpResponse effectiveResponse = response;
+		HttpRequestResponse message = HttpRequestResponse.httpRequestResponse(response.initiatingRequest(), response);
+		// Unauthorized detection: refresh auth + CSRF and retry once (proxy and
+		// analyzer replay both observe the original response here). No-op for
+		// flows without refresh support and for refresh endpoints themselves.
+		try {
+			effectiveResponse = refreshCoordinator.handleUnauthorized(message);
+		} catch (Exception e) {
+			AuthAnalyzerExtension.api.logging().logToError("Auth refresh failed: " + e.getMessage());
+		}
+		if (effectiveResponse != response) {
+			message = HttpRequestResponse.httpRequestResponse(response.initiatingRequest(), effectiveResponse);
+		}
+		if (response.toolSource() != null && response.toolSource().toolType() == ToolType.PROXY) {
 			// Watch proxy traffic to extract auth sessions - independent of whether the
 			// analyzer is running.
 			try {
-				registry.processMessage(
-						HttpRequestResponse.httpRequestResponse(response.initiatingRequest(), response));
+				registry.processMessage(message);
 			} catch (Exception e) {
 				// Session extraction is best-effort and must never break message handling
 				AuthAnalyzerExtension.api.logging().logToError("Session extraction failed: " + e.getMessage());
@@ -49,13 +67,11 @@ public class HttpListener implements HttpHandler, ProxyRequestHandler {
 		}
 		if (config.isRunning()) {
 			ToolType toolType = response.toolSource().toolType();
-			HttpRequestResponse message = HttpRequestResponse.httpRequestResponse(response.initiatingRequest(),
-					response);
 			if (!isFiltered(toolType, message)) {
 				config.performAuthAnalyzerRequest(message);
 			}
 		}
-		return ResponseReceivedAction.continueWith(response);
+		return ResponseReceivedAction.continueWith(effectiveResponse);
 	}
 
 	@Override

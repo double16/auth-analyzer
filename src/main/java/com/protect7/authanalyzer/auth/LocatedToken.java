@@ -14,14 +14,14 @@ public record LocatedToken(Kind kind, String name, String value, boolean bearerE
 	public LocatedToken {
 		if (kind == null) {
 			throw new IllegalArgumentException("Kind must not be null");
-		} ;
-		if (name == null) {
+		}
+        if (name == null) {
 			throw new IllegalArgumentException("Name must not be null");
-		} ;
-		if (value == null) {
+		}
+        if (value == null) {
 			throw new IllegalArgumentException("Value must not be null");
-		} ;
-		name = name.trim();
+		}
+        name = name.trim();
 		value = value.trim();
 		if (name.isBlank()) {
 			throw new IllegalArgumentException("Name must not be blank");

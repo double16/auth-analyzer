@@ -149,7 +149,33 @@ public class AuthMaterial {
 		return Optional.ofNullable(csrfRefreshRequest);
 	}
 
-	/** True if this material belongs to the same user as the other one. */
+	/**
+	 * Merges {@code update} onto {@code base}: present tokens in the update win,
+	 * absent ones are kept from the base, and the identity (username) comes from
+	 * the update when present. Refresh source paths are preserved from the base
+	 * unless explicitly supplied.
+	 * <p/>
+	 * True if this material belongs to the same user as the other one.
+	 */
+	public static AuthMaterial merge(AuthMaterial base, AuthMaterial update) {
+		return merge(base, update, null, null);
+	}
+
+	public static AuthMaterial merge(AuthMaterial base, AuthMaterial update, String tokenRefreshPath,
+			String csrfRefreshPath) {
+		if (base == null || update == null) {
+			throw new IllegalArgumentException("Base and update must not be null");
+		}
+		return new AuthMaterial(update.getUsername(), update.getAuthLocatedToken(),
+				update.getRefreshLocatedToken().orElse(base.getRefreshLocatedToken().orElse(null)),
+				update.getCsrfHeaderToken().orElse(base.getCsrfHeaderToken().orElse(null)),
+				update.getCsrfCookieToken().orElse(base.getCsrfCookieToken().orElse(null)), null,
+				tokenRefreshPath != null ? tokenRefreshPath : base.getTokenRefreshPath().orElse(null),
+				base.getTokenRefreshRequest().orElse(null),
+				csrfRefreshPath != null ? csrfRefreshPath : base.getCsrfRefreshPath().orElse(null),
+				base.getCsrfRefreshRequest().orElse(null));
+	}
+
 	public boolean isSameUser(AuthMaterial other) {
 		return other != null && username.equals(other.username);
 	}

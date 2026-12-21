@@ -80,7 +80,7 @@ public class DataExporter {
 								.append(column.getName().replace(" ", "_")).append(">\n");
 					}
 				}
-				if (row.length() > 0) {
+				if (!row.isEmpty()) {
 					row.deleteCharAt(row.length() - 1);
 				}
 				writer.write(row.toString());
@@ -170,7 +170,7 @@ public class DataExporter {
 						row.append(startTag).append(encodeHTML(cellValue)).append(endTag);
 					}
 				}
-				if (row.length() > 0) {
+				if (!row.isEmpty()) {
 					row.deleteCharAt(row.length() - 1);
 				}
 				writer.write(row.toString());

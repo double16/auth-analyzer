@@ -10,6 +10,11 @@ import java.awt.GridBagLayout;
 import java.awt.Insets;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.function.Supplier;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
@@ -31,9 +36,14 @@ import javax.swing.border.EmptyBorder;
 import javax.swing.table.DefaultTableCellRenderer;
 import javax.swing.table.DefaultTableModel;
 
+import burp.AuthAnalyzerExtension;
 import com.protect7.authanalyzer.auth.AuthMaterial;
 import com.protect7.authanalyzer.auth.JwtExpiry;
 import com.protect7.authanalyzer.auth.JwtAuthFlowProvider;
+import com.protect7.authanalyzer.auth.JythonAuthFlowProvider;
+import com.protect7.authanalyzer.auth.HttpSender;
+import com.protect7.authanalyzer.auth.MontoyaHttpSender;
+import com.protect7.authanalyzer.auth.ReflectedJythonEngine;
 import com.protect7.authanalyzer.auth.SessionRegistry;
 import com.protect7.authanalyzer.util.Setting;
 import com.protect7.authanalyzer.util.ThemeAware;
@@ -48,7 +58,7 @@ public class SessionsPanel extends JPanel implements ThemeAware {
 	private static final long serialVersionUID = 1L;
 
 	public static final String JWT_FLOW = "JWT-style (default)";
-	public static final String JYTHON_FLOW = "Jython file (planned)";
+	public static final String JYTHON_FLOW = "Jython file";
 
 	private final SessionRegistry registry;
 	private final SessionRegistry.Listener registryListener = this::refreshTable;
@@ -56,6 +66,7 @@ public class SessionsPanel extends JPanel implements ThemeAware {
 	private final JTable sessionsTable;
 	private final DefaultTableModel tableModel;
 	private final JComboBox<String> authFlowCombo;
+	private final JButton jythonFileButton;
 	private final JTextField claimField;
 	private final JButton removeSelectedButton;
 	private final JButton clearButton;
@@ -125,6 +136,13 @@ public class SessionsPanel extends JPanel implements ThemeAware {
 						+ "Once discovered or set, the claim is used as-is until cleared; changing it affects new extractions.");
 		claimField.addActionListener(e -> onClaimChanged());
 		settingsPanel.add(claimField, c);
+
+		c.gridx = 6;
+		jythonFileButton = new JButton("Choose Jython file...");
+		jythonFileButton.setToolTipText("Jython auth flow file. Shown only when the Jython flow is selected.");
+		jythonFileButton.setVisible(false);
+		jythonFileButton.addActionListener(e -> chooseJythonFile());
+		settingsPanel.add(jythonFileButton, c);
 
 		c.gridx = 4;
 		c.insets = new Insets(2, 10, 2, 2);
@@ -273,23 +291,74 @@ public class SessionsPanel extends JPanel implements ThemeAware {
 
 	private void onAuthFlowChanged() {
 		Object selected = authFlowCombo.getSelectedItem();
-		if (JWT_FLOW.equals(selected)) {
+		boolean jython = JYTHON_FLOW.equals(selected);
+		if (jythonFileButton != null) {
+			jythonFileButton.setVisible(jython);
+		}
+		if (!jython) {
+			installJwtProvider();
 			return;
 		}
-		javax.swing.JOptionPane.showMessageDialog(this,
-				"The Jython flow is planned for a future iteration and is not available yet.", "Not available",
-				JOptionPane.INFORMATION_MESSAGE);
-		authFlowCombo.setSelectedItem(JWT_FLOW);
+		String path = Setting.getValueAsString(Setting.Item.JYTHON_AUTH_FLOW_FILE);
+		if (path == null || path.isBlank()) {
+			showJythonError("No Jython file chosen yet. Use \"Choose Jython file...\" to pick one.");
+			return;
+		}
+		installJythonProvider(Path.of(path.trim()));
 	}
 
-	/**
-	 * Installs the provider for the stored claim: an unset (blank) claim enables
-	 * discovery, an explicit claim disables it. Discovery writes the claim back to
-	 * the setting and fills the field.
-	 */
-	private void installProvider() {
-		String stored = Setting.getValueAsString(Setting.Item.USERNAME_CLAIM);
-		String claim = stored == null ? "" : stored.trim();
+	private void chooseJythonFile() {
+		javax.swing.JFileChooser chooser = new javax.swing.JFileChooser();
+		chooser.setFileFilter(new javax.swing.filechooser.FileNameExtensionFilter("Python files", "py"));
+		if (chooser.showOpenDialog(this) == javax.swing.JFileChooser.APPROVE_OPTION
+				&& chooser.getSelectedFile() != null) {
+			Path path = chooser.getSelectedFile().toPath();
+			Setting.setValue(Setting.Item.JYTHON_AUTH_FLOW_FILE, path.toString());
+			installJythonProvider(path);
+		}
+	}
+
+	private void installJythonProvider(Path path) {
+		if (!Files.isRegularFile(path)) {
+			showJythonError("Jython file not found: " + path);
+			return;
+		}
+		try {
+			Supplier<Map<String, String>> persisted = () -> {
+				Map<String, String> credentials = new HashMap<>();
+				String username = Setting.getValueAsString(Setting.Item.JYTHON_LOGIN_USERNAME);
+				String password = Setting.getValueAsString(Setting.Item.JYTHON_LOGIN_PASSWORD);
+				if (username != null && !username.isBlank()) {
+					credentials.put("username", username);
+				}
+				if (password != null && !password.isBlank()) {
+					credentials.put("password", password);
+				}
+				return credentials;
+			};
+			HttpSender sender = AuthAnalyzerExtension.api == null
+					? null
+					: new MontoyaHttpSender(AuthAnalyzerExtension.api);
+			registry.setProvider(new JythonAuthFlowProvider(path, new ReflectedJythonEngine(), sender, persisted));
+		} catch (Exception e) {
+			showJythonError("Could not load Jython flow (" + e.getMessage() + "). Falling back to the JWT flow.");
+			installJwtProvider();
+		}
+	}
+
+	private void showJythonError(String message) {
+		javax.swing.JOptionPane.showMessageDialog(this, message, "Jython flow", JOptionPane.WARNING_MESSAGE);
+		if (authFlowCombo != null && !JYTHON_FLOW.equals(authFlowCombo.getSelectedItem())) {
+			return;
+		}
+		if (authFlowCombo != null) {
+			authFlowCombo.setSelectedItem(JWT_FLOW);
+		}
+	}
+
+	private void installJwtProvider() {
+		String storedClaim = Setting.getValueAsString(Setting.Item.USERNAME_CLAIM);
+		String claim = storedClaim == null ? "" : storedClaim.trim();
 		JwtAuthFlowProvider provider = claim.isEmpty() ? new JwtAuthFlowProvider() : new JwtAuthFlowProvider(claim);
 		provider.setDiscoveryListener(discovered -> {
 			Setting.setValue(Setting.Item.USERNAME_CLAIM, discovered);
@@ -304,11 +373,22 @@ public class SessionsPanel extends JPanel implements ThemeAware {
 		registry.setProvider(provider);
 	}
 
+	/**
+	 * Installs the provider for the stored claim: an unset (blank) claim enables
+	 * discovery, an explicit claim disables it. Discovery writes the claim back to
+	 * the setting and fills the field.
+	 */
+	private void installProvider() {
+		installJwtProvider();
+	}
+
 	private void onClaimChanged() {
 		String claim = claimField.getText() == null ? "" : claimField.getText().trim();
 		claimField.setText(claim);
 		Setting.setValue(Setting.Item.USERNAME_CLAIM, claim);
-		installProvider();
+		if (!JYTHON_FLOW.equals(authFlowCombo.getSelectedItem())) {
+			installProvider();
+		}
 	}
 
 	private void removeSelected() {
