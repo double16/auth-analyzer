@@ -405,6 +405,29 @@ public class SessionRegistryTest extends AbstractTest {
 	}
 
 	@Test
+	public void isBaselineIdentifiesOnlyTheBaselineSession() {
+		registry.processMessage(buildMessage(jwt("{\"username\":\"alice\"}"), null));
+		registry.processMessage(buildMessage(jwt("{\"username\":\"bob\"}"), null));
+
+		assertTrue(registry.isBaseline("alice"));
+		assertFalse(registry.isBaseline("bob"));
+		assertFalse(registry.isBaseline("unknown"));
+		assertFalse(registry.isBaseline(null));
+		assertFalse(registry.isBaseline(""));
+
+		assertTrue(registry.setBaselineUsername("bob"));
+
+		assertFalse(registry.isBaseline("alice"));
+		assertTrue(registry.isBaseline("bob"));
+	}
+
+	@Test
+	public void isBaselineIsFalseWhenNoBaselineIsSet() {
+		assertFalse(registry.isBaseline("alice"));
+		assertFalse(registry.isBaseline(null));
+	}
+
+	@Test
 	public void replaceAllDefaultsBaselineToFirstMaterial() {
 		registry.replaceAll(List.of(new AuthMaterial("alice", "token-a", null, null, Instant.now()),
 				new AuthMaterial("bob", "token-b", null, null, Instant.now())));

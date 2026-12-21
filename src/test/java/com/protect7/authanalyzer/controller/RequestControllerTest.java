@@ -8,6 +8,8 @@ import static org.junit.Assert.assertTrue;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.nio.charset.StandardCharsets;
+import java.util.Base64;
 
 import burp.AuthAnalyzerExtension;
 import burp.api.montoya.http.HttpService;
@@ -16,6 +18,7 @@ import burp.api.montoya.http.message.requests.HttpRequest;
 import burp.api.montoya.http.message.responses.HttpResponse;
 import com.protect7.authanalyzer.entities.AnalyzerRequestResponse;
 import com.protect7.authanalyzer.entities.Session;
+import com.protect7.authanalyzer.auth.SessionRegistry;
 import com.protect7.authanalyzer.gui.entity.StatusPanel;
 import com.protect7.authanalyzer.gui.util.RequestTableModel;
 import com.protect7.authanalyzer.support.AbstractTest;
@@ -63,6 +66,19 @@ public class RequestControllerTest extends AbstractTest {
 		return new ArrayList<>(session.getRequestResponseMap().values());
 	}
 
+	private static String jwt(String payloadJson) {
+		String header = Base64.getUrlEncoder().withoutPadding()
+				.encodeToString("{\"alg\":\"HS256\"}".getBytes(StandardCharsets.UTF_8));
+		String payload = Base64.getUrlEncoder().withoutPadding()
+				.encodeToString(payloadJson.getBytes(StandardCharsets.UTF_8));
+		return header + "." + payload + "."
+				+ Base64.getUrlEncoder().withoutPadding().encodeToString("sig".getBytes(StandardCharsets.UTF_8));
+	}
+
+	private static void registerSession(String username) {
+		SessionRegistry.getInstance().processMessage(messageWith(jwt("{\"username\":\"" + username + "\"}")));
+	}
+
 	@Test
 	public void disabledSessionMakesNoRequest() {
 		Session session = makeSession("bob");
@@ -96,5 +112,49 @@ public class RequestControllerTest extends AbstractTest {
 		assertEquals(1, results.size());
 		assertNotEquals("Session disabled.", results.get(0).infoText());
 		assertEquals(BypassConstants.SAME, results.get(0).status());
+	}
+
+	@Test
+	public void baselineSessionMakesNoRequest() {
+		// alice is seen first, so she becomes the baseline by default
+		registerSession("alice");
+		Session session = makeSession("alice");
+		config.addSession(session);
+		api.sendRequestResponses.add(messageWith("token"));
+
+		new RequestController().analyze(messageWith("token"));
+
+		// the stub response was never consumed: the baseline request was not replayed
+		assertEquals(1, api.sendRequestResponses.size());
+
+		List<AnalyzerRequestResponse> results = resultsFor(session);
+		assertEquals(1, results.size());
+		assertEquals(BypassConstants.NA, results.get(0).status());
+		assertEquals("Baseline session.", results.get(0).infoText());
+	}
+
+	@Test
+	public void baselineSessionIsSkippedWhileOtherSessionsAreReplayed() {
+		registerSession("alice");
+		registerSession("bob");
+		Session baseline = makeSession("alice");
+		Session other = makeSession("bob");
+		config.addSession(baseline);
+		config.addSession(other);
+		// only one stub response: enough for the non-baseline session alone
+		api.sendRequestResponses.add(messageWith("token"));
+
+		new RequestController().analyze(messageWith("token"));
+
+		assertTrue(api.sendRequestResponses.isEmpty());
+
+		List<AnalyzerRequestResponse> baselineResults = resultsFor(baseline);
+		assertEquals(1, baselineResults.size());
+		assertEquals(BypassConstants.NA, baselineResults.get(0).status());
+		assertEquals("Baseline session.", baselineResults.get(0).infoText());
+
+		List<AnalyzerRequestResponse> otherResults = resultsFor(other);
+		assertEquals(1, otherResults.size());
+		assertEquals(BypassConstants.SAME, otherResults.get(0).status());
 	}
 }

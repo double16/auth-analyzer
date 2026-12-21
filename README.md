@@ -81,7 +81,7 @@ The tokens are never shown in full in the UI or logged: the Sessions table shows
 ### Sessions tab
 The Sessions tab lists one row per discovered session with a **Baseline** radio column, an **Enabled** checkbox, the username, the masked auth token, the masked CSRF and refresh tokens (shown as `—` when absent), the `Token refresh` and `CSRF refresh` URL paths and the last-seen time.
 
-The **Baseline** radio identifies the session that is treated as the reference for the Analyzer table. The first session seen is selected by default; once a baseline is selected it is not changed automatically — it is only changed by clicking a different radio button (or when the baseline session is removed/cleared, in which case the first remaining session becomes the baseline). The baseline choice is saved and restored with the setup.
+The **Baseline** radio identifies the session that is treated as the reference for the Analyzer table. The first session seen is selected by default; once a baseline is selected it is not changed automatically — it is only changed by clicking a different radio button (or when the baseline session is removed/cleared, in which case the first remaining session becomes the baseline). The baseline choice is saved and restored with the setup. Requests are never replayed for the baseline session: the original request already ran as that user, so the Analyzer records an `N/A` placeholder for it instead of sending a duplicate request.
 
 The **Enabled** checkbox (checked = enabled) toggles the session on or off. A disabled session makes no requests: its Analyzer column is hidden while its tab is kept, and disabled rows are greyed out in the table. The baseline session cannot be disabled — attempting to uncheck its checkbox shows a dialog asking you to select another session as the baseline first. New sessions are enabled by default, and the enabled state is saved and restored with the setup.
 
@@ -269,11 +269,11 @@ New sessions are only created while the Auth Analyzer is stopped, since a runnin
 *	The Response will be declared as DIFFERENT in every other case
 
 ### Table Columns
-The Analyzer tab table shows the per-request columns `ID`, `Method`, `Host`, `Path`, `Code` and `Comment`, plus one column per tab named `<session> Signal`. For the baseline session (see [Session Management](#session-management)) the table column is hidden — the auto tab for the baseline session is kept and the other columns are untouched. Each signal cell shows the bypass status and the highest-priority signal behind the comparison: the content signal (`content`, when both response bodies are byte-identical) is shown first, then the status code (e.g. `200`, when the status codes match) and then the length signal (`length`, when the body lengths are within the similar-status tolerance). When nothing matches the cell shows `none`; when a session has no response for the row it shows `N/A (—)`.
+The Analyzer tab table shows the per-request columns `ID`, `Method`, `Host`, `Path`, `Code` and `Comment`, plus one column per tab named `<session> Signal`. For the baseline session (see [Session Management](#session-management)) the table column is hidden and no request is replayed for it — the auto tab for the baseline session is kept and the other columns are untouched. Each signal cell shows the bypass status and the highest-priority signal behind the comparison: the content signal (`content`, when both response bodies are byte-identical) is shown first, then the status code (e.g. `200`, when the status codes match) and then the length signal (`length`, when the body lengths are within the similar-status tolerance). When nothing matches the cell shows `none`; when a session has no response for the row it shows `N/A (—)`.
 
 ## Features
 *	Session Management (Sessions tab, auto `unauth`/`invalid`/per-session Analyzer tabs, JWT-style default auth flow)
-*	Baseline session selection (radio column in the Sessions tab; the Analyzer table hides the baseline session's column)
+*	Baseline session selection (radio column in the Sessions tab; the Analyzer table hides the baseline session's column and no requests are replayed for it)
 *	Session Creation for each user role
 *	Automatic Session Creation / Update per PwnFox Container Color
 *	Renaming and Removing a Session

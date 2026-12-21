@@ -27,6 +27,10 @@ import burp.api.montoya.http.message.requests.HttpRequest;
  * cleared (in which case the first remaining session becomes the baseline
  * again).
  * <p>
+ * The baseline session is the reference for analysis: requests are never
+ * replayed for it (the original request already ran as that user), and its
+ * Analyzer table column is hidden, but its auto tab is kept.
+ * <p>
  * Sessions can also be enabled or disabled. A disabled session makes no
  * requests and its Analyzer table column is hidden, but its auto tab is kept.
  * The baseline session cannot be disabled.
@@ -83,6 +87,14 @@ public class SessionRegistry {
 	 */
 	public Optional<String> getBaselineUsername() {
 		return Optional.ofNullable(baselineUsername);
+	}
+
+	/**
+	 * Returns true if the session with the given username is the baseline session.
+	 * Null and unknown usernames are never the baseline.
+	 */
+	public boolean isBaseline(String username) {
+		return username != null && username.equals(baselineUsername);
 	}
 
 	/**

@@ -18,6 +18,7 @@ import com.protect7.authanalyzer.entities.OriginalRequestResponse;
 import com.protect7.authanalyzer.entities.Session;
 import com.protect7.authanalyzer.entities.Token;
 import com.protect7.authanalyzer.entities.TokenPriority;
+import com.protect7.authanalyzer.auth.SessionRegistry;
 import com.protect7.authanalyzer.util.BypassConstants;
 import com.protect7.authanalyzer.util.CurrentConfig;
 import com.protect7.authanalyzer.util.ExtractionHelper;
@@ -77,6 +78,14 @@ public class RequestController {
 				} else if (session.isDisabled()) {
 					AnalyzerRequestResponse analyzerRequestResponse = new AnalyzerRequestResponse(null,
 							BypassConstants.NA, "Session disabled.", -1, -1);
+					session.putRequestResponse(mapId, analyzerRequestResponse);
+					session.getStatusPanel().incrementAmountOfFitleredRequests();
+					isFiltered = true;
+				} else if (SessionRegistry.getInstance().isBaseline(session.getName())) {
+					// The baseline session is the reference: the original request
+					// already ran as that user, so replaying it would be redundant.
+					AnalyzerRequestResponse analyzerRequestResponse = new AnalyzerRequestResponse(null,
+							BypassConstants.NA, "Baseline session.", -1, -1);
 					session.putRequestResponse(mapId, analyzerRequestResponse);
 					session.getStatusPanel().incrementAmountOfFitleredRequests();
 					isFiltered = true;
