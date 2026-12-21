@@ -50,14 +50,15 @@ public class SessionRegistryTest extends AbstractTest {
 
 	private static HttpRequestResponse buildMessage(String token, String csrfHeaderValue, String path) {
 		HttpService service = HttpService.httpService("example.com", 443, true);
-		HttpRequest request = HttpRequest.httpRequest(service,
-				"GET " + path + " HTTP/1.1\r\nHost: example.com\r\nAuthorization: Bearer " + token + "\r\n\r\n");
-		String headers = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n";
+		String requestHeaders = "GET " + path + " HTTP/1.1\r\nHost: example.com\r\nAuthorization: Bearer " + token
+				+ "\r\n";
 		if (csrfHeaderValue != null) {
-			headers += "X-CSRF-Token: " + csrfHeaderValue + "\r\n";
+			requestHeaders += "X-CSRF-Token: " + csrfHeaderValue + "\r\n";
 		}
-		headers += "\r\n";
-		HttpResponse response = HttpResponse.httpResponse(headers + "{}");
+		requestHeaders += "\r\n";
+		HttpRequest request = HttpRequest.httpRequest(service, requestHeaders);
+		HttpResponse response = HttpResponse
+				.httpResponse("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n{}");
 		return HttpRequestResponse.httpRequestResponse(request, response);
 	}
 

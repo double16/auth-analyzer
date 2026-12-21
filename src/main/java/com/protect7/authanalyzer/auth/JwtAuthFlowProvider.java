@@ -1,68 +1,51 @@
 package com.protect7.authanalyzer.auth;
 
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
-import java.util.Set;
 
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
 import burp.api.montoya.http.message.HttpHeader;
 import burp.api.montoya.http.message.HttpRequestResponse;
 import burp.api.montoya.http.message.requests.HttpRequest;
-import burp.api.montoya.http.message.responses.HttpResponse;
 
 /**
- * The default auth flow: common JWT-style authentication.
- * <ul>
- * <li>Auth token: the bearer token from the request {@code Authorization}
- * header ({@code Authorization: Bearer <jwt>}).</li>
- * <li>Username: a claim from the JWT payload (configurable, default
- * {@code username}).</li>
- * <li>CSRF token: the configured response header (default
- * {@code X-CSRF-Token}).</li>
- * <li>Refresh token: the configured cookie (default {@code refreshToken})
- * parsed from {@code Set-Cookie} headers, or the configured JSON response field
- * (default {@code refreshToken}).</li>
- * </ul>
- * Nothing here is verified — this is a capture tool, not an auth verifier.
+ * The default auth flow: common JWT-style authentication, driven by an
+ * {@link AuthMaterialConfig}. Candidates are collected from the request only
+ * (configured headers in list order, then configured cookies in list order); a
+ * heuristic picks the auth JWT (first non-refresh candidate carrying the
+ * username claim) and the refresh JWT (first refresh-signalled candidate),
+ * ignoring stray JWTs. CSRF tokens are discovered by name substring in any
+ * request header or cookie and both forms are kept. Nothing here is verified —
+ * this is a capture tool, not an auth verifier.
  */
 public class JwtAuthFlowProvider implements AuthFlowProvider {
 
 	public static final String DEFAULT_USERNAME_CLAIM = "username";
-	public static final String AUTH_HEADER_NAME = "Authorization";
-	public static final String DEFAULT_CSRF_HEADER_NAME = "X-CSRF-Token";
-	public static final String DEFAULT_REFRESH_COOKIE_NAME = "refreshToken";
-	public static final String DEFAULT_REFRESH_JSON_FIELD = "refreshToken";
-	/** Header whose value is the session cookie. */
-	public static final String COOKIE_HEADER_NAME = "Cookie";
+	private static final List<String> CSRF_NAME_FRAGMENTS = List.of("CSRF", "XSRF");
+	private static final List<String> TYPE_CLAIMS = List.of("typ", "token_type", "tokenType", "type");
 
-	private final String usernameClaim;
-	private final String authHeaderName;
-	private final String csrfHeaderName;
-	private final String refreshCookieName;
-	private final String refreshJsonField;
+	private final AuthMaterialConfig config;
 
 	public JwtAuthFlowProvider() {
-		this(DEFAULT_USERNAME_CLAIM);
+		this(AuthMaterialConfig.defaults());
 	}
 
 	public JwtAuthFlowProvider(String usernameClaim) {
-		this(usernameClaim, AUTH_HEADER_NAME, DEFAULT_CSRF_HEADER_NAME, DEFAULT_REFRESH_COOKIE_NAME,
-				DEFAULT_REFRESH_JSON_FIELD);
+		this(AuthMaterialConfig.defaults().withUsernameClaim(usernameClaim));
 	}
 
-	public JwtAuthFlowProvider(String usernameClaim, String authHeaderName, String csrfHeaderName,
-			String refreshCookieName, String refreshJsonField) {
-		if (usernameClaim == null || usernameClaim.isBlank()) {
-			throw new IllegalArgumentException("Username claim must not be blank");
+	public JwtAuthFlowProvider(AuthMaterialConfig config) {
+		if (config == null) {
+			throw new IllegalArgumentException("Config must not be null");
 		}
-		this.usernameClaim = usernameClaim.trim();
-		this.authHeaderName = authHeaderName;
-		this.csrfHeaderName = csrfHeaderName;
-		this.refreshCookieName = refreshCookieName;
-		this.refreshJsonField = refreshJsonField;
+		this.config = config;
 	}
 
 	@Override
@@ -71,18 +54,13 @@ public class JwtAuthFlowProvider implements AuthFlowProvider {
 	}
 
 	@Override
-	public String csrfHeaderName() {
-		return csrfHeaderName;
+	public AuthMaterialConfig config() {
+		return config;
 	}
 
 	@Override
-	public List<String> authHeadersToRemove() {
-		return List.of(authHeaderName, csrfHeaderName, COOKIE_HEADER_NAME);
-	}
-
-	@Override
-	public List<String> authHeadersToReplace() {
-		return List.of(authHeaderName, csrfHeaderName);
+	public List<String> csrfNameFragments() {
+		return CSRF_NAME_FRAGMENTS;
 	}
 
 	@Override
@@ -91,139 +69,192 @@ public class JwtAuthFlowProvider implements AuthFlowProvider {
 			return Optional.empty();
 		}
 		HttpRequest request = message.request();
-		HttpResponse response = message.response();
-		if (request == null) {
+		if (request == null || request.headers() == null) {
 			return Optional.empty();
 		}
-		String authToken = bearerToken(request);
-		if (authToken == null) {
+		List<CookieEntry> cookies = parseCookies(request.headers());
+		List<Candidate> candidates = collectCandidates(request, cookies);
+		Candidate auth = null;
+		for (Candidate candidate : candidates) {
+			if (!candidate.refreshSignalled() && candidate.username() != null) {
+				auth = candidate;
+				break;
+			}
+		}
+		if (auth == null) {
 			return Optional.empty();
 		}
-		String username = usernameFromJwt(authToken);
-		if (username == null || username.isBlank()) {
-			return Optional.empty();
+		Candidate refresh = null;
+		for (Candidate candidate : candidates) {
+			if (candidate != auth && candidate.refreshSignalled()) {
+				refresh = candidate;
+				break;
+			}
 		}
-		String csrfToken = extractCsrfToken(response);
-		String refreshToken = extractRefreshToken(response);
-		return Optional.of(new AuthMaterial(username, authToken, csrfToken, refreshToken, null));
+		LocatedToken csrfHeader = findCsrfHeader(request.headers(), config.headerSourceNames());
+		LocatedToken csrfCookie = findCsrfCookie(cookies, config.cookieSourceNames());
+		return Optional.of(new AuthMaterial(auth.username(), auth.token(), refresh == null ? null : refresh.token(),
+				csrfHeader, csrfCookie, null));
 	}
 
-	private String bearerToken(HttpRequest request) {
-		if (request == null || request.headers() == null) {
+	private List<Candidate> collectCandidates(HttpRequest request, List<CookieEntry> cookies) {
+		List<Candidate> candidates = new ArrayList<>();
+		for (AuthMaterialConfig.HeaderSource source : config.headerSources()) {
+			for (HttpHeader header : request.headers()) {
+				if (header == null || !header.name().equalsIgnoreCase(source.name())) {
+					continue;
+				}
+				String value = headerValue(header, source.bearerExpected());
+				if (value != null) {
+					addCandidate(candidates, LocatedToken.header(source.name(), value, source.bearerExpected()));
+				}
+			}
+		}
+		for (AuthMaterialConfig.CookieSource source : config.cookieSources()) {
+			for (CookieEntry cookie : cookies) {
+				if (cookie.name().equalsIgnoreCase(source.name())) {
+					addCandidate(candidates, LocatedToken.cookie(source.name(), cookie.value()));
+				}
+			}
+		}
+		return candidates;
+	}
+
+	private void addCandidate(List<Candidate> candidates, LocatedToken token) {
+		JsonObject payload = parseJwtPayload(token.value());
+		if (payload != null) {
+			candidates.add(new Candidate(token, payload));
+		}
+	}
+
+	private String headerValue(HttpHeader header, boolean bearerExpected) {
+		String raw = header.value() == null ? "" : header.value().trim();
+		if (!bearerExpected) {
+			return raw.isEmpty() ? null : raw;
+		}
+		if (!raw.regionMatches(true, 0, "Bearer ", 0, 7)) {
 			return null;
 		}
-		for (HttpHeader header : request.headers()) {
-			if (header == null) {
+		return raw.substring(7).trim();
+	}
+
+	private static List<CookieEntry> parseCookies(List<HttpHeader> headers) {
+		List<CookieEntry> cookies = new ArrayList<>();
+		for (HttpHeader header : headers) {
+			if (header == null || !header.name().equalsIgnoreCase("Cookie") || header.value() == null) {
 				continue;
 			}
-			if (!header.name().isBlank() && header.name().equalsIgnoreCase(authHeaderName)) {
-				String value = header.value().trim();
-				if (value.regionMatches(true, 0, "Bearer ", 0, 7)) {
-					String token = value.substring(7).trim();
-					if (!token.isEmpty()) {
-						return token;
-					}
+			for (String part : header.value().split(";")) {
+				String trimmed = part.trim();
+				int eq = trimmed.indexOf('=');
+				if (eq <= 0) {
+					continue;
 				}
+				String name = stripQuotes(trimmed.substring(0, eq).trim());
+				String value = stripQuotes(trimmed.substring(eq + 1).trim());
+				if (!name.isEmpty() && !value.isEmpty()) {
+					cookies.add(new CookieEntry(name, value));
+				}
+			}
+		}
+		return cookies;
+	}
+
+	private LocatedToken findCsrfHeader(List<HttpHeader> headers, List<String> excludedNames) {
+		for (HttpHeader header : headers) {
+			if (header == null || header.value() == null) {
+				continue;
+			}
+			if (isExcluded(header.name(), excludedNames) || !matchesCsrfName(header.name())) {
+				continue;
+			}
+			String value = header.value().trim();
+			if (!value.isEmpty()) {
+				return LocatedToken.header(header.name(), value, false);
 			}
 		}
 		return null;
 	}
 
-	/**
-	 * Decodes the JWT payload (without verifying the signature) and reads the
-	 * username claim.
-	 */
-	private String usernameFromJwt(String token) {
+	private LocatedToken findCsrfCookie(List<CookieEntry> cookies, List<String> excludedNames) {
+		for (CookieEntry cookie : cookies) {
+			if (!isExcluded(cookie.name(), excludedNames) && matchesCsrfName(cookie.name())) {
+				return LocatedToken.cookie(cookie.name(), cookie.value());
+			}
+		}
+		return null;
+	}
+
+	private boolean matchesCsrfName(String name) {
+		String lower = name.toLowerCase(Locale.ROOT);
+		for (String fragment : csrfNameFragments()) {
+			if (lower.contains(fragment.toLowerCase(Locale.ROOT))) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	private static boolean isExcluded(String name, List<String> excludedNames) {
+		for (String excluded : excludedNames) {
+			if (excluded.equalsIgnoreCase(name)) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	private JsonObject parseJwtPayload(String token) {
 		try {
 			String[] parts = token.split("\\.");
 			if (parts.length != 3) {
 				return null;
 			}
-			String payload = decodeBase64Url(parts[1]);
-			if (payload == null || payload.isBlank()) {
+			if (decodeSegment(parts[0]) == null) {
 				return null;
 			}
-			JsonObject json = JsonParser.parseString(payload).getAsJsonObject();
-			if (json == null || !json.has(usernameClaim) || json.get(usernameClaim) == null) {
-				return null;
-			}
-			com.google.gson.JsonElement element = json.get(usernameClaim);
-			if (!element.isJsonPrimitive()) {
-				return null;
-			}
-			String claim = element.getAsString();
-			return claim == null || claim.isBlank() ? null : claim;
+			return decodeSegment(parts[1]);
 		} catch (Exception e) {
 			return null;
 		}
 	}
 
-	private static String decodeBase64Url(String input) {
+	private JsonObject decodeSegment(String input) {
 		try {
 			String padded = input + "===".substring(0, (4 - input.length() % 4) % 4);
-			return new String(Base64.getUrlDecoder().decode(padded), java.nio.charset.StandardCharsets.UTF_8);
+			String decoded = new String(Base64.getUrlDecoder().decode(padded), StandardCharsets.UTF_8);
+			if (decoded.isBlank()) {
+				return null;
+			}
+			return JsonParser.parseString(decoded).getAsJsonObject();
 		} catch (Exception e) {
 			return null;
 		}
 	}
 
-	private String extractCsrfToken(HttpResponse response) {
-		if (response == null || response.headers() == null) {
+	private String primitiveClaim(JsonObject payload, String claim) {
+		if (!payload.has(claim)) {
 			return null;
 		}
-		for (HttpHeader header : response.headers()) {
-			if (header == null) {
-				continue;
-			}
-			if (header.name().equalsIgnoreCase(csrfHeaderName)) {
-				String value = header.value().trim();
-				if (!value.isEmpty()) {
-					return value;
-				}
-			}
+		JsonElement element = payload.get(claim);
+		if (element == null || !element.isJsonPrimitive()) {
+			return null;
 		}
-		return null;
+		String value = element.getAsString();
+		return value == null || value.isBlank() ? null : value;
 	}
 
-	private String extractRefreshToken(HttpResponse response) {
-		if (response == null) {
-			return null;
+	private boolean isRefreshSignalled(LocatedToken token, JsonObject payload) {
+		if (token.name().toLowerCase(Locale.ROOT).contains("refresh")) {
+			return true;
 		}
-		// Set-Cookie: refreshToken=...; Path=/ ...
-		if (response.headers() != null) {
-			for (HttpHeader header : response.headers()) {
-				if (header == null) {
-					continue;
-				}
-				if ("Set-Cookie".equalsIgnoreCase(header.name())) {
-					String token = cookieValue(header.value(), refreshCookieName);
-					if (token != null) {
-						return token;
-					}
-				}
+		for (String claim : TYPE_CLAIMS) {
+			String value = primitiveClaim(payload, claim);
+			if (value != null && value.toLowerCase(Locale.ROOT).contains("refresh")) {
+				return true;
 			}
 		}
-		// Fallback: JSON response field
-		try {
-			String body = response.body() == null
-					? null
-					: new String(response.body().getBytes(), java.nio.charset.StandardCharsets.UTF_8);
-			if (body == null || body.isBlank()) {
-				return null;
-			}
-			JsonObject json = JsonParser.parseString(body).getAsJsonObject();
-			if (json == null || !json.has(refreshJsonField) || json.get(refreshJsonField) == null) {
-				return null;
-			}
-			com.google.gson.JsonElement element = json.get(refreshJsonField);
-			if (!element.isJsonPrimitive()) {
-				return null;
-			}
-			String value = element.getAsString();
-			return value == null || value.isBlank() ? null : value;
-		} catch (Exception e) {
-			return null;
-		}
+		return false;
 	}
 
 	private static String stripQuotes(String value) {
@@ -233,26 +264,29 @@ public class JwtAuthFlowProvider implements AuthFlowProvider {
 		return value;
 	}
 
-	private static String cookieValue(String setCookieValue, String cookieName) {
-		if (setCookieValue == null) {
-			return null;
+	private record CookieEntry(String name, String value) {
+	}
+
+	private final class Candidate {
+
+		private final LocatedToken token;
+		private final JsonObject payload;
+
+		Candidate(LocatedToken token, JsonObject payload) {
+			this.token = token;
+			this.payload = payload;
 		}
-		for (String part : setCookieValue.split(";")) {
-			String trimmed = part.trim();
-			int eq = trimmed.indexOf('=');
-			if (eq <= 0) {
-				continue;
-			}
-			String name = stripQuotes(trimmed.substring(0, eq).trim());
-			if (!name.equalsIgnoreCase(cookieName)) {
-				continue;
-			}
-			String value = stripQuotes(trimmed.substring(eq + 1).trim());
-			if (value.isEmpty()) {
-				return null;
-			}
-			return value;
+
+		LocatedToken token() {
+			return token;
 		}
-		return null;
+
+		boolean refreshSignalled() {
+			return JwtAuthFlowProvider.this.isRefreshSignalled(token, payload);
+		}
+
+		String username() {
+			return JwtAuthFlowProvider.this.primitiveClaim(payload, config.usernameClaim());
+		}
 	}
 }

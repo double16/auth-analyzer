@@ -8,6 +8,7 @@ import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
@@ -17,6 +18,8 @@ import javax.swing.JOptionPane;
 
 import com.google.gson.*;
 import com.google.gson.stream.JsonReader;
+import com.protect7.authanalyzer.auth.AutoTabTitles;
+import com.protect7.authanalyzer.auth.SessionRegistry;
 import com.protect7.authanalyzer.entities.MatchAndReplace;
 import com.protect7.authanalyzer.entities.Session;
 import com.protect7.authanalyzer.entities.Token;
@@ -96,7 +99,79 @@ public class RequestModifHelper {
 				headers.add(lines.get(j));
 			}
 		}
+		adjustCsrfForAutoTab(headers, session);
 		return headers;
+	}
+
+	/**
+	 * Supplements the tab text for the auto-managed {@code unauth} and
+	 * {@code invalid} tabs: any header or cookie whose name matches a CSRF name
+	 * fragment (e.g. CSRF/XSRF) in the request actually being replayed is removed
+	 * (unauth) or replaced with {@code X} (invalid), even if that name has not been
+	 * discovered in a session yet. Configured sources are already handled by the
+	 * tab text; custom sessions are untouched.
+	 */
+	private static void adjustCsrfForAutoTab(List<String> headers, Session session) {
+		boolean unauth = AutoTabTitles.UNAUTH.equals(session.getName());
+		boolean invalid = AutoTabTitles.INVALID.equals(session.getName());
+		if (!unauth && !invalid) {
+			return;
+		}
+		List<String> fragments = SessionRegistry.getInstance().getProvider().csrfNameFragments();
+		if (fragments == null || fragments.isEmpty()) {
+			return;
+		}
+		for (int i = 0; i < headers.size(); i++) {
+			String header = headers.get(i);
+			int keyIndex = header.indexOf(':');
+			if (keyIndex <= 0) {
+				continue;
+			}
+			String name = header.substring(0, keyIndex).trim();
+			if (name.equalsIgnoreCase("Cookie") || !matchesCsrfName(name, fragments)) {
+				continue;
+			}
+			if (unauth) {
+				headers.remove(i);
+				i--;
+			} else {
+				headers.set(i, name + ": X");
+			}
+		}
+		List<String> csrfCookieNames = new ArrayList<>();
+		for (String header : headers) {
+			int keyIndex = header.indexOf(':');
+			if (keyIndex == -1 || !header.substring(0, keyIndex).trim().equalsIgnoreCase("Cookie")) {
+				continue;
+			}
+			for (String part : header.substring(keyIndex + 1).split(";")) {
+				String segment = part.trim();
+				int valueIndex = segment.indexOf('=');
+				String name = (valueIndex == -1 ? segment : segment.substring(0, valueIndex)).trim();
+				if (name.isEmpty() || !matchesCsrfName(name, fragments)
+						|| csrfCookieNames.stream().anyMatch(existing -> existing.equalsIgnoreCase(name))) {
+					continue;
+				}
+				csrfCookieNames.add(name);
+			}
+		}
+		if (!csrfCookieNames.isEmpty()) {
+			List<String> cookieLines = new ArrayList<>();
+			for (String name : csrfCookieNames) {
+				cookieLines.add(unauth ? "Cookie: " + name : "Cookie: " + name + "=X");
+			}
+			mergeCookieHeaders(headers, cookieLines);
+		}
+	}
+
+	private static boolean matchesCsrfName(String name, List<String> fragments) {
+		String lower = name.toLowerCase(Locale.ROOT);
+		for (String fragment : fragments) {
+			if (lower.contains(fragment.toLowerCase(Locale.ROOT))) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**

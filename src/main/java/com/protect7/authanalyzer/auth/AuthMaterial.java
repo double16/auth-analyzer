@@ -1,46 +1,69 @@
 package com.protect7.authanalyzer.auth;
 
 import java.time.Instant;
+import java.util.Objects;
 import java.util.Optional;
 
 import burp.api.montoya.http.message.requests.HttpRequest;
 
 /**
  * Auth material captured from a live request/response. The username is the
- * identity of the user whose material this is; the CSRF and refresh tokens are
- * optional. Each optional token may also carry the path (and an in-memory copy)
- * of the proxy request that last refreshed it, so the UI can show where the
- * tokens are refreshed.
+ * identity of the user whose material this is; the refresh and CSRF tokens are
+ * optional and each carries the place it was found. Each optional token may
+ * also carry the path (and an in-memory copy) of the proxy request that last
+ * refreshed it, so the UI can show where the tokens are refreshed.
  */
 public class AuthMaterial {
 
 	private final String username;
-	private final String authToken;
-	private final String csrfToken;
-	private final String refreshToken;
+	private final LocatedToken authToken;
+	private final LocatedToken refreshToken;
+	private final LocatedToken csrfHeader;
+	private final LocatedToken csrfCookie;
 	private final Instant lastSeenAt;
 	private final String tokenRefreshPath;
 	private final HttpRequest tokenRefreshRequest;
 	private final String csrfRefreshPath;
 	private final HttpRequest csrfRefreshRequest;
 
+	/**
+	 * Legacy string-based constructor; locations default to Authorization/Bearer,
+	 * refreshToken cookie and X-CSRF-Token header.
+	 */
 	public AuthMaterial(String username, String authToken, String csrfToken, String refreshToken, Instant lastSeenAt) {
 		this(username, authToken, csrfToken, refreshToken, lastSeenAt, null, null, null, null);
 	}
 
+	/**
+	 * Legacy string-based constructor; locations default to Authorization/Bearer,
+	 * refreshToken cookie and X-CSRF-Token header.
+	 */
 	public AuthMaterial(String username, String authToken, String csrfToken, String refreshToken, Instant lastSeenAt,
 			String tokenRefreshPath, HttpRequest tokenRefreshRequest, String csrfRefreshPath,
 			HttpRequest csrfRefreshRequest) {
+		this(username, legacyAuth(authToken), legacyRefresh(refreshToken), legacyCsrf(csrfToken), null, lastSeenAt,
+				tokenRefreshPath, tokenRefreshRequest, csrfRefreshPath, csrfRefreshRequest);
+	}
+
+	public AuthMaterial(String username, LocatedToken authToken, LocatedToken refreshToken, LocatedToken csrfHeader,
+			LocatedToken csrfCookie, Instant lastSeenAt) {
+		this(username, authToken, refreshToken, csrfHeader, csrfCookie, lastSeenAt, null, null, null, null);
+	}
+
+	public AuthMaterial(String username, LocatedToken authToken, LocatedToken refreshToken, LocatedToken csrfHeader,
+			LocatedToken csrfCookie, Instant lastSeenAt, String tokenRefreshPath, HttpRequest tokenRefreshRequest,
+			String csrfRefreshPath, HttpRequest csrfRefreshRequest) {
 		if (username == null || username.isBlank()) {
 			throw new IllegalArgumentException("Username must not be blank");
 		}
-		if (authToken == null || authToken.isBlank()) {
-			throw new IllegalArgumentException("Auth token must not be blank");
+		if (authToken == null) {
+			throw new IllegalArgumentException("Auth token must not be null");
 		}
 		this.username = username;
 		this.authToken = authToken;
-		this.csrfToken = (csrfToken == null || csrfToken.isBlank()) ? null : csrfToken;
-		this.refreshToken = (refreshToken == null || refreshToken.isBlank()) ? null : refreshToken;
+		this.refreshToken = refreshToken;
+		this.csrfHeader = csrfHeader;
+		this.csrfCookie = csrfCookie;
 		this.lastSeenAt = lastSeenAt == null ? Instant.now() : lastSeenAt;
 		this.tokenRefreshPath = (tokenRefreshPath == null || tokenRefreshPath.isBlank())
 				? null
@@ -50,19 +73,55 @@ public class AuthMaterial {
 		this.csrfRefreshRequest = csrfRefreshRequest;
 	}
 
+	private static LocatedToken legacyAuth(String authToken) {
+		if (authToken == null || authToken.isBlank()) {
+			throw new IllegalArgumentException("Auth token must not be blank");
+		}
+		return LocatedToken.header("Authorization", authToken, true);
+	}
+
+	private static LocatedToken legacyRefresh(String refreshToken) {
+		return refreshToken == null || refreshToken.isBlank()
+				? null
+				: LocatedToken.cookie("refreshToken", refreshToken);
+	}
+
+	private static LocatedToken legacyCsrf(String csrfToken) {
+		return csrfToken == null || csrfToken.isBlank() ? null : LocatedToken.header("X-CSRF-Token", csrfToken, false);
+	}
+
 	public String getUsername() {
 		return username;
 	}
 
 	public String getAuthToken() {
+		return authToken.value();
+	}
+
+	public LocatedToken getAuthLocatedToken() {
 		return authToken;
 	}
 
 	public Optional<String> getCsrfToken() {
-		return Optional.ofNullable(csrfToken);
+		if (csrfHeader != null) {
+			return Optional.of(csrfHeader.value());
+		}
+		return csrfCookie == null ? Optional.empty() : Optional.of(csrfCookie.value());
+	}
+
+	public Optional<LocatedToken> getCsrfHeaderToken() {
+		return Optional.ofNullable(csrfHeader);
+	}
+
+	public Optional<LocatedToken> getCsrfCookieToken() {
+		return Optional.ofNullable(csrfCookie);
 	}
 
 	public Optional<String> getRefreshToken() {
+		return refreshToken == null ? Optional.empty() : Optional.of(refreshToken.value());
+	}
+
+	public Optional<LocatedToken> getRefreshLocatedToken() {
 		return Optional.ofNullable(refreshToken);
 	}
 
@@ -95,28 +154,11 @@ public class AuthMaterial {
 		return other != null && username.equals(other.username);
 	}
 
-	/** Token-free structural identity used to detect that nothing changed. */
+	/** Structural identity used to detect that nothing changed. */
 	public boolean isSameMaterial(AuthMaterial other) {
-		if (other == null || !username.equals(other.username)) {
-			return false;
-		}
-		if (!authToken.equals(other.authToken)) {
-			return false;
-		}
-		if (isBlank(csrfToken) != isBlank(other.csrfToken)) {
-			return false;
-		}
-		if (csrfToken != null && !csrfToken.equals(other.csrfToken)) {
-			return false;
-		}
-		if (isBlank(refreshToken) != isBlank(other.refreshToken)) {
-			return false;
-		}
-		return refreshToken == null || refreshToken.equals(other.refreshToken);
-	}
-
-	private static boolean isBlank(String value) {
-		return value == null || value.isBlank();
+		return other != null && username.equals(other.username) && authToken.equals(other.authToken)
+				&& Objects.equals(refreshToken, other.refreshToken) && Objects.equals(csrfHeader, other.csrfHeader)
+				&& Objects.equals(csrfCookie, other.csrfCookie);
 	}
 
 	@Override

@@ -7,6 +7,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.protect7.authanalyzer.auth.AuthMaterial;
+import com.protect7.authanalyzer.auth.LocatedToken;
 import com.protect7.authanalyzer.auth.AutoTabTitles;
 import com.protect7.authanalyzer.auth.SessionRegistry;
 import com.protect7.authanalyzer.entities.Session;
@@ -60,12 +61,20 @@ public class DataStorageProvider {
 			JsonObject element = new JsonObject();
 			element.addProperty("username", material.getUsername());
 			element.addProperty("authToken", material.getAuthToken());
-			if (material.getCsrfToken().isPresent()) {
-				element.addProperty("csrfToken", material.getCsrfToken().get());
-			}
-			if (material.getRefreshToken().isPresent()) {
-				element.addProperty("refreshToken", material.getRefreshToken().get());
-			}
+			writeLocated(element, "authToken", material.getAuthLocatedToken());
+			material.getCsrfHeaderToken().ifPresent(token -> {
+				element.addProperty("csrfToken", token.value());
+				element.addProperty("csrfHeaderToken", token.value());
+				writeLocated(element, "csrfHeader", token);
+			});
+			material.getCsrfCookieToken().ifPresent(token -> {
+				element.addProperty("csrfCookieToken", token.value());
+				writeLocated(element, "csrfCookie", token);
+			});
+			material.getRefreshLocatedToken().ifPresent(token -> {
+				element.addProperty("refreshToken", token.value());
+				writeLocated(element, "refreshToken", token);
+			});
 			if (material.getTokenRefreshPath().isPresent()) {
 				element.addProperty("tokenRefreshPath", material.getTokenRefreshPath().get());
 			}
@@ -152,12 +161,15 @@ public class DataStorageProvider {
 					if (username == null || username.isBlank() || authToken == null || authToken.isBlank()) {
 						continue;
 					}
-					String csrfToken = item.has("csrfToken") && item.get("csrfToken").isJsonPrimitive()
-							? item.get("csrfToken").getAsString()
-							: null;
-					String refreshToken = item.has("refreshToken") && item.get("refreshToken").isJsonPrimitive()
-							? item.get("refreshToken").getAsString()
-							: null;
+					LocatedToken authLocated = readLocated(item, "authToken", "authTokenLocation", "authTokenName",
+							"authTokenBearer", LocatedToken.Kind.HEADER, "Authorization", true);
+					LocatedToken csrfHeader = readLocated(item, "csrfHeaderToken", "csrfHeaderLocation",
+							"csrfHeaderName", "csrfHeaderBearer", LocatedToken.Kind.HEADER, "X-CSRF-Token", false,
+							"csrfToken");
+					LocatedToken csrfCookie = readLocated(item, "csrfCookieToken", "csrfCookieLocation",
+							"csrfCookieName", "csrfCookieBearer", LocatedToken.Kind.COOKIE, null, false);
+					LocatedToken refreshLocated = readLocated(item, "refreshToken", "refreshTokenLocation",
+							"refreshTokenName", "refreshTokenBearer", LocatedToken.Kind.COOKIE, "refreshToken", false);
 					java.time.Instant lastSeen = null;
 					if (item.has("lastSeen") && item.get("lastSeen").isJsonPrimitive()
 							&& item.get("lastSeen").getAsString() != null) {
@@ -175,7 +187,7 @@ public class DataStorageProvider {
 							&& item.get("csrfRefreshPath").isJsonPrimitive()
 									? item.get("csrfRefreshPath").getAsString()
 									: null;
-					result.add(new AuthMaterial(username, authToken, csrfToken, refreshToken,
+					result.add(new AuthMaterial(username, authLocated, refreshLocated, csrfHeader, csrfCookie,
 							lastSeen == null ? java.time.Instant.now() : lastSeen, tokenRefreshPath, null,
 							csrfRefreshPath, null));
 				} catch (Exception e) {
@@ -187,6 +199,52 @@ public class DataStorageProvider {
 			AuthAnalyzerExtension.api.logging().logToError("Could not load saved auth sessions: " + e.getMessage());
 		}
 		return result;
+	}
+
+	private static void writeLocated(JsonObject element, String prefix, LocatedToken token) {
+		element.addProperty(prefix + "Location", token.kind() == LocatedToken.Kind.COOKIE ? "cookie" : "header");
+		element.addProperty(prefix + "Name", token.name());
+		if (token.kind() == LocatedToken.Kind.HEADER) {
+			element.addProperty(prefix + "Bearer", token.bearerExpected());
+		}
+	}
+
+	private static LocatedToken readLocated(JsonObject item, String valueKey, String locationKey, String nameKey,
+			String bearerKey, LocatedToken.Kind defaultKind, String defaultName, boolean defaultBearer) {
+		return readLocated(item, valueKey, locationKey, nameKey, bearerKey, defaultKind, defaultName, defaultBearer,
+				null);
+	}
+
+	private static LocatedToken readLocated(JsonObject item, String valueKey, String locationKey, String nameKey,
+			String bearerKey, LocatedToken.Kind defaultKind, String defaultName, boolean defaultBearer,
+			String fallbackValueKey) {
+		String value = primitiveString(item, valueKey);
+		if (value == null && fallbackValueKey != null) {
+			value = primitiveString(item, fallbackValueKey);
+		}
+		if (value == null || value.isBlank()) {
+			return null;
+		}
+		String location = primitiveString(item, locationKey);
+		LocatedToken.Kind kind = "cookie".equalsIgnoreCase(location) ? LocatedToken.Kind.COOKIE : defaultKind;
+		String name = primitiveString(item, nameKey);
+		if (name == null || name.isBlank()) {
+			name = defaultName;
+		}
+		if (name == null || name.isBlank()) {
+			return null;
+		}
+		boolean bearer = kind == LocatedToken.Kind.HEADER
+				&& (item.has(bearerKey) && item.get(bearerKey).isJsonPrimitive()
+						? item.get(bearerKey).getAsBoolean()
+						: defaultBearer);
+		return kind == LocatedToken.Kind.COOKIE
+				? LocatedToken.cookie(name, value)
+				: LocatedToken.header(name, value, bearer);
+	}
+
+	private static String primitiveString(JsonObject item, String key) {
+		return item.has(key) && item.get(key).isJsonPrimitive() ? item.get(key).getAsString() : null;
 	}
 
 	/**

@@ -249,12 +249,13 @@ public class ConfigurationPanelTest extends AbstractTest {
 		assertNotNull(unauth);
 		assertTrue(unauth.isAutoManagedMode());
 		assertTrue(unauth.isRemoveHeaders());
-		assertEquals("Authorization:\nX-CSRF-Token:\nCookie:", unauth.getHeadersToRemoveText());
+		assertEquals("Authorization:", unauth.getHeadersToRemoveText());
+		assertEquals("Cookie: refreshToken", unauth.getHeadersToReplaceText());
 
 		var invalid = panel.getAutoSessionPanelByName("invalid");
 		assertNotNull(invalid);
 		assertTrue(invalid.isAutoManagedMode());
-		assertEquals("Authorization: X\nX-CSRF-Token: X", invalid.getHeadersToReplaceText());
+		assertEquals("Authorization: Bearer X\nCookie: refreshToken=X", invalid.getHeadersToReplaceText());
 
 		// Auto tabs are reflected in the config as well
 		assertNotNull(config.getSessionByName("unauth"));
@@ -304,10 +305,19 @@ public class ConfigurationPanelTest extends AbstractTest {
 	}
 
 	private static HttpRequestResponse jwtMessage(String payloadJson) {
+		return jwtMessageWithHeaders(payloadJson, "");
+	}
+
+	private static HttpRequestResponse jwtMessageWithHeaders(String payloadJson, String extraRequestHeaders) {
 		HttpService service = HttpService.httpService("example.com", 443, true);
 		String token = jwt(payloadJson);
-		HttpRequest request = HttpRequest.httpRequest(service,
-				"GET /protected HTTP/1.1\r\nHost: example.com\r\nAuthorization: Bearer " + token + "\r\n\r\n");
+		StringBuilder requestText = new StringBuilder(
+				"GET /protected HTTP/1.1\r\nHost: example.com\r\nAuthorization: Bearer " + token + "\r\n");
+		if (!extraRequestHeaders.isEmpty()) {
+			requestText.append(extraRequestHeaders).append("\r\n");
+		}
+		requestText.append("\r\n");
+		HttpRequest request = HttpRequest.httpRequest(service, requestText.toString());
 		HttpResponse response = HttpResponse
 				.httpResponse("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n{}");
 		return HttpRequestResponse.httpRequestResponse(request, response);
@@ -347,20 +357,75 @@ public class ConfigurationPanelTest extends AbstractTest {
 	}
 
 	@Test
-	public void providerChangeRepopulatesUnauthAndInvalidHeaders() throws Exception {
+	public void cookieAuthSessionWritesTokenBackToCookie() throws Exception {
 		SessionRegistry registry = SessionRegistry.getInstance();
+		registry.setProvider(new JwtAuthFlowProvider(new com.protect7.authanalyzer.auth.AuthMaterialConfig("username",
+				List.of(), List.of(new com.protect7.authanalyzer.auth.AuthMaterialConfig.CookieSource("session")))));
+		flushEvents();
 
-		registry.setProvider(
-				new JwtAuthFlowProvider("username", "X-Auth-Token", "X-Custom-CSRF", "refreshToken", "refreshToken"));
+		String token = jwt("{\"username\":\"cookie-user\"}");
+		HttpService service = HttpService.httpService("example.com", 443, true);
+		HttpRequest request = HttpRequest.httpRequest(service,
+				"GET /protected HTTP/1.1\r\nHost: example.com\r\nCookie: session=" + token
+						+ "\r\nX-CSRF-Token: csrf-123\r\n\r\n");
+		HttpResponse response = HttpResponse
+				.httpResponse("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n{}");
+		registry.processMessage(HttpRequestResponse.httpRequestResponse(request, response));
+		flushEvents();
+
+		var cookiePanel = panel.getAutoSessionPanelByName("cookie-user");
+		assertNotNull(cookiePanel);
+		assertEquals("Cookie: session=" + token + "\nX-CSRF-Token: csrf-123", cookiePanel.getHeadersToReplaceText());
+	}
+
+	@Test
+	public void unauthAndInvalidTabsAdjustToDiscoveredCsrfNames() throws Exception {
+		SessionRegistry registry = SessionRegistry.getInstance();
+		registry.processMessage(
+				jwtMessageWithHeaders("{\"username\":\"alice\"}", "X-Custom-CSRF: csrf-1\r\nCookie: xsrf=csrf-2"));
 		flushEvents();
 
 		var unauth = panel.getAutoSessionPanelByName("unauth");
 		assertNotNull(unauth);
-		assertEquals("X-Auth-Token:\nX-Custom-CSRF:\nCookie:", unauth.getHeadersToRemoveText());
+		assertEquals("Authorization:\nX-Custom-CSRF:", unauth.getHeadersToRemoveText());
+		assertEquals("Cookie: refreshToken\nCookie: xsrf", unauth.getHeadersToReplaceText());
 
 		var invalid = panel.getAutoSessionPanelByName("invalid");
 		assertNotNull(invalid);
-		assertEquals("X-Auth-Token: X\nX-Custom-CSRF: X", invalid.getHeadersToReplaceText());
+		assertEquals("Authorization: Bearer X\nCookie: refreshToken=X\nX-Custom-CSRF: X\nCookie: xsrf=X",
+				invalid.getHeadersToReplaceText());
+	}
+
+	@Test
+	public void unauthAndInvalidTabsDeduplicateDiscoveredCsrfNames() throws Exception {
+		SessionRegistry registry = SessionRegistry.getInstance();
+		registry.processMessage(jwtMessageWithHeaders("{\"username\":\"alice\"}", "X-Custom-CSRF: csrf-1"));
+		registry.processMessage(jwtMessageWithHeaders("{\"username\":\"bob\"}", "x-custom-csrf: csrf-2"));
+		flushEvents();
+
+		var unauth = panel.getAutoSessionPanelByName("unauth");
+		assertEquals(1, unauth.getHeadersToRemoveText().split("X-Custom-CSRF:", -1).length - 1);
+		var invalid = panel.getAutoSessionPanelByName("invalid");
+		assertEquals(1, invalid.getHeadersToReplaceText().split("X-Custom-CSRF: X", -1).length - 1);
+	}
+
+	@Test
+	public void providerChangeRepopulatesUnauthAndInvalidHeaders() throws Exception {
+		SessionRegistry registry = SessionRegistry.getInstance();
+
+		registry.setProvider(new JwtAuthFlowProvider(new com.protect7.authanalyzer.auth.AuthMaterialConfig("username",
+				List.of(new com.protect7.authanalyzer.auth.AuthMaterialConfig.HeaderSource("X-Auth-Token", false)),
+				List.of(new com.protect7.authanalyzer.auth.AuthMaterialConfig.CookieSource("sessionCookie")))));
+		flushEvents();
+
+		var unauth = panel.getAutoSessionPanelByName("unauth");
+		assertNotNull(unauth);
+		assertEquals("X-Auth-Token:", unauth.getHeadersToRemoveText());
+		assertEquals("Cookie: sessionCookie", unauth.getHeadersToReplaceText());
+
+		var invalid = panel.getAutoSessionPanelByName("invalid");
+		assertNotNull(invalid);
+		assertEquals("X-Auth-Token: X\nCookie: sessionCookie=X", invalid.getHeadersToReplaceText());
 	}
 
 	private static void flushEvents() throws Exception {

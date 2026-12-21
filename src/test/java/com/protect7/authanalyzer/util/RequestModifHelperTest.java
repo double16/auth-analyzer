@@ -17,6 +17,8 @@ import burp.api.montoya.core.ByteArray;
 import burp.api.montoya.http.HttpService;
 import burp.api.montoya.http.message.requests.HttpRequest;
 
+import com.protect7.authanalyzer.auth.JwtAuthFlowProvider;
+import com.protect7.authanalyzer.auth.SessionRegistry;
 import com.protect7.authanalyzer.entities.MatchAndReplace;
 import com.protect7.authanalyzer.entities.Session;
 import com.protect7.authanalyzer.entities.Token;
@@ -34,6 +36,7 @@ public class RequestModifHelperTest extends AbstractTest {
 	@Before
 	public void setUp() {
 		AuthAnalyzerExtension.api = new StubMontoyaApi();
+		SessionRegistry.getInstance().setProvider(new JwtAuthFlowProvider());
 	}
 
 	private static HttpRequest makeRequest(String raw) {
@@ -1357,4 +1360,58 @@ public class RequestModifHelperTest extends AbstractTest {
 		assertEquals(1, body.getAsJsonArray("items").get(0).getAsInt());
 		assertEquals(2, body.getAsJsonArray("items").get(1).getAsInt());
 	}
+
+	@Test
+	public void unauthRemovesUnseenCsrfHeaderAndCookie() {
+		Session session = makeSession("unauth", new ArrayList<>(), new ArrayList<>());
+		session.setRemoveHeaders(true);
+		session.setHeadersToRemove("Authorization:");
+		session.setHeadersToReplace("Cookie: refreshToken");
+
+		List<String> lines = new ArrayList<>();
+		lines.add("GET / HTTP/1.1");
+		lines.add("Authorization: Bearer token");
+		lines.add("X-Secret-CSRF: secret");
+		lines.add("Cookie: session=keep; XSRF_TOKEN=secret; refreshToken=old; theme=dark");
+
+		List<String> modified = RequestModifHelper.getModifiedHeaders(lines, session);
+		assertEquals(2, modified.size());
+		assertEquals("GET / HTTP/1.1", modified.get(0));
+		assertEquals("Cookie: session=keep; theme=dark", modified.get(1));
+	}
+
+	@Test
+	public void invalidReplacesUnseenCsrfHeaderAndCookieWithX() {
+		Session session = makeSession("invalid", new ArrayList<>(), new ArrayList<>());
+		session.setHeadersToReplace("Authorization: Bearer X\nCookie: refreshToken=X");
+
+		List<String> lines = new ArrayList<>();
+		lines.add("GET / HTTP/1.1");
+		lines.add("Authorization: Bearer token");
+		lines.add("X-Custom-CSRF: secret");
+		lines.add("Cookie: session=keep; xsrf=secret; refreshToken=old");
+
+		List<String> modified = RequestModifHelper.getModifiedHeaders(lines, session);
+		assertEquals(4, modified.size());
+		assertEquals("Authorization: Bearer X", modified.get(1));
+		assertEquals("X-Custom-CSRF: X", modified.get(2));
+		assertEquals("Cookie: session=keep; xsrf=X; refreshToken=X", modified.get(3));
+	}
+
+	@Test
+	public void csrfAdjustmentDoesNotApplyToCustomSessions() {
+		Session session = makeSession("custom", new ArrayList<>(), new ArrayList<>());
+		session.setHeadersToReplace("Authorization: X");
+
+		List<String> lines = new ArrayList<>();
+		lines.add("GET / HTTP/1.1");
+		lines.add("Authorization: Bearer token");
+		lines.add("X-Custom-CSRF: secret");
+		lines.add("Cookie: xsrf=secret");
+
+		List<String> modified = RequestModifHelper.getModifiedHeaders(lines, session);
+		assertEquals("X-Custom-CSRF: secret", modified.get(2));
+		assertEquals("Cookie: xsrf=secret", modified.get(3));
+	}
+
 }

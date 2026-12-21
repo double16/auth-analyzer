@@ -59,6 +59,54 @@ public class AuthMaterialTest extends AbstractTest {
 	}
 
 	@Test
+	public void locatedConstructorsExposeProvenance() {
+		AuthMaterial material = new AuthMaterial("alice", LocatedToken.cookie("session", "auth-token"),
+				LocatedToken.cookie("refreshToken", "refresh-value"),
+				LocatedToken.header("X-CSRF-Token", "csrf-header", false), LocatedToken.cookie("xsrf", "csrf-cookie"),
+				Instant.now());
+		assertEquals(LocatedToken.Kind.COOKIE, material.getAuthLocatedToken().kind());
+		assertEquals("session", material.getAuthLocatedToken().name());
+		assertEquals("auth-token", material.getAuthToken());
+		assertEquals("refresh-value", material.getRefreshToken().orElse(null));
+		assertEquals("csrf-header", material.getCsrfHeaderToken().map(LocatedToken::value).orElse(null));
+		assertEquals("csrf-cookie", material.getCsrfCookieToken().map(LocatedToken::value).orElse(null));
+		assertEquals("csrf-header", material.getCsrfToken().orElse(null));
+	}
+
+	@Test
+	public void legacyConstructorMapsLocations() {
+		AuthMaterial material = new AuthMaterial("alice", "token", "csrf", "refresh", Instant.now());
+		assertEquals("Authorization", material.getAuthLocatedToken().name());
+		assertTrue(material.getAuthLocatedToken().bearerExpected());
+		assertEquals("refreshToken", material.getRefreshLocatedToken().map(LocatedToken::name).orElse(null));
+		assertEquals("X-CSRF-Token", material.getCsrfHeaderToken().map(LocatedToken::name).orElse(null));
+		assertFalse(material.getCsrfCookieToken().isPresent());
+	}
+
+	@Test
+	public void isSameMaterialDistinguishesTokenLocations() {
+		AuthMaterial headerAuth = new AuthMaterial("alice", LocatedToken.header("Authorization", "token", true), null,
+				null, null, Instant.now());
+		AuthMaterial cookieAuth = new AuthMaterial("alice", LocatedToken.cookie("session", "token"), null, null, null,
+				Instant.now());
+		assertFalse(headerAuth.isSameMaterial(cookieAuth));
+	}
+
+	@Test
+	public void locatedTokenValidatesInput() {
+		assertThrows(IllegalArgumentException.class, () -> new LocatedToken(null, "n", "v", false));
+		assertThrows(IllegalArgumentException.class,
+				() -> new LocatedToken(LocatedToken.Kind.HEADER, null, "v", false));
+		assertThrows(IllegalArgumentException.class,
+				() -> new LocatedToken(LocatedToken.Kind.HEADER, "n", null, false));
+		assertThrows(IllegalArgumentException.class, () -> LocatedToken.cookie(" ", "value"));
+		assertThrows(IllegalArgumentException.class, () -> LocatedToken.header("X", " ", false));
+		assertThrows(IllegalArgumentException.class, () -> new LocatedToken(LocatedToken.Kind.COOKIE, "c", "v", true));
+		assertThrows(IllegalArgumentException.class,
+				() -> new AuthMaterial("alice", null, null, null, null, Instant.now()));
+	}
+
+	@Test
 	public void toStringRedactsTokens() {
 		AuthMaterial material = new AuthMaterial("alice", "super-secret-token", "csrf", "refresh", null);
 		String text = material.toString();

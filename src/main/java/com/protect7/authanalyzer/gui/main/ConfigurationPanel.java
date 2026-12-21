@@ -32,6 +32,8 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.google.gson.JsonSyntaxException;
 import com.protect7.authanalyzer.auth.AuthMaterial;
+import com.protect7.authanalyzer.auth.AuthMaterialConfig;
+import com.protect7.authanalyzer.auth.LocatedToken;
 import com.protect7.authanalyzer.auth.AutoTabTitles;
 import com.protect7.authanalyzer.auth.SessionRegistry;
 import com.protect7.authanalyzer.entities.AutoExtractLocation;
@@ -397,13 +399,13 @@ public class ConfigurationPanel extends JPanel implements ThemeAware {
 		SessionPanel panel = new SessionPanel(title, mainPanel);
 		panel.setAutoManagedMode(true);
 		if (AutoTabTitles.UNAUTH.equals(title)) {
-			panel.setHeadersToReplaceText("");
+			panel.setHeadersToReplaceText(unauthCookieRemovals(List.of()));
 			panel.setRemoveHeaders(true);
-			panel.setHeadersToRemoveText(authHeadersToRemove());
+			panel.setHeadersToRemoveText(authHeadersToRemove(List.of()));
 		} else if (AutoTabTitles.INVALID.equals(title)) {
 			panel.setRemoveHeaders(false);
 			panel.setHeadersToRemoveText("");
-			panel.setHeadersToReplaceText(invalidHeaders());
+			panel.setHeadersToReplaceText(invalidHeaders(List.of()));
 		} else {
 			panel.setRemoveHeaders(false);
 			panel.setHeadersToRemoveText("");
@@ -414,11 +416,11 @@ public class ConfigurationPanel extends JPanel implements ThemeAware {
 
 	private void updateAutoSessionPanel(SessionPanel panel, String title, List<AuthMaterial> materials) {
 		if (AutoTabTitles.UNAUTH.equals(title)) {
-			panel.setHeadersToReplaceText("");
+			panel.setHeadersToReplaceText(unauthCookieRemovals(materials));
 			panel.setRemoveHeaders(true);
-			panel.setHeadersToRemoveText(authHeadersToRemove());
+			panel.setHeadersToRemoveText(authHeadersToRemove(materials));
 		} else if (AutoTabTitles.INVALID.equals(title)) {
-			panel.setHeadersToReplaceText(invalidHeaders());
+			panel.setHeadersToReplaceText(invalidHeaders(materials));
 			panel.setRemoveHeaders(false);
 			panel.setHeadersToRemoveText("");
 		} else {
@@ -432,23 +434,102 @@ public class ConfigurationPanel extends JPanel implements ThemeAware {
 			if (material == null) {
 				return;
 			}
-			StringBuilder sb = new StringBuilder("Authorization: Bearer ").append(material.getAuthToken());
-			String csrfHeader = registry.getProvider().csrfHeaderName();
-			if (material.getCsrfToken().isPresent()) {
-				sb.append("\n").append(csrfHeader).append(": ").append(material.getCsrfToken().get());
-			}
-			panel.setHeadersToReplaceText(sb.toString());
+			panel.setHeadersToReplaceText(userHeaders(material));
 		}
 	}
 
-	private String authHeadersToRemove() {
-		return registry.getProvider().authHeadersToRemove().stream().map(name -> name + ":")
-				.collect(Collectors.joining("\n"));
+	private String authHeadersToRemove(List<AuthMaterial> materials) {
+		List<String> names = new ArrayList<>();
+		for (AuthMaterialConfig.HeaderSource source : registry.getProvider().config().headerSources()) {
+			names.add(source.name());
+		}
+		names.addAll(discoveredCsrfHeaderNames(materials));
+		return names.stream().map(name -> name + ":").collect(Collectors.joining("\n"));
 	}
 
-	private String invalidHeaders() {
-		return registry.getProvider().authHeadersToReplace().stream().map(name -> name + ": X")
-				.collect(Collectors.joining("\n"));
+	private String unauthCookieRemovals(List<AuthMaterial> materials) {
+		List<String> names = new ArrayList<>();
+		for (AuthMaterialConfig.CookieSource source : registry.getProvider().config().cookieSources()) {
+			names.add(source.name());
+		}
+		names.addAll(discoveredCsrfCookieNames(materials));
+		return names.stream().map(name -> "Cookie: " + name).collect(Collectors.joining("\n"));
+	}
+
+	private String invalidHeaders(List<AuthMaterial> materials) {
+		List<String> lines = new ArrayList<>();
+		for (AuthMaterialConfig.HeaderSource source : registry.getProvider().config().headerSources()) {
+			lines.add(source.name() + ": " + (source.bearerExpected() ? "Bearer X" : "X"));
+		}
+		for (AuthMaterialConfig.CookieSource source : registry.getProvider().config().cookieSources()) {
+			lines.add("Cookie: " + source.name() + "=X");
+		}
+		for (String name : discoveredCsrfHeaderNames(materials)) {
+			lines.add(name + ": X");
+		}
+		for (String name : discoveredCsrfCookieNames(materials)) {
+			lines.add("Cookie: " + name + "=X");
+		}
+		return String.join("\n", lines);
+	}
+
+	/**
+	 * CSRF header names discovered in the registry's sessions, in first-seen order
+	 * and deduplicated case-insensitively. Configured header sources are excluded
+	 * (they are already part of the tab's text).
+	 */
+	private List<String> discoveredCsrfHeaderNames(List<AuthMaterial> materials) {
+		Set<String> configured = new HashSet<>();
+		for (String name : registry.getProvider().config().headerSourceNames()) {
+			configured.add(name.toLowerCase());
+		}
+		LinkedHashSet<String> names = new LinkedHashSet<>();
+		for (AuthMaterial material : materials) {
+			material.getCsrfHeaderToken().ifPresent(token -> {
+				if (!configured.contains(token.name().toLowerCase())
+						&& names.stream().noneMatch(name -> name.equalsIgnoreCase(token.name()))) {
+					names.add(token.name());
+				}
+			});
+		}
+		return new ArrayList<>(names);
+	}
+
+	/**
+	 * CSRF cookie names discovered in the registry's sessions; see
+	 * {@link #discoveredCsrfHeaderNames}.
+	 */
+	private List<String> discoveredCsrfCookieNames(List<AuthMaterial> materials) {
+		Set<String> configured = new HashSet<>();
+		for (String name : registry.getProvider().config().cookieSourceNames()) {
+			configured.add(name.toLowerCase());
+		}
+		LinkedHashSet<String> names = new LinkedHashSet<>();
+		for (AuthMaterial material : materials) {
+			material.getCsrfCookieToken().ifPresent(token -> {
+				if (!configured.contains(token.name().toLowerCase())
+						&& names.stream().noneMatch(name -> name.equalsIgnoreCase(token.name()))) {
+					names.add(token.name());
+				}
+			});
+		}
+		return new ArrayList<>(names);
+	}
+
+	private String userHeaders(AuthMaterial material) {
+		List<String> lines = new ArrayList<>();
+		lines.add(locatedLine(material.getAuthLocatedToken()));
+		material.getRefreshLocatedToken().ifPresent(token -> lines.add(locatedLine(token)));
+		material.getCsrfHeaderToken().ifPresent(token -> lines.add(locatedLine(token)));
+		material.getCsrfCookieToken().ifPresent(token -> lines.add(locatedLine(token)));
+		return String.join("\n", lines);
+	}
+
+	private static String locatedLine(LocatedToken token) {
+		if (token.kind() == LocatedToken.Kind.COOKIE) {
+			return "Cookie: " + token.name() + "=" + token.value();
+		}
+		return token.name() + ": " + (token.bearerExpected() ? "Bearer " : "") + token.value();
 	}
 
 	/**

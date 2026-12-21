@@ -282,8 +282,13 @@ public class DataStorageProviderTest extends AbstractTest {
 		JsonObject entry = authSessions.get(0).getAsJsonObject();
 		assertEquals("alice", entry.get("username").getAsString());
 		assertEquals("token-alice", entry.get("authToken").getAsString());
+		assertEquals("header", entry.get("authTokenLocation").getAsString());
+		assertEquals("Authorization", entry.get("authTokenName").getAsString());
+		assertEquals(true, entry.get("authTokenBearer").getAsBoolean());
 		assertEquals("csrf-a", entry.get("csrfToken").getAsString());
 		assertEquals("refresh-a", entry.get("refreshToken").getAsString());
+		assertEquals("cookie", entry.get("refreshTokenLocation").getAsString());
+		assertEquals("refreshToken", entry.get("refreshTokenName").getAsString());
 		assertEquals("2023-11-14T22:13:20Z", entry.get("lastSeen").getAsString());
 	}
 
@@ -350,6 +355,33 @@ public class DataStorageProviderTest extends AbstractTest {
 		assertEquals("token-bob", bob.getAuthToken());
 		assertFalse(bob.getCsrfToken().isPresent());
 		assertEquals("refresh-b", bob.getRefreshToken().orElse(null));
+	}
+
+	@Test
+	public void loadAuthSessionsRoundTripsLocatedTokens() {
+		SessionRegistry registry = SessionRegistry.getInstance();
+		registry.replaceAll(java.util.List.of(
+				new AuthMaterial("alice", com.protect7.authanalyzer.auth.LocatedToken.cookie("session", "auth-token"),
+						com.protect7.authanalyzer.auth.LocatedToken.header("X-Refresh", "refresh-value", false),
+						com.protect7.authanalyzer.auth.LocatedToken.header("X-CSRF-Token", "csrf-header", false),
+						com.protect7.authanalyzer.auth.LocatedToken.cookie("xsrf", "csrf-cookie"),
+						java.time.Instant.ofEpochSecond(1_700_000_000))));
+
+		DataStorageProvider.saveSetup();
+		registry.clear();
+
+		java.util.List<AuthMaterial> loaded = DataStorageProvider.loadAuthSessions();
+		assertEquals(1, loaded.size());
+		AuthMaterial alice = loaded.get(0);
+		assertEquals("session", alice.getAuthLocatedToken().name());
+		assertEquals(com.protect7.authanalyzer.auth.LocatedToken.Kind.COOKIE, alice.getAuthLocatedToken().kind());
+		assertEquals("X-Refresh",
+				alice.getRefreshLocatedToken().map(com.protect7.authanalyzer.auth.LocatedToken::name).orElse(null));
+		assertEquals("X-CSRF-Token",
+				alice.getCsrfHeaderToken().map(com.protect7.authanalyzer.auth.LocatedToken::name).orElse(null));
+		assertEquals("xsrf",
+				alice.getCsrfCookieToken().map(com.protect7.authanalyzer.auth.LocatedToken::name).orElse(null));
+		assertEquals("csrf-header", alice.getCsrfToken().orElse(null));
 	}
 
 	@Test

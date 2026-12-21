@@ -71,15 +71,15 @@ The Sessions tab keeps an up-to-date registry of the auth sessions discovered fr
 ### What is extracted
 Every request/response that is watched by the proxy is inspected with the currently configured auth flow. A usable session is:
 
-* **Auth token** — e.g. the `Authorization: Bearer <jwt>` header of the request.
-* **Username** — a configured JWT claim of the decoded token payload (default `username`).
-* **CSRF token** (optional) — e.g. the `X-CSRF-Token` response header.
-* **Refresh token** (optional) — e.g. the `refreshToken` cookie in a `Set-Cookie` header or the `refreshToken` JSON response field.
+* **Auth token** — a JWT taken from the request headers and cookies listed in the auth flow's configuration (by default the `Authorization: Bearer <jwt>` header; a header entry can flag whether a `Bearer` scheme is expected). When several JWTs are present, the first non-refresh candidate carrying the username claim is chosen as the auth token; stray JWTs are ignored.
+* **Username** — a configured JWT claim of the decoded auth-token payload (default `username`).
+* **CSRF token** (optional) — any request header or cookie whose name contains `CSRF` or `XSRF` (case-insensitive). Both the header and the cookie form are kept when present.
+* **Refresh token** (optional) — a JWT from a configured header or cookie (by default the `refreshToken` cookie) that looks like a refresh token: a type claim (`typ`, `token_type`, `type`) containing `refresh`, or a source name containing `refresh`.
 
 The tokens are never shown in full in the UI or logged: the Sessions table shows only the first 4 and last 4 characters of each token (tokens too short to mask safely are hidden entirely), so a token can be identified elsewhere without leaking the useful part.
 
 ### Sessions tab
-The Sessions tab lists one row per discovered session with a **Baseline** radio column, an **Enabled** checkbox, the username, the masked auth token, the masked CSRF and refresh tokens (shown as `—` when absent), the `Token refresh` and `CSRF refresh` URL paths and the last-seen time.
+The Sessions tab lists one row per discovered session with a **Baseline** radio column, an **Enabled** checkbox, the username, the masked auth token, the masked CSRF header and CSRF cookie tokens, the masked refresh token (shown as `—` when absent), the `Token refresh` and `CSRF refresh` URL paths and the last-seen time.
 
 The **Baseline** radio identifies the session that is treated as the reference for the Analyzer table. The first session seen is selected by default; once a baseline is selected it is not changed automatically — it is only changed by clicking a different radio button (or when the baseline session is removed/cleared, in which case the first remaining session becomes the baseline). The baseline choice is saved and restored with the setup. Requests are never replayed for the baseline session: the original request already ran as that user, so the Analyzer records an `N/A` placeholder for it instead of sending a duplicate request.
 
@@ -94,11 +94,11 @@ The **Token refresh** and **CSRF refresh** columns show only the URL paths of th
 ### Analyzer tab: auto tabs
 The Analyzer tab always contains the following auto-managed tabs (they are derived from the Sessions registry, never created by hand, and cannot be renamed or cloned):
 
-* `unauth` — removes all auth information, as declared by the configured auth flow (the auth header, the auth flow's CSRF/token headers and `Cookie:`).
-* `invalid` — replaces the auth tokens with an invalid value (`<auth-header>: X` and `<csrf-header>: X`).
+* `unauth` — removes all auth information: the configured auth headers and cookies, plus any CSRF header or cookie discovered in live traffic.
+* `invalid` — replaces the configured auth headers and cookies (re-applying `Bearer` where flagged) and any discovered CSRF header or cookie with an invalid value (`X`).
 
-Both tabs' headers are populated from the configured auth flow (`AuthFlowProvider`): the JWT-style flow uses `Authorization`, the configured CSRF header and `Cookie:` for `unauth` (remove-headers) and `Authorization` plus the CSRF header for `invalid` (replace-headers). A future Jython flow will supply the headers and cookies to use the same way.
-* one tab per discovered session — named after the username, with `Authorization: Bearer <token>` (plus the CSRF token, if any) set as `Header(s) to replace`.
+Both tabs' headers start from the configured auth flow (`AuthFlowProvider`) and then adjust as sessions are discovered: CSRF header and cookie names seen in traffic are added to the tab (deduplicated, in first-seen order), and at replay time any header or cookie whose name matches a CSRF name fragment (`CSRF`/`XSRF`) in the request being replayed is stripped (`unauth`) or set to `X` (`invalid`) even if that name has not been seen yet. A future Jython flow will supply the headers and cookies to use the same way.
+* one tab per discovered session — named after the username, with the auth token written back to the header or cookie it was found in (plus the refresh and CSRF tokens, if any) set as `Header(s) to replace`.
 
 Auto tabs are rebuilt as sessions are discovered or removed: new tabs appear when a session is first seen, and disappear when the session is removed from the registry. Custom sessions created in the Analyzer tab are never touched by this sync and keep their own settings. A custom tab with the same name as a discovered session shadows the auto tab.
 
@@ -115,7 +115,7 @@ AnyHeader: key=value
 * A configured cookie with the same name as an existing cookie replaces that cookie in place; unmatched cookies are kept as-is.
 * A named cookie that does not exist in the request is added to the `Cookie` header.
 * A `Cookie:` line with a bare name (e.g. `Cookie: csrf`, no `=`) removes that cookie from the request.
-* The whole `Cookie` header can still be removed via `Header(s) to Remove` (the `unauth` tab does this).
+* The whole `Cookie` header can still be removed via `Header(s) to Remove`. The `unauth` tab removes only the configured and discovered auth/CSRF cookies, preserving the rest.
 
 ### Persistence
 Discovered auth sessions are saved alongside the usual session setup (when the extension unloads or the setup is saved), so they are restored on the next start — including each session's enabled state (sessions with `enabled: false` are restored as disabled; if the persisted baseline session was saved as disabled it is restored as enabled, since the baseline can never be disabled). `unauth` and `invalid` are re-created automatically and are not stored as regular sessions.

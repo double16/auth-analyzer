@@ -126,8 +126,8 @@ public class SessionsPanel extends JPanel implements ThemeAware {
 		settingsPanel.add(clearButton, c);
 
 		// ---------- table ----------
-		String[] columns = {"Baseline", "Enabled", "Username", "Auth token", "CSRF token", "Refresh token",
-				"Token refresh", "CSRF refresh", "Last seen"};
+		String[] columns = {"Baseline", "Enabled", "Username", "Auth token", "CSRF header", "CSRF cookie",
+				"Refresh token", "Token refresh", "CSRF refresh", "Last seen"};
 		tableModel = new DefaultTableModel(columns, 0) {
 			private static final long serialVersionUID = 1L;
 
@@ -288,7 +288,8 @@ public class SessionsPanel extends JPanel implements ThemeAware {
 			tableModel.addRow(new Object[]{baselineUsername != null && baselineUsername.equals(material.getUsername()),
 					!registry.isDisabled(material.getUsername()), material.getUsername(),
 					masked(material.getAuthToken()),
-					material.getCsrfToken().isPresent() ? masked(material.getCsrfToken().get()) : "—",
+					material.getCsrfHeaderToken().map(token -> masked(token.value())).orElse("—"),
+					material.getCsrfCookieToken().map(token -> masked(token.value())).orElse("—"),
 					material.getRefreshToken().isPresent() ? masked(material.getRefreshToken().get()) : "—",
 					material.getTokenRefreshPath().orElse("—"), material.getCsrfRefreshPath().orElse("—"),
 					formatTime(material.getLastSeenAt())});

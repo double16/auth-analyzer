@@ -16,22 +16,16 @@ public interface AuthFlowProvider {
 	/** Human-readable name of the flow, e.g. "JWT-style". */
 	String name();
 
-	/** Header name used for the CSRF token (used when building auto tabs). */
-	String csrfHeaderName();
+	/**
+	 * Configuration driving this flow (header/cookie sources and username claim).
+	 */
+	AuthMaterialConfig config();
 
 	/**
-	 * Headers whose values are auth material and which are removed by the auto
-	 * "unauth" tab (auth header, CSRF header, cookies, ...). Header names, e.g.
-	 * ["Authorization", "X-CSRF-Token", "Cookie"].
+	 * Name fragments matched case-insensitively as substrings against header and
+	 * cookie names when searching for CSRF tokens, e.g. {@code ["CSRF", "XSRF"]}.
 	 */
-	List<String> authHeadersToRemove();
-
-	/**
-	 * Headers replaced with an invalid value by the auto "invalid" tab. Header
-	 * names, e.g. ["Authorization", "X-CSRF-Token"]. Cookies are normally left out
-	 * so the invalid request still carries the session cookie.
-	 */
-	List<String> authHeadersToReplace();
+	List<String> csrfNameFragments();
 
 	/**
 	 * Extracts the session for a single request/response. Returns an empty Optional

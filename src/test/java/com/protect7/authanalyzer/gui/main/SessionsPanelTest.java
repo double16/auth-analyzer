@@ -56,16 +56,17 @@ public class SessionsPanelTest extends AbstractTest {
 		return messageWith(token, "");
 	}
 
-	private static HttpRequestResponse messageWith(String token, String extraResponseHeaders) {
+	private static HttpRequestResponse messageWith(String token, String extraRequestHeaders) {
 		HttpService service = HttpService.httpService("example.com", 443, true);
-		HttpRequest request = HttpRequest.httpRequest(service,
-				"GET /protected HTTP/1.1\r\nHost: example.com\r\nAuthorization: Bearer " + token + "\r\n\r\n");
-		StringBuilder response = new StringBuilder("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n");
-		if (!extraResponseHeaders.isEmpty()) {
-			response.append(extraResponseHeaders).append("\r\n");
+		StringBuilder requestText = new StringBuilder(
+				"GET /protected HTTP/1.1\r\nHost: example.com\r\nAuthorization: Bearer " + token + "\r\n");
+		if (!extraRequestHeaders.isEmpty()) {
+			requestText.append(extraRequestHeaders).append("\r\n");
 		}
-		response.append("\r\n{}");
-		HttpResponse httpResponse = HttpResponse.httpResponse(response.toString());
+		requestText.append("\r\n");
+		HttpRequest request = HttpRequest.httpRequest(service, requestText.toString());
+		HttpResponse httpResponse = HttpResponse
+				.httpResponse("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n{}");
 		return HttpRequestResponse.httpRequestResponse(request, httpResponse);
 	}
 
@@ -135,13 +136,14 @@ public class SessionsPanelTest extends AbstractTest {
 		assertFalse(authCell.contains(token.substring(4, token.length() - 4)));
 		assertEquals("—", model.getValueAt(0, 4));
 		assertEquals("—", model.getValueAt(0, 5));
+		assertEquals("—", model.getValueAt(0, 6));
 	}
 
 	@Test
 	public void showsMaskedCsrfAndRefreshTokensWhenPresent() throws Exception {
 		String csrf = "csrf-token-abcdefg-1234567890";
-		String refresh = "refresh-token-abcdefg-1234567890";
-		String headers = "X-CSRF-Token: " + csrf + "\r\nSet-Cookie: refreshToken=" + refresh + "; Path=/";
+		String refresh = jwt("{\"typ\":\"refresh\"}");
+		String headers = "X-CSRF-Token: " + csrf + "\r\nCookie: refreshToken=" + refresh;
 		registry.processMessage(messageWith(jwt("{\"username\":\"dave\"}"), headers));
 		flushEvents();
 
@@ -149,7 +151,20 @@ public class SessionsPanelTest extends AbstractTest {
 		DefaultTableModel model = (DefaultTableModel) table.getModel();
 		assertEquals(1, model.getRowCount());
 		assertEquals(csrf.substring(0, 4) + "..." + csrf.substring(csrf.length() - 4), model.getValueAt(0, 4));
-		assertEquals(refresh.substring(0, 4) + "..." + refresh.substring(refresh.length() - 4), model.getValueAt(0, 5));
+		assertEquals("—", model.getValueAt(0, 5));
+		assertEquals(refresh.substring(0, 4) + "..." + refresh.substring(refresh.length() - 4), model.getValueAt(0, 6));
+	}
+
+	@Test
+	public void showsBothCsrfHeaderAndCookie() throws Exception {
+		String headers = "X-CSRF-Token: header-csrf-abcdefg\r\nCookie: xsrf=cookie-csrf-abcdefg";
+		registry.processMessage(messageWith(jwt("{\"username\":\"zoe\"}"), headers));
+		flushEvents();
+
+		DefaultTableModel model = (DefaultTableModel) findTable().getModel();
+		assertEquals(1, model.getRowCount());
+		assertEquals("head...defg", model.getValueAt(0, 4));
+		assertEquals("cook...defg", model.getValueAt(0, 5));
 	}
 
 	@Test
@@ -161,8 +176,8 @@ public class SessionsPanelTest extends AbstractTest {
 		JTable table = findTable();
 		DefaultTableModel model = (DefaultTableModel) table.getModel();
 		assertEquals(1, model.getRowCount());
-		assertEquals("/protected", model.getValueAt(0, 6));
 		assertEquals("/protected", model.getValueAt(0, 7));
+		assertEquals("/protected", model.getValueAt(0, 8));
 	}
 
 	@Test
@@ -173,15 +188,13 @@ public class SessionsPanelTest extends AbstractTest {
 		JTable table = findTable();
 		DefaultTableModel model = (DefaultTableModel) table.getModel();
 		assertEquals(1, model.getRowCount());
-		assertEquals("/protected", model.getValueAt(0, 6));
-		assertEquals("—", model.getValueAt(0, 7));
+		assertEquals("/protected", model.getValueAt(0, 7));
+		assertEquals("—", model.getValueAt(0, 8));
 	}
 
 	@Test
-	public void hidesShortCsrfAndRefreshTokensEntirely() throws Exception {
-		String csrf = "short1";
-		String refresh = "short2";
-		String headers = "X-CSRF-Token: " + csrf + "\r\nSet-Cookie: refreshToken=" + refresh + "; Path=/";
+	public void hidesShortCsrfTokensEntirely() throws Exception {
+		String headers = "X-CSRF-Token: short1\r\nCookie: xsrf=short2";
 		registry.processMessage(messageWith(jwt("{\"username\":\"erin\"}"), headers));
 		flushEvents();
 
@@ -190,6 +203,7 @@ public class SessionsPanelTest extends AbstractTest {
 		assertEquals(1, model.getRowCount());
 		assertEquals("**** (6 chars)", model.getValueAt(0, 4));
 		assertEquals("**** (6 chars)", model.getValueAt(0, 5));
+		assertEquals("—", model.getValueAt(0, 6));
 	}
 
 	@Test

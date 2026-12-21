@@ -212,9 +212,10 @@ public class SessionRegistry {
 		}
 
 		// Always bump lastSeenAt so the UI reflects freshness even for unchanged tokens
-		AuthMaterial candidate = new AuthMaterial(fresh.getUsername(), fresh.getAuthToken(),
-				fresh.getCsrfToken().orElse(null), fresh.getRefreshToken().orElse(null), Instant.now(),
-				tokenRefreshPath, tokenRefreshRequest, csrfRefreshPath, csrfRefreshRequest);
+		AuthMaterial candidate = new AuthMaterial(fresh.getUsername(), fresh.getAuthLocatedToken(),
+				fresh.getRefreshLocatedToken().orElse(null), fresh.getCsrfHeaderToken().orElse(null),
+				fresh.getCsrfCookieToken().orElse(null), Instant.now(), tokenRefreshPath, tokenRefreshRequest,
+				csrfRefreshPath, csrfRefreshRequest);
 		if (existing != null && existing.isSameMaterial(candidate)) {
 			// Only the timestamp changed: update quietly, but notify once in a while
 			// so the "last seen" column stays reasonably fresh
