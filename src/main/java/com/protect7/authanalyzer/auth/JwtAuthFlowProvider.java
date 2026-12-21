@@ -6,6 +6,7 @@ import java.util.Base64;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.function.Consumer;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -27,11 +28,18 @@ import burp.api.montoya.http.message.requests.HttpRequest;
  */
 public class JwtAuthFlowProvider implements AuthFlowProvider {
 
-	public static final String DEFAULT_USERNAME_CLAIM = "username";
+	/**
+	 * Common username claims in discovery priority order; the first hit wins.
+	 * JWT-only, not part of AuthFlowProvider.
+	 */
+	public static final List<String> COMMON_USERNAME_CLAIMS = List.of("username", "user", "user_id", "userId", "userID",
+			"user_name", "userName", "preferred_username", "login", "email", "sub");
 	private static final List<String> CSRF_NAME_FRAGMENTS = List.of("CSRF", "XSRF");
 	private static final List<String> TYPE_CLAIMS = List.of("typ", "token_type", "tokenType", "type");
 
 	private final AuthMaterialConfig config;
+	private volatile String discoveredClaim;
+	private volatile Consumer<String> discoveryListener;
 
 	public JwtAuthFlowProvider() {
 		this(AuthMaterialConfig.defaults());
@@ -56,6 +64,33 @@ public class JwtAuthFlowProvider implements AuthFlowProvider {
 	@Override
 	public AuthMaterialConfig config() {
 		return config;
+	}
+
+	/** Claim discovered from traffic, if discovery has frozen one yet. */
+	public Optional<String> discoveredClaim() {
+		return Optional.ofNullable(discoveredClaim);
+	}
+
+	/**
+	 * Registers the single listener fired once when discovery first freezes a
+	 * claim; null clears it.
+	 */
+	public void setDiscoveryListener(Consumer<String> discoveryListener) {
+		this.discoveryListener = discoveryListener;
+	}
+
+	private void freezeClaim(String claim) {
+		Consumer<String> toNotify;
+		synchronized (this) {
+			if (discoveredClaim != null) {
+				return;
+			}
+			discoveredClaim = claim;
+			toNotify = discoveryListener;
+		}
+		if (toNotify != null) {
+			toNotify.accept(claim);
+		}
 	}
 
 	@Override
@@ -233,15 +268,37 @@ public class JwtAuthFlowProvider implements AuthFlowProvider {
 	}
 
 	private String primitiveClaim(JsonObject payload, String claim) {
-		if (!payload.has(claim)) {
-			return null;
+		for (java.util.Map.Entry<String, JsonElement> entry : payload.entrySet()) {
+			if (!entry.getKey().equalsIgnoreCase(claim)) {
+				continue;
+			}
+			JsonElement element = entry.getValue();
+			if (element == null || !element.isJsonPrimitive()) {
+				return null;
+			}
+			String value = element.getAsString();
+			return value == null || value.isBlank() ? null : value;
 		}
-		JsonElement element = payload.get(claim);
-		if (element == null || !element.isJsonPrimitive()) {
-			return null;
+		return null;
+	}
+
+	private String resolveUsername(JsonObject payload) {
+		Optional<String> fixed = config.usernameClaim();
+		if (fixed.isPresent()) {
+			return primitiveClaim(payload, fixed.get());
 		}
-		String value = element.getAsString();
-		return value == null || value.isBlank() ? null : value;
+		String discovered = discoveredClaim;
+		if (discovered != null) {
+			return primitiveClaim(payload, discovered);
+		}
+		for (String candidate : COMMON_USERNAME_CLAIMS) {
+			String value = primitiveClaim(payload, candidate);
+			if (value != null) {
+				freezeClaim(candidate);
+				return value;
+			}
+		}
+		return null;
 	}
 
 	private boolean isRefreshSignalled(LocatedToken token, JsonObject payload) {
@@ -286,7 +343,7 @@ public class JwtAuthFlowProvider implements AuthFlowProvider {
 		}
 
 		String username() {
-			return JwtAuthFlowProvider.this.primitiveClaim(payload, config.usernameClaim());
+			return JwtAuthFlowProvider.this.resolveUsername(payload);
 		}
 	}
 }

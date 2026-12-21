@@ -2,16 +2,18 @@ package com.protect7.authanalyzer.auth;
 
 import java.util.HashSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 
 /**
  * Configuration for an auth flow: the headers and cookies to scan for JWT
- * candidates, and the JWT claim used to identify the user. Either list may be
- * empty, but at least one source overall is required. List order is scan
- * priority. This is the abstraction a future Jython-provided flow will supply;
- * the built-in JWT flow uses {@link #defaults()}.
+ * candidates, and the JWT claim used to identify the user (empty means unset
+ * and enables discovery). Either list may be empty, but at least one source
+ * overall is required. List order is scan priority. This is the abstraction a
+ * future Jython-provided flow will supply; the built-in JWT flow uses
+ * {@link #defaults()}.
  */
-public record AuthMaterialConfig(String usernameClaim, List<HeaderSource> headerSources,
+public record AuthMaterialConfig(Optional<String> usernameClaim, List<HeaderSource> headerSources,
 		List<CookieSource> cookieSources) {
 
 	/**
@@ -49,16 +51,16 @@ public record AuthMaterialConfig(String usernameClaim, List<HeaderSource> header
 		if (usernameClaim == null) {
 			throw new IllegalArgumentException("Username claim must not be null");
 		} ;
+		if (usernameClaim.isPresent() && usernameClaim.get().isBlank()) {
+			throw new IllegalArgumentException("Username claim must not be blank");
+		} ;
 		if (headerSources == null) {
 			throw new IllegalArgumentException("Header sources must not be null");
 		} ;
 		if (cookieSources == null) {
 			throw new IllegalArgumentException("Cookie sources must not be null");
 		} ;
-		usernameClaim = usernameClaim.trim();
-		if (usernameClaim.isBlank()) {
-			throw new IllegalArgumentException("Username claim must not be blank");
-		}
+		usernameClaim = usernameClaim.map(String::trim);
 		headerSources = List.copyOf(headerSources);
 		cookieSources = List.copyOf(cookieSources);
 		requireUniqueNames(headerSources.stream().map(HeaderSource::name).toList(), "Header");
@@ -69,12 +71,15 @@ public record AuthMaterialConfig(String usernameClaim, List<HeaderSource> header
 	}
 
 	public static AuthMaterialConfig defaults() {
-		return new AuthMaterialConfig("username", List.of(new HeaderSource("Authorization", true)),
+		return new AuthMaterialConfig(Optional.empty(), List.of(new HeaderSource("Authorization", true)),
 				List.of(new CookieSource("refreshToken")));
 	}
 
 	public AuthMaterialConfig withUsernameClaim(String claim) {
-		return new AuthMaterialConfig(claim, headerSources, cookieSources);
+		if (claim == null || claim.isBlank()) {
+			throw new IllegalArgumentException("Username claim must not be blank");
+		}
+		return new AuthMaterialConfig(Optional.of(claim.trim()), headerSources, cookieSources);
 	}
 
 	private static void requireUniqueNames(List<String> names, String kind) {

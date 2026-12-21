@@ -88,7 +88,7 @@ The **Enabled** checkbox (checked = enabled) toggles the session on or off. A di
 The **Token refresh** and **CSRF refresh** columns show only the URL paths of the proxy requests that last refreshed the auth token and the CSRF token, respectively (`—` when the token has never been refreshed). When a request re-issues the auth token or the CSRF token, a copy of that request is captured and kept in memory only (never persisted, never logged — the table shows just the path).
 
 * **Auth flow** — selects the extractor. `JWT-style (default)` is the built-in implementation for common JWT auth. `Jython file (planned)` is shown but not available yet: it will let you point at a Jython file defining your own auth flow (auth flow, username extraction, CSRF/refresh handling). Selecting it today shows a not-available message and falls back to the JWT flow.
-* **Username claim** — the JWT claim used to identify the user (default `username`). Changing it affects only new extractions; already discovered sessions are kept until removed or cleared.
+* **Username claim** — the JWT claim used to identify the user. Leave it blank to auto-discover from common claim names in priority order (`username`, `user`, `user_id`, `userId`, `userID`, `user_name`, `userName`, `preferred_username`, `login`, `email`, `sub`); the first non-blank value found in live traffic freezes the claim and is saved. Changing it affects only new extractions; already discovered sessions are kept until removed or cleared.
 * **Remove selected** removes the selected session from the registry (the corresponding Analyzer tab disappears on the next refresh). **Clear all** removes every discovered session after a confirmation prompt.
 
 ### Analyzer tab: auto tabs

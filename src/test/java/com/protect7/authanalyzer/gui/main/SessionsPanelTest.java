@@ -23,6 +23,7 @@ import java.util.Base64;
 
 import burp.AuthAnalyzerExtension;
 
+import javax.swing.JTextField;
 import javax.swing.SwingUtilities;
 import javax.swing.JTable;
 import javax.swing.table.DefaultTableModel;
@@ -317,6 +318,45 @@ public class SessionsPanelTest extends AbstractTest {
 			}
 		}
 		return -1;
+	}
+
+	@Test
+	public void startsUnsetAndDiscoversClaim() throws Exception {
+		assertFalse(registry.getProvider().config().usernameClaim().isPresent());
+		assertEquals("", claimField().getText());
+
+		registry.processMessage(messageWith(jwt("{\"user_id\":\"42\"}")));
+		flushEvents();
+
+		assertEquals(1, registry.size());
+		assertEquals("42", registry.getSessions().get(0).getUsername());
+		assertEquals("user_id", claimField().getText());
+		assertEquals("user_id", ((StubMontoyaApi) AuthAnalyzerExtension.api).preferencesMap.get("USERNAME_CLAIM"));
+	}
+
+	@Test
+	public void clearingClaimRearmsDiscovery() throws Exception {
+		registry.processMessage(messageWith(jwt("{\"user_id\":\"42\"}")));
+		flushEvents();
+		assertEquals("user_id", claimField().getText());
+
+		claimField().setText("");
+		claimField().getActionListeners()[0].actionPerformed(null);
+		assertFalse(registry.getProvider().config().usernameClaim().isPresent());
+
+		registry.processMessage(messageWith(jwt("{\"user\":\"bob\"}")));
+		flushEvents();
+
+		assertEquals("bob",
+				registry.getSessions().stream().filter(m -> m.getUsername().equals("bob")).count() == 1 ? "bob" : "");
+		assertEquals("user", claimField().getText());
+		assertEquals("user", ((StubMontoyaApi) AuthAnalyzerExtension.api).preferencesMap.get("USERNAME_CLAIM"));
+	}
+
+	private JTextField claimField() throws Exception {
+		var field = SessionsPanel.class.getDeclaredField("claimField");
+		field.setAccessible(true);
+		return (JTextField) field.get(panel);
 	}
 
 	private JTable findTable() {

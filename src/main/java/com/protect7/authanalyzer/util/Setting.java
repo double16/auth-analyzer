@@ -102,9 +102,8 @@ public class Setting {
 																								Type.ARRAY,
 																								"Header(s) to take over for PwnFox Sessions",
 																								null), USERNAME_CLAIM(
-																										"username",
-																										Type.STRING,
-																										"JWT claim used to identify the user (auth flow)",
+																										"", Type.STRING,
+																										"JWT claim used to identify the user (auth flow); blank enables auto-discovery",
 																										null);
 
 		private final String defaultValue;

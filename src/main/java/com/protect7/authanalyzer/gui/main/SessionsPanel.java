@@ -75,8 +75,7 @@ public class SessionsPanel extends JPanel implements ThemeAware {
 
 		// Restore the configured claim before any UI is wired up, so the
 		// registry already extracts with the right flow on startup.
-		String claim = normalizeClaim(Setting.getValueAsString(Setting.Item.USERNAME_CLAIM));
-		registry.setProvider(new JwtAuthFlowProvider(claim));
+		installProvider();
 
 		JLabel titleLabel = new JLabel("<html><strong>Sessions</strong></html>");
 		titleLabel.putClientProperty("html.disable", null);
@@ -108,9 +107,12 @@ public class SessionsPanel extends JPanel implements ThemeAware {
 		settingsPanel.add(new JLabel("Username claim:"), c);
 
 		c.gridx = 3;
-		claimField = new JTextField(normalizeClaim(Setting.getValueAsString(Setting.Item.USERNAME_CLAIM)), 16);
+		String storedClaim = Setting.getValueAsString(Setting.Item.USERNAME_CLAIM);
+		claimField = new JTextField(storedClaim == null ? "" : storedClaim.trim(), 16);
 		claimField.setToolTipText(
-				"JWT claim used to identify the user (e.g. username, sub). Changing it affects new extractions; existing sessions are kept until removed or cleared.");
+				"JWT claim used to identify the user. Leave blank to auto-discover from common claim names "
+						+ "(username, user, user_id, userId, user_name, preferred_username, login, email, sub). "
+						+ "Once discovered or set, the claim is used as-is until cleared; changing it affects new extractions.");
 		claimField.addActionListener(e -> onClaimChanged());
 		settingsPanel.add(claimField, c);
 
@@ -231,18 +233,33 @@ public class SessionsPanel extends JPanel implements ThemeAware {
 		authFlowCombo.setSelectedItem(JWT_FLOW);
 	}
 
-	private String normalizeClaim(String claim) {
-		if (claim == null || claim.isBlank()) {
-			return JwtAuthFlowProvider.DEFAULT_USERNAME_CLAIM;
-		}
-		return claim.trim();
+	/**
+	 * Installs the provider for the stored claim: an unset (blank) claim enables
+	 * discovery, an explicit claim disables it. Discovery writes the claim back to
+	 * the setting and fills the field.
+	 */
+	private void installProvider() {
+		String stored = Setting.getValueAsString(Setting.Item.USERNAME_CLAIM);
+		String claim = stored == null ? "" : stored.trim();
+		JwtAuthFlowProvider provider = claim.isEmpty() ? new JwtAuthFlowProvider() : new JwtAuthFlowProvider(claim);
+		provider.setDiscoveryListener(discovered -> {
+			Setting.setValue(Setting.Item.USERNAME_CLAIM, discovered);
+			if (claimField != null) {
+				if (SwingUtilities.isEventDispatchThread()) {
+					claimField.setText(discovered);
+				} else {
+					SwingUtilities.invokeLater(() -> claimField.setText(discovered));
+				}
+			}
+		});
+		registry.setProvider(provider);
 	}
 
 	private void onClaimChanged() {
-		String claim = normalizeClaim(claimField.getText());
+		String claim = claimField.getText() == null ? "" : claimField.getText().trim();
 		claimField.setText(claim);
 		Setting.setValue(Setting.Item.USERNAME_CLAIM, claim);
-		registry.setProvider(new JwtAuthFlowProvider(claim));
+		installProvider();
 	}
 
 	private void removeSelected() {

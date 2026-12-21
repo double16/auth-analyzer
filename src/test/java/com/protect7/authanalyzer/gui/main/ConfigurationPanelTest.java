@@ -359,8 +359,9 @@ public class ConfigurationPanelTest extends AbstractTest {
 	@Test
 	public void cookieAuthSessionWritesTokenBackToCookie() throws Exception {
 		SessionRegistry registry = SessionRegistry.getInstance();
-		registry.setProvider(new JwtAuthFlowProvider(new com.protect7.authanalyzer.auth.AuthMaterialConfig("username",
-				List.of(), List.of(new com.protect7.authanalyzer.auth.AuthMaterialConfig.CookieSource("session")))));
+		registry.setProvider(new JwtAuthFlowProvider(
+				new com.protect7.authanalyzer.auth.AuthMaterialConfig(java.util.Optional.of("username"), List.of(),
+						List.of(new com.protect7.authanalyzer.auth.AuthMaterialConfig.CookieSource("session")))));
 		flushEvents();
 
 		String token = jwt("{\"username\":\"cookie-user\"}");
@@ -413,7 +414,8 @@ public class ConfigurationPanelTest extends AbstractTest {
 	public void providerChangeRepopulatesUnauthAndInvalidHeaders() throws Exception {
 		SessionRegistry registry = SessionRegistry.getInstance();
 
-		registry.setProvider(new JwtAuthFlowProvider(new com.protect7.authanalyzer.auth.AuthMaterialConfig("username",
+		registry.setProvider(new JwtAuthFlowProvider(new com.protect7.authanalyzer.auth.AuthMaterialConfig(
+				java.util.Optional.of("username"),
 				List.of(new com.protect7.authanalyzer.auth.AuthMaterialConfig.HeaderSource("X-Auth-Token", false)),
 				List.of(new com.protect7.authanalyzer.auth.AuthMaterialConfig.CookieSource("sessionCookie")))));
 		flushEvents();

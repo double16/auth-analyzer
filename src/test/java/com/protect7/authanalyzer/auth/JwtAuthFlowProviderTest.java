@@ -16,6 +16,7 @@ import org.junit.Test;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
 
 public class JwtAuthFlowProviderTest extends AbstractTest {
 
@@ -40,7 +41,7 @@ public class JwtAuthFlowProviderTest extends AbstractTest {
 
 	private static AuthMaterialConfig config(List<AuthMaterialConfig.HeaderSource> headers,
 			List<AuthMaterialConfig.CookieSource> cookies) {
-		return new AuthMaterialConfig("username", headers, cookies);
+		return new AuthMaterialConfig(java.util.Optional.of("username"), headers, cookies);
 	}
 
 	@Test
@@ -98,12 +99,14 @@ public class JwtAuthFlowProviderTest extends AbstractTest {
 
 	@Test
 	public void rejectsJwtWithMissingOrNonPrimitiveClaim() {
-		assertFalse(new JwtAuthFlowProvider()
+		assertFalse(new JwtAuthFlowProvider("username")
 				.extractSession(message("Authorization: Bearer " + jwt("{\"sub\":\"dave\"}"))).isPresent());
 		assertFalse(new JwtAuthFlowProvider()
+				.extractSession(message("Authorization: Bearer " + jwt("{\"foo\":\"bar\"}"))).isPresent());
+		assertFalse(new JwtAuthFlowProvider("username")
 				.extractSession(message("Authorization: Bearer " + jwt("{\"username\":{\"nested\":\"object\"}}")))
 				.isPresent());
-		assertFalse(new JwtAuthFlowProvider()
+		assertFalse(new JwtAuthFlowProvider("username")
 				.extractSession(message("Authorization: Bearer " + jwt("{\"username\":null}"))).isPresent());
 	}
 
@@ -292,6 +295,85 @@ public class JwtAuthFlowProviderTest extends AbstractTest {
 				+ jwt("{\"username\":\"alice\"}") + "\r\nX-CSRF-Token: \r\n" + "X-CSRF-Token: real-csrf"));
 		assertTrue(material.isPresent());
 		assertEquals("real-csrf", material.get().getCsrfHeaderToken().map(LocatedToken::value).orElse(null));
+	}
+
+	@Test
+	public void discoversUserIdClaimAndFreezesIt() {
+		AtomicInteger discoveries = new AtomicInteger();
+		JwtAuthFlowProvider provider = new JwtAuthFlowProvider();
+		provider.setDiscoveryListener(claim -> {
+			assertEquals("user_id", claim);
+			discoveries.incrementAndGet();
+		});
+		var first = provider.extractSession(message("Authorization: Bearer " + jwt("{\"user_id\":\"42\"}")));
+		assertTrue(first.isPresent());
+		assertEquals("42", first.get().getUsername());
+		assertEquals(java.util.Optional.of("user_id"), provider.discoveredClaim());
+		// Frozen: a later token carrying only a lower-priority claim yields no session
+		assertFalse(provider.extractSession(message("Authorization: Bearer " + jwt("{\"sub\":\"99\"}"))).isPresent());
+		assertTrue(
+				provider.extractSession(message("Authorization: Bearer " + jwt("{\"user_id\":\"43\"}"))).isPresent());
+		assertEquals(1, discoveries.get());
+	}
+
+	@Test
+	public void discoveryRespectsPriorityOrder() {
+		var material = new JwtAuthFlowProvider()
+				.extractSession(message("Authorization: Bearer " + jwt("{\"sub\":\"s1\",\"user\":\"u1\"}")));
+		assertTrue(material.isPresent());
+		assertEquals("u1", material.get().getUsername());
+		var loginFirst = new JwtAuthFlowProvider()
+				.extractSession(message("Authorization: Bearer " + jwt("{\"email\":\"e1\",\"login\":\"l1\"}")));
+		assertEquals("l1", loginFirst.get().getUsername());
+	}
+
+	@Test
+	public void discoveryIsCaseInsensitiveAndAcceptsNumericValues() {
+		var material = new JwtAuthFlowProvider()
+				.extractSession(message("Authorization: Bearer " + jwt("{\"UserName\":\"CaseUser\"}")));
+		assertEquals("CaseUser", material.get().getUsername());
+		var numeric = new JwtAuthFlowProvider()
+				.extractSession(message("Authorization: Bearer " + jwt("{\"userId\":123}")));
+		assertEquals("123", numeric.get().getUsername());
+	}
+
+	@Test
+	public void discoverySkipsNonPrimitivePriorityClaim() {
+		var material = new JwtAuthFlowProvider().extractSession(
+				message("Authorization: Bearer " + jwt("{\"user_id\":{\"nested\":1},\"sub\":\"fallback\"}")));
+		assertTrue(material.isPresent());
+		assertEquals("fallback", material.get().getUsername());
+	}
+
+	@Test
+	public void refreshSignalledCandidateDoesNotDriveDiscovery() {
+		String refresh = jwt("{\"typ\":\"refresh\",\"username\":\"refresh-user\"}");
+		String auth = jwt("{\"user_id\":\"7\"}");
+		JwtAuthFlowProvider provider = new JwtAuthFlowProvider(new AuthMaterialConfig(java.util.Optional.empty(),
+				List.of(new AuthMaterialConfig.HeaderSource("X-Refresh", false),
+						new AuthMaterialConfig.HeaderSource("Authorization", true)),
+				List.of()));
+		var material = provider.extractSession(message("X-Refresh: " + refresh + "\r\nAuthorization: Bearer " + auth));
+		assertTrue(material.isPresent());
+		assertEquals("7", material.get().getUsername());
+		assertEquals(java.util.Optional.of("user_id"), provider.discoveredClaim());
+	}
+
+	@Test
+	public void explicitClaimNeverDiscovers() {
+		AtomicInteger discoveries = new AtomicInteger();
+		JwtAuthFlowProvider provider = new JwtAuthFlowProvider("sub");
+		provider.setDiscoveryListener(claim -> discoveries.incrementAndGet());
+		assertTrue(provider.extractSession(message("Authorization: Bearer " + jwt("{\"user_id\":\"1\",\"sub\":\"s\"}")))
+				.isPresent());
+		assertFalse(provider.discoveredClaim().isPresent());
+		assertEquals(0, discoveries.get());
+	}
+
+	@Test
+	public void explicitClaimMatchesCaseInsensitively() {
+		assertTrue(new JwtAuthFlowProvider("username")
+				.extractSession(message("Authorization: Bearer " + jwt("{\"UserName\":\"CaseUser\"}"))).isPresent());
 	}
 
 	@Test
