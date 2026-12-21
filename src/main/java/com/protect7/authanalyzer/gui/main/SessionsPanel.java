@@ -23,6 +23,7 @@ import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTable;
 import javax.swing.JTextField;
+import javax.swing.Timer;
 import javax.swing.JCheckBox;
 import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
@@ -31,6 +32,7 @@ import javax.swing.table.DefaultTableCellRenderer;
 import javax.swing.table.DefaultTableModel;
 
 import com.protect7.authanalyzer.auth.AuthMaterial;
+import com.protect7.authanalyzer.auth.JwtExpiry;
 import com.protect7.authanalyzer.auth.JwtAuthFlowProvider;
 import com.protect7.authanalyzer.auth.SessionRegistry;
 import com.protect7.authanalyzer.util.Setting;
@@ -58,6 +60,8 @@ public class SessionsPanel extends JPanel implements ThemeAware {
 	private final JButton removeSelectedButton;
 	private final JButton clearButton;
 	private final JLabel statusLabel;
+	private final Timer expiryTimer;
+	private String lastExpirySignature;
 
 	/**
 	 * Column index of the "Enabled" checkbox column (right of the Baseline column).
@@ -68,7 +72,13 @@ public class SessionsPanel extends JPanel implements ThemeAware {
 		this(SessionRegistry.getInstance());
 	}
 
+	static final int DEFAULT_EXPIRY_CHECK_INTERVAL_MS = 30_000;
+
 	public SessionsPanel(SessionRegistry registry) {
+		this(registry, DEFAULT_EXPIRY_CHECK_INTERVAL_MS);
+	}
+
+	SessionsPanel(SessionRegistry registry, int expiryCheckIntervalMillis) {
 		super(new BorderLayout(5, 5));
 		this.registry = registry;
 		setBorder(new EmptyBorder(8, 8, 8, 8));
@@ -214,11 +224,50 @@ public class SessionsPanel extends JPanel implements ThemeAware {
 
 		registry.addListener(registryListener);
 		refreshTable();
+		expiryTimer = new Timer(expiryCheckIntervalMillis, event -> refreshIfExpiryChanged());
+		expiryTimer.setRepeats(true);
+		expiryTimer.start();
+	}
+
+	/**
+	 * Timer callback (on the EDT): refreshes the table only when a token's expiry
+	 * state changed since the last render, so tokens expiring without new traffic
+	 * gain the tombstone marker without rebuilding the table on every tick.
+	 */
+	private void refreshIfExpiryChanged() {
+		if (disposed) {
+			return;
+		}
+		String signature = expirySignature(registry.getSessions(), Instant.now());
+		if (!signature.equals(lastExpirySignature)) {
+			refreshTable();
+		}
+	}
+
+	/** Signature of the per-token expiry flags for the given materials. */
+	private static String expirySignature(List<AuthMaterial> materials, Instant now) {
+		StringBuilder signature = new StringBuilder();
+		for (AuthMaterial material : materials) {
+			signature.append(material.getUsername()).append(':')
+					.append(JwtExpiry.isExpired(material.getAuthToken(), now)).append(',')
+					.append(material
+							.getCsrfHeaderToken().map(token -> JwtExpiry.isExpired(token.value(), now)).orElse(false))
+					.append(',')
+					.append(material.getCsrfCookieToken().map(token -> JwtExpiry.isExpired(token.value(), now))
+							.orElse(false))
+					.append(',')
+					.append(material.getRefreshToken().map(value -> JwtExpiry.isExpired(value, now)).orElse(false))
+					.append(';');
+		}
+		return signature.toString();
 	}
 
 	/** Unregisters from the registry so no stale callbacks fire. */
 	public void dispose() {
 		disposed = true;
+		if (expiryTimer != null) {
+			expiryTimer.stop();
+		}
 		registry.removeListener(registryListener);
 	}
 
@@ -300,14 +349,16 @@ public class SessionsPanel extends JPanel implements ThemeAware {
 	private void updateTable() {
 		tableModel.setRowCount(0);
 		List<AuthMaterial> materials = registry.getSessions();
+		Instant now = Instant.now();
+		lastExpirySignature = expirySignature(materials, now);
 		String baselineUsername = registry.getBaselineUsername().orElse(null);
 		for (AuthMaterial material : materials) {
 			tableModel.addRow(new Object[]{baselineUsername != null && baselineUsername.equals(material.getUsername()),
 					!registry.isDisabled(material.getUsername()), material.getUsername(),
-					masked(material.getAuthToken()),
-					material.getCsrfHeaderToken().map(token -> masked(token.value())).orElse("—"),
-					material.getCsrfCookieToken().map(token -> masked(token.value())).orElse("—"),
-					material.getRefreshToken().isPresent() ? masked(material.getRefreshToken().get()) : "—",
+					maskedWithExpiry(material.getAuthToken(), now),
+					material.getCsrfHeaderToken().map(token -> maskedWithExpiry(token.value(), now)).orElse("—"),
+					material.getCsrfCookieToken().map(token -> maskedWithExpiry(token.value(), now)).orElse("—"),
+					material.getRefreshToken().map(value -> maskedWithExpiry(value, now)).orElse("—"),
 					material.getTokenRefreshPath().orElse("—"), material.getCsrfRefreshPath().orElse("—"),
 					formatTime(material.getLastSeenAt())});
 		}
@@ -327,6 +378,16 @@ public class SessionsPanel extends JPanel implements ThemeAware {
 			return "**** (" + value.length() + " chars)";
 		}
 		return value.substring(0, 4) + "..." + value.substring(value.length() - 4);
+	}
+
+	/**
+	 * Masked token with {@code 💀} appended when it is a JWT whose {@code exp} is
+	 * at or before {@code now}. The marker is derived from the stored token, so a
+	 * replacement token clears it whenever the new token is not expired.
+	 */
+	private static String maskedWithExpiry(String token, Instant now) {
+		String masked = masked(token);
+		return "—".equals(masked) || !JwtExpiry.isExpired(token, now) ? masked : masked + " 💀";
 	}
 
 	private static String formatTime(Instant instant) {

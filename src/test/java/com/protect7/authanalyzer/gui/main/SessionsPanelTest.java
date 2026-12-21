@@ -42,6 +42,7 @@ public class SessionsPanelTest extends AbstractTest {
 
 	@After
 	public void tearDown() {
+		panel.dispose();
 		registry.clear();
 	}
 
@@ -51,6 +52,36 @@ public class SessionsPanelTest extends AbstractTest {
 
 	private static String jwt(String payloadJson) {
 		return b64url("{\"alg\":\"HS256\"}") + "." + b64url(payloadJson) + "." + b64url("sig");
+	}
+
+	private static String jwtWithExp(String username, long expSeconds) {
+		return jwt("{\"username\":\"" + username + "\",\"exp\":" + expSeconds + "}");
+	}
+
+	private static String expiredJwt(String username) {
+		return jwtWithExp(username, Instant.now().getEpochSecond() - 3600);
+	}
+
+	private static String validJwt(String username) {
+		return jwtWithExp(username, Instant.now().getEpochSecond() + 3600);
+	}
+
+	private static String masked(String token) {
+		return token.substring(0, 4) + "..." + token.substring(token.length() - 4);
+	}
+
+	private String cellValue(int row, int column) {
+		return (String) ((DefaultTableModel) findTable().getModel()).getValueAt(row, column);
+	}
+
+	private static JTable findTable(SessionsPanel target) {
+		for (java.awt.Component component : target.getComponents()) {
+			JTable found = findTableRecursively(component);
+			if (found != null) {
+				return found;
+			}
+		}
+		return null;
 	}
 
 	private static HttpRequestResponse messageWith(String token) {
@@ -353,6 +384,83 @@ public class SessionsPanelTest extends AbstractTest {
 		assertEquals("user", ((StubMontoyaApi) AuthAnalyzerExtension.api).preferencesMap.get("USERNAME_CLAIM"));
 	}
 
+	@Test
+	public void expiredAuthTokenShowsTombstoneAndValidDoesNot() throws Exception {
+		registry.processMessage(messageWith(expiredJwt("alice")));
+		flushEvents();
+		assertEquals(masked(expiredJwt("alice")) + " 💀", cellValue(0, 3));
+
+		registry.processMessage(messageWith(validJwt("alice")));
+		flushEvents();
+		assertEquals(masked(validJwt("alice")), cellValue(0, 3));
+	}
+
+	@Test
+	public void expiredReplacementKeepsTombstone() throws Exception {
+		registry.processMessage(messageWith(expiredJwt("alice")));
+		flushEvents();
+		registry.processMessage(messageWith(expiredJwt("alice")));
+		flushEvents();
+		assertEquals(masked(expiredJwt("alice")) + " 💀", cellValue(0, 3));
+	}
+
+	@Test
+	public void expiredRefreshAndCsrfJwtsShowTombstoneButOpaqueCsrfDoesNot() throws Exception {
+		long past = Instant.now().getEpochSecond() - 3600;
+		String refresh = jwt("{\"typ\":\"refresh\",\"exp\":" + past + "}");
+		String csrfJwt = jwt("{\"exp\":" + past + "}");
+		registry.processMessage(
+				messageWith(expiredJwt("alice"), "X-CSRF-Token: " + csrfJwt + "\r\nCookie: refreshToken=" + refresh));
+		flushEvents();
+		assertEquals(masked(csrfJwt) + " 💀", cellValue(0, 4));
+		assertEquals("—", cellValue(0, 5));
+		assertEquals(masked(refresh) + " 💀", cellValue(0, 6));
+
+		registry.processMessage(messageWith(validJwt("alice"), "X-CSRF-Token: opaque-csrf-token-12345"));
+		flushEvents();
+		assertEquals("opaque-csrf-token-12345".substring(0, 4) + "..."
+				+ "opaque-csrf-token-12345".substring("opaque-csrf-token-12345".length() - 4), cellValue(0, 4));
+	}
+
+	@Test
+	public void tokenWithoutExpShowsNoTombstone() throws Exception {
+		String token = jwt("{\"username\":\"alice\"}");
+		registry.processMessage(messageWith(token));
+		flushEvents();
+		assertEquals(masked(token), cellValue(0, 3));
+	}
+
+	@Test
+	public void expiryTimerAddsTombstoneWhenTokenExpires() throws Exception {
+		SessionsPanel timerPanel = new SessionsPanel(registry, 25);
+		try {
+			long expSeconds = Instant.now().getEpochSecond() + 1;
+			registry.processMessage(messageWith(jwtWithExp("alice", expSeconds)));
+			flushEvents();
+			assertEquals(masked(jwtWithExp("alice", expSeconds)),
+					(String) ((DefaultTableModel) findTable(timerPanel).getModel()).getValueAt(0, 3));
+			long deadline = System.currentTimeMillis() + 4000;
+			boolean tombstoneSeen = false;
+			while (System.currentTimeMillis() < deadline && !tombstoneSeen) {
+				Thread.sleep(50);
+				flushEvents();
+				tombstoneSeen = ((String) ((DefaultTableModel) findTable(timerPanel).getModel()).getValueAt(0, 3))
+						.endsWith("💀");
+			}
+			assertTrue("Timer should add the tombstone once the token expires", tombstoneSeen);
+		} finally {
+			timerPanel.dispose();
+		}
+	}
+
+	@Test
+	public void disposeStopsExpiryTimer() throws Exception {
+		panel.dispose();
+		var field = SessionsPanel.class.getDeclaredField("expiryTimer");
+		field.setAccessible(true);
+		assertFalse(((javax.swing.Timer) field.get(panel)).isRunning());
+	}
+
 	private JTextField claimField() throws Exception {
 		var field = SessionsPanel.class.getDeclaredField("claimField");
 		field.setAccessible(true);
@@ -369,7 +477,7 @@ public class SessionsPanelTest extends AbstractTest {
 		return null;
 	}
 
-	private JTable findTableRecursively(java.awt.Component component) {
+	private static JTable findTableRecursively(java.awt.Component component) {
 		if (component instanceof JTable) {
 			return (JTable) component;
 		}

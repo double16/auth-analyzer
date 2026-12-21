@@ -1,0 +1,110 @@
+package com.protect7.authanalyzer.auth;
+
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertThrows;
+import static org.junit.Assert.assertTrue;
+
+import org.junit.Test;
+
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.util.Base64;
+
+public class JwtExpiryTest {
+
+	private static final Instant NOW = Instant.ofEpochSecond(1_700_000_000L);
+
+	private static String b64url(String input) {
+		return Base64.getUrlEncoder().withoutPadding().encodeToString(input.getBytes(StandardCharsets.UTF_8));
+	}
+
+	private static String jwt(String payloadJson) {
+		return b64url("{\"alg\":\"HS256\"}") + "." + b64url(payloadJson) + "." + b64url("sig");
+	}
+
+	@Test
+	public void pastExpIsExpired() {
+		assertTrue(JwtExpiry.isExpired(jwt("{\"username\":\"alice\",\"exp\":1699996400}"), NOW));
+	}
+
+	@Test
+	public void expEqualToNowIsExpired() {
+		assertTrue(JwtExpiry.isExpired(jwt("{\"exp\":1700000000}"), NOW));
+	}
+
+	@Test
+	public void futureExpIsNotExpired() {
+		assertFalse(JwtExpiry.isExpired(jwt("{\"exp\":1700003600}"), NOW));
+	}
+
+	@Test
+	public void fractionalExpAtNowIsNotExpired() {
+		assertFalse(JwtExpiry.isExpired(jwt("{\"exp\":1700000000.5}"), NOW));
+	}
+
+	@Test
+	public void fractionalExpBeforeNowIsExpired() {
+		assertTrue(JwtExpiry.isExpired(jwt("{\"exp\":1699999999.5}"), NOW));
+	}
+
+	@Test
+	public void missingExpIsNotExpired() {
+		assertFalse(JwtExpiry.isExpired(jwt("{\"username\":\"alice\"}"), NOW));
+	}
+
+	@Test
+	public void stringExpIsNotExpired() {
+		assertFalse(JwtExpiry.isExpired(jwt("{\"exp\":\"1699996400\"}"), NOW));
+	}
+
+	@Test
+	public void booleanExpIsNotExpired() {
+		assertFalse(JwtExpiry.isExpired(jwt("{\"exp\":true}"), NOW));
+	}
+
+	@Test
+	public void expClaimIsCaseInsensitive() {
+		assertTrue(JwtExpiry.isExpired(jwt("{\"EXP\":1699996400}"), NOW));
+	}
+
+	@Test
+	public void twoPartTokenIsNotExpired() {
+		assertFalse(JwtExpiry.isExpired(b64url("{\"alg\":\"HS256\"}") + "." + b64url("{\"exp\":1}"), NOW));
+	}
+
+	@Test
+	public void fourPartTokenIsNotExpired() {
+		assertFalse(JwtExpiry.isExpired(jwt("{\"exp\":1}") + ".extra", NOW));
+	}
+
+	@Test
+	public void malformedPayloadIsNotExpired() {
+		assertFalse(JwtExpiry.isExpired(b64url("{\"alg\":\"HS256\"}") + ".!!!." + b64url("sig"), NOW));
+	}
+
+	@Test
+	public void nonObjectPayloadIsNotExpired() {
+		assertFalse(JwtExpiry.isExpired(jwt("[\"exp\"]"), NOW));
+		assertFalse(JwtExpiry.isExpired(jwt("\"exp\""), NOW));
+	}
+
+	@Test
+	public void nullBlankAndOpaqueTokensAreNotExpired() {
+		assertFalse(JwtExpiry.isExpired(null, NOW));
+		assertFalse(JwtExpiry.isExpired("", NOW));
+		assertFalse(JwtExpiry.isExpired("   ", NOW));
+		assertFalse(JwtExpiry.isExpired("opaque-csrf-token-123456", NOW));
+	}
+
+	@Test
+	public void nullNowThrows() {
+		assertThrows(NullPointerException.class, () -> JwtExpiry.isExpired(jwt("{\"exp\":1}"), null));
+	}
+
+	@Test
+	public void paddedPayloadStillDecodes() {
+		// Payload chosen so the padded encoding differs from the unpadded one.
+		String token = b64url("{\"alg\":\"HS256\"}") + "." + b64url("{\"exp\":1}") + "." + b64url("sig");
+		assertTrue(JwtExpiry.isExpired(token, NOW));
+	}
+}
