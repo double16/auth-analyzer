@@ -4,6 +4,8 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
 import java.util.Optional;
@@ -63,6 +65,10 @@ public class SessionRegistry {
 	private volatile AuthFlowProvider provider = new JwtAuthFlowProvider();
 	private volatile String baselineUsername = null;
 	private final Set<String> disabledUsernames = ConcurrentHashMap.newKeySet();
+	/** Max response updates held keyed by request refresh-token value. */
+	private static final int PENDING_MAX_ENTRIES = 64;
+	private final Map<String, ResponseAuthUpdate> pendingByRefreshToken = Collections
+			.synchronizedMap(new LinkedHashMap<>());
 
 	public SessionRegistry() {
 	}
@@ -172,11 +178,27 @@ public class SessionRegistry {
 		if (message == null) {
 			return;
 		}
+		Optional<String> requestRefresh = provider.requestRefreshTokenValue(message);
 		Optional<AuthMaterial> extracted = provider.extractSession(message);
 		if (extracted.isEmpty()) {
+			if (requestRefresh.isPresent()) {
+				provider.extractResponseUpdate(message).ifPresent(update -> stashPending(requestRefresh.get(), update));
+			}
 			return;
 		}
 		AuthMaterial fresh = extracted.get();
+		ResponseAuthUpdate pending = requestRefresh.map(this::takePending).orElse(null);
+		boolean csrfFromPending = false;
+		if (pending != null && (fresh.getRefreshToken().isEmpty() || fresh.getCsrfHeaderToken().isEmpty()
+				|| fresh.getCsrfCookieToken().isEmpty())) {
+			LocatedToken refresh = fresh.getRefreshLocatedToken().orElse(pending.refreshToken());
+			LocatedToken csrfHeader = fresh.getCsrfHeaderToken().orElse(pending.csrfHeader());
+			LocatedToken csrfCookie = fresh.getCsrfCookieToken().orElse(pending.csrfCookie());
+			csrfFromPending = (fresh.getCsrfHeaderToken().isEmpty() && csrfHeader != null)
+					|| (fresh.getCsrfCookieToken().isEmpty() && csrfCookie != null);
+			fresh = new AuthMaterial(fresh.getUsername(), fresh.getAuthLocatedToken(), refresh, csrfHeader, csrfCookie,
+					null);
+		}
 		AuthMaterial existing = sessions.get(fresh.getUsername());
 		boolean isNewSession = existing == null;
 
@@ -200,8 +222,8 @@ public class SessionRegistry {
 			tokenRefreshRequest = existing.getTokenRefreshRequest().orElse(null);
 		}
 		if (csrfRefreshed) {
-			csrfRefreshPath = path;
-			csrfRefreshRequest = requestCopy;
+			csrfRefreshPath = csrfFromPending ? pending.sourcePath() : path;
+			csrfRefreshRequest = csrfFromPending ? pending.sourceRequest() : requestCopy;
 		} else if (newCsrf.isPresent()) {
 			csrfRefreshPath = existing == null ? null : existing.getCsrfRefreshPath().orElse(null);
 			csrfRefreshRequest = existing == null ? null : existing.getCsrfRefreshRequest().orElse(null);
@@ -235,6 +257,19 @@ public class SessionRegistry {
 		notifyListeners();
 	}
 
+	private void stashPending(String refreshTokenValue, ResponseAuthUpdate update) {
+		synchronized (pendingByRefreshToken) {
+			pendingByRefreshToken.put(refreshTokenValue, update);
+			while (pendingByRefreshToken.size() > PENDING_MAX_ENTRIES) {
+				pendingByRefreshToken.remove(pendingByRefreshToken.keySet().iterator().next());
+			}
+		}
+	}
+
+	private ResponseAuthUpdate takePending(String refreshTokenValue) {
+		return refreshTokenValue == null ? null : pendingByRefreshToken.remove(refreshTokenValue);
+	}
+
 	/**
 	 * Replaces the whole registry content (used on startup from persisted data).
 	 */
@@ -254,6 +289,7 @@ public class SessionRegistry {
 			}
 		}
 		disabledUsernames.clear();
+		pendingByRefreshToken.clear();
 		ensureBaselineDefault();
 		notifyListeners();
 	}
@@ -266,6 +302,7 @@ public class SessionRegistry {
 		sessions.clear();
 		sessionOrder.clear();
 		disabledUsernames.clear();
+		pendingByRefreshToken.clear();
 		baselineUsername = null;
 		notifyListeners();
 	}

@@ -14,17 +14,25 @@ import com.google.gson.JsonParser;
 
 import burp.api.montoya.http.message.HttpHeader;
 import burp.api.montoya.http.message.HttpRequestResponse;
+import burp.api.montoya.http.message.responses.HttpResponse;
 import burp.api.montoya.http.message.requests.HttpRequest;
 
 /**
  * The default auth flow: common JWT-style authentication, driven by an
- * {@link AuthMaterialConfig}. Candidates are collected from the request only
+ * {@link AuthMaterialConfig}. Candidates are collected from the request
  * (configured headers in list order, then configured cookies in list order); a
  * heuristic picks the auth JWT (first non-refresh candidate carrying the
  * username claim) and the refresh JWT (first refresh-signalled candidate),
  * ignoring stray JWTs. CSRF tokens are discovered by name substring in any
- * request header or cookie and both forms are kept. Nothing here is verified —
- * this is a capture tool, not an auth verifier.
+ * request header or cookie and both forms are kept. 2xx responses are also
+ * harvested: a JWT with a username claim in a top-level JSON string field is
+ * treated as the (re-issued) auth token, configured refresh cookies and
+ * fragment-named cookies in {@code Set-Cookie} update the refresh/CSRF tokens,
+ * and fragment-named response headers or JSON keys supply CSRF tokens. Response
+ * material takes precedence over request material, since responses re-issue
+ * tokens. Responses carrying no username are still harvested via
+ * {@link #extractResponseUpdate(HttpRequestResponse)}. Nothing here is verified
+ * — this is a capture tool, not an auth verifier.
  */
 public class JwtAuthFlowProvider implements AuthFlowProvider {
 
@@ -107,29 +115,196 @@ public class JwtAuthFlowProvider implements AuthFlowProvider {
 		if (request == null || request.headers() == null) {
 			return Optional.empty();
 		}
+		ResponseHarvest harvest = harvestResponse(message.response());
 		List<CookieEntry> cookies = parseCookies(request.headers());
 		List<Candidate> candidates = collectCandidates(request, cookies);
-		Candidate auth = null;
-		for (Candidate candidate : candidates) {
-			if (!candidate.refreshSignalled() && candidate.username() != null) {
-				auth = candidate;
-				break;
+		Candidate auth = harvest.authCandidate();
+		if (auth == null) {
+			for (Candidate candidate : candidates) {
+				if (!candidate.refreshSignalled() && candidate.username() != null) {
+					auth = candidate;
+					break;
+				}
 			}
 		}
 		if (auth == null) {
 			return Optional.empty();
 		}
-		Candidate refresh = null;
-		for (Candidate candidate : candidates) {
-			if (candidate != auth && candidate.refreshSignalled()) {
-				refresh = candidate;
+		LocatedToken refresh = harvest.refreshToken();
+		if (refresh == null) {
+			for (Candidate candidate : candidates) {
+				if (candidate != auth && candidate.refreshSignalled()) {
+					refresh = candidate.token();
+					break;
+				}
+			}
+		}
+		LocatedToken csrfHeader = harvest.csrfHeader() != null
+				? harvest.csrfHeader()
+				: findCsrfHeader(request.headers(), config.headerSourceNames());
+		LocatedToken csrfCookie = harvest.csrfCookie() != null
+				? harvest.csrfCookie()
+				: findCsrfCookie(cookies, config.cookieSourceNames());
+		if (csrfHeader == null && csrfCookie == null && harvest.csrfBody() != null) {
+			csrfHeader = harvest.csrfBody();
+		}
+		return Optional.of(new AuthMaterial(auth.username(), auth.token(), refresh, csrfHeader, csrfCookie, null));
+	}
+
+	@Override
+	public Optional<String> requestRefreshTokenValue(HttpRequestResponse message) {
+		if (message == null || message.request() == null || message.request().headers() == null) {
+			return Optional.empty();
+		}
+		List<CookieEntry> cookies = parseCookies(message.request().headers());
+		for (AuthMaterialConfig.CookieSource source : config.cookieSources()) {
+			for (CookieEntry cookie : cookies) {
+				if (cookie.name().equalsIgnoreCase(source.name())) {
+					return Optional.of(cookie.value());
+				}
+			}
+		}
+		return Optional.empty();
+	}
+
+	@Override
+	public Optional<ResponseAuthUpdate> extractResponseUpdate(HttpRequestResponse message) {
+		if (message == null || message.request() == null) {
+			return Optional.empty();
+		}
+		ResponseHarvest harvest = harvestResponse(message.response());
+		if (harvest.refreshToken() == null && harvest.csrfHeader() == null && harvest.csrfCookie() == null
+				&& harvest.csrfBody() == null) {
+			return Optional.empty();
+		}
+		LocatedToken csrfHeader = harvest.csrfHeader() != null ? harvest.csrfHeader() : harvest.csrfBody();
+		return Optional.of(new ResponseAuthUpdate(harvest.refreshToken(), csrfHeader, harvest.csrfCookie(),
+				responseSourcePath(message.request()), message.request()));
+	}
+
+	private static String responseSourcePath(HttpRequest request) {
+		try {
+			return request.pathWithoutQuery();
+		} catch (Exception e) {
+			return null;
+		}
+	}
+
+	private ResponseHarvest harvestResponse(HttpResponse response) {
+		ResponseHarvest empty = new ResponseHarvest(null, null, null, null, null);
+		if (response == null || response.headers() == null) {
+			return empty;
+		}
+		try {
+			if (response.statusCode() < 200 || response.statusCode() >= 300) {
+				return empty;
+			}
+		} catch (Exception e) {
+			return empty;
+		}
+		LocatedToken refresh = null;
+		LocatedToken csrfCookie = null;
+		for (HttpHeader header : response.headers()) {
+			if (header == null || header.value() == null || !header.name().equalsIgnoreCase("Set-Cookie")) {
+				continue;
+			}
+			CookieEntry cookie = parseSetCookie(header.value());
+			if (cookie == null) {
+				continue;
+			}
+			for (AuthMaterialConfig.CookieSource source : config.cookieSources()) {
+				if (cookie.name().equalsIgnoreCase(source.name())) {
+					refresh = LocatedToken.cookie(source.name(), cookie.value());
+				}
+			}
+			if (!isExcluded(cookie.name(), config.cookieSourceNames()) && matchesCsrfName(cookie.name())) {
+				csrfCookie = LocatedToken.cookie(cookie.name(), cookie.value());
+			}
+		}
+		LocatedToken csrfHeader = findCsrfHeader(response.headers(), config.headerSourceNames());
+		JsonObject body = parseJsonBody(response);
+		Candidate auth = body == null ? null : findBodyAuthCandidate(body);
+		LocatedToken csrfBody = body == null ? null : findBodyCsrf(body);
+		return new ResponseHarvest(auth, refresh, csrfHeader, csrfCookie, csrfBody);
+	}
+
+	private static CookieEntry parseSetCookie(String headerValue) {
+		String first = headerValue.split(";", 2)[0].trim();
+		int eq = first.indexOf('=');
+		if (eq <= 0) {
+			return null;
+		}
+		String name = stripQuotes(first.substring(0, eq).trim());
+		String value = stripQuotes(first.substring(eq + 1).trim());
+		return name.isEmpty() || value.isEmpty() ? null : new CookieEntry(name, value);
+	}
+
+	private JsonObject parseJsonBody(HttpResponse response) {
+		String body;
+		try {
+			body = response.bodyToString();
+		} catch (Exception e) {
+			return null;
+		}
+		if (body == null) {
+			return null;
+		}
+		String trimmed = body.trim();
+		boolean jsonType = false;
+		for (HttpHeader header : response.headers()) {
+			if (header != null && header.name().equalsIgnoreCase("Content-Type") && header.value() != null
+					&& header.value().toLowerCase(Locale.ROOT).contains("json")) {
+				jsonType = true;
 				break;
 			}
 		}
-		LocatedToken csrfHeader = findCsrfHeader(request.headers(), config.headerSourceNames());
-		LocatedToken csrfCookie = findCsrfCookie(cookies, config.cookieSourceNames());
-		return Optional.of(new AuthMaterial(auth.username(), auth.token(), refresh == null ? null : refresh.token(),
-				csrfHeader, csrfCookie, null));
+		if (!jsonType && !trimmed.startsWith("{")) {
+			return null;
+		}
+		try {
+			return JsonParser.parseString(trimmed).getAsJsonObject();
+		} catch (Exception e) {
+			return null;
+		}
+	}
+
+	private Candidate findBodyAuthCandidate(JsonObject body) {
+		if (config.headerSources().isEmpty()) {
+			return null;
+		}
+		AuthMaterialConfig.HeaderSource source = config.headerSources().get(0);
+		for (JsonElement element : body.entrySet().stream().map(java.util.Map.Entry::getValue).toList()) {
+			if (element == null || !element.isJsonPrimitive()) {
+				continue;
+			}
+			String value = element.getAsString();
+			if (value == null || value.isBlank()) {
+				continue;
+			}
+			Candidate candidate = candidateFor(LocatedToken.header(source.name(), value, source.bearerExpected()));
+			if (candidate != null && !candidate.refreshSignalled() && candidate.username() != null) {
+				return candidate;
+			}
+		}
+		return null;
+	}
+
+	private LocatedToken findBodyCsrf(JsonObject body) {
+		for (java.util.Map.Entry<String, JsonElement> entry : body.entrySet()) {
+			if (!matchesCsrfName(entry.getKey()) || entry.getValue() == null || !entry.getValue().isJsonPrimitive()) {
+				continue;
+			}
+			String value = entry.getValue().getAsString();
+			if (value != null && !value.isBlank()) {
+				return LocatedToken.header("X-CSRF-Token", value.trim(), false);
+			}
+		}
+		return null;
+	}
+
+	private Candidate candidateFor(LocatedToken token) {
+		JsonObject payload = parseJwtPayload(token.value());
+		return payload == null ? null : new Candidate(token, payload);
 	}
 
 	private List<Candidate> collectCandidates(HttpRequest request, List<CookieEntry> cookies) {
@@ -319,6 +494,10 @@ public class JwtAuthFlowProvider implements AuthFlowProvider {
 			return value.substring(1, value.length() - 1);
 		}
 		return value;
+	}
+
+	private record ResponseHarvest(Candidate authCandidate, LocatedToken refreshToken, LocatedToken csrfHeader,
+			LocatedToken csrfCookie, LocatedToken csrfBody) {
 	}
 
 	private record CookieEntry(String name, String value) {

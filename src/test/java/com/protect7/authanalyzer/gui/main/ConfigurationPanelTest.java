@@ -249,13 +249,13 @@ public class ConfigurationPanelTest extends AbstractTest {
 		assertNotNull(unauth);
 		assertTrue(unauth.isAutoManagedMode());
 		assertTrue(unauth.isRemoveHeaders());
-		assertEquals("Authorization:", unauth.getHeadersToRemoveText());
-		assertEquals("Cookie: refreshToken", unauth.getHeadersToReplaceText());
+		assertEquals("", unauth.getHeadersToRemoveText());
+		assertEquals("", unauth.getHeadersToReplaceText());
 
 		var invalid = panel.getAutoSessionPanelByName("invalid");
 		assertNotNull(invalid);
 		assertTrue(invalid.isAutoManagedMode());
-		assertEquals("Authorization: Bearer X\nCookie: refreshToken=X", invalid.getHeadersToReplaceText());
+		assertEquals("", invalid.getHeadersToReplaceText());
 
 		// Auto tabs are reflected in the config as well
 		assertNotNull(config.getSessionByName("unauth"));
@@ -389,12 +389,11 @@ public class ConfigurationPanelTest extends AbstractTest {
 		var unauth = panel.getAutoSessionPanelByName("unauth");
 		assertNotNull(unauth);
 		assertEquals("Authorization:\nX-Custom-CSRF:", unauth.getHeadersToRemoveText());
-		assertEquals("Cookie: refreshToken\nCookie: xsrf", unauth.getHeadersToReplaceText());
+		assertEquals("Cookie: xsrf", unauth.getHeadersToReplaceText());
 
 		var invalid = panel.getAutoSessionPanelByName("invalid");
 		assertNotNull(invalid);
-		assertEquals("Authorization: Bearer X\nCookie: refreshToken=X\nX-Custom-CSRF: X\nCookie: xsrf=X",
-				invalid.getHeadersToReplaceText());
+		assertEquals("Authorization: Bearer X\nX-Custom-CSRF: X\nCookie: xsrf=X", invalid.getHeadersToReplaceText());
 	}
 
 	@Test
@@ -411,7 +410,23 @@ public class ConfigurationPanelTest extends AbstractTest {
 	}
 
 	@Test
-	public void providerChangeRepopulatesUnauthAndInvalidHeaders() throws Exception {
+	public void unauthAndInvalidTabsListOnlyDiscoveredRefreshCookies() throws Exception {
+		SessionRegistry registry = SessionRegistry.getInstance();
+		registry.processMessage(jwtMessageWithHeaders("{\"username\":\"alice\"}",
+				"Cookie: refreshToken=" + jwt("{\"typ\":\"refresh\"}")));
+		flushEvents();
+
+		var unauth = panel.getAutoSessionPanelByName("unauth");
+		assertNotNull(unauth);
+		assertEquals("Cookie: refreshToken", unauth.getHeadersToReplaceText());
+
+		var invalid = panel.getAutoSessionPanelByName("invalid");
+		assertNotNull(invalid);
+		assertEquals("Authorization: Bearer X\nCookie: refreshToken=X", invalid.getHeadersToReplaceText());
+	}
+
+	@Test
+	public void providerChangeRepopulatesUnauthAndInvalidHeadersFromDiscovery() throws Exception {
 		SessionRegistry registry = SessionRegistry.getInstance();
 
 		registry.setProvider(new JwtAuthFlowProvider(new com.protect7.authanalyzer.auth.AuthMaterialConfig(
@@ -420,13 +435,26 @@ public class ConfigurationPanelTest extends AbstractTest {
 				List.of(new com.protect7.authanalyzer.auth.AuthMaterialConfig.CookieSource("sessionCookie")))));
 		flushEvents();
 
+		// No discovery yet: configured sources alone must not populate the tabs
 		var unauth = panel.getAutoSessionPanelByName("unauth");
 		assertNotNull(unauth);
-		assertEquals("X-Auth-Token:", unauth.getHeadersToRemoveText());
-		assertEquals("Cookie: sessionCookie", unauth.getHeadersToReplaceText());
-
+		assertEquals("", unauth.getHeadersToRemoveText());
+		assertEquals("", unauth.getHeadersToReplaceText());
 		var invalid = panel.getAutoSessionPanelByName("invalid");
 		assertNotNull(invalid);
+		assertEquals("", invalid.getHeadersToReplaceText());
+
+		HttpService service = HttpService.httpService("example.com", 443, true);
+		HttpRequest request = HttpRequest.httpRequest(service,
+				"GET /protected HTTP/1.1\r\nHost: example.com\r\nX-Auth-Token: " + jwt("{\"username\":\"dave\"}")
+						+ "\r\nCookie: sessionCookie=" + jwt("{\"typ\":\"refresh\"}") + "\r\n\r\n");
+		HttpResponse response = HttpResponse
+				.httpResponse("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n{}");
+		registry.processMessage(HttpRequestResponse.httpRequestResponse(request, response));
+		flushEvents();
+
+		assertEquals("X-Auth-Token:", unauth.getHeadersToRemoveText());
+		assertEquals("Cookie: sessionCookie", unauth.getHeadersToReplaceText());
 		assertEquals("X-Auth-Token: X\nCookie: sessionCookie=X", invalid.getHeadersToReplaceText());
 	}
 

@@ -34,4 +34,21 @@ public interface AuthFlowProvider {
 	 * as a change to the registry.
 	 */
 	Optional<AuthMaterial> extractSession(HttpRequestResponse message);
+
+	/**
+	 * The value of the first configured refresh-token cookie carried by the
+	 * request, if any. Flows without a request-carried refresh token return empty.
+	 */
+	default Optional<String> requestRefreshTokenValue(HttpRequestResponse message) {
+		return Optional.empty();
+	}
+
+	/**
+	 * Harvests token updates from the response alone (re-issued refresh and/or CSRF
+	 * tokens), without requiring a username. Flows that do not harvest from
+	 * responses return empty.
+	 */
+	default Optional<ResponseAuthUpdate> extractResponseUpdate(HttpRequestResponse message) {
+		return Optional.empty();
+	}
 }

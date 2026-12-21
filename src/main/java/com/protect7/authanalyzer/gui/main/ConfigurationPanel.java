@@ -32,7 +32,6 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.google.gson.JsonSyntaxException;
 import com.protect7.authanalyzer.auth.AuthMaterial;
-import com.protect7.authanalyzer.auth.AuthMaterialConfig;
 import com.protect7.authanalyzer.auth.LocatedToken;
 import com.protect7.authanalyzer.auth.AutoTabTitles;
 import com.protect7.authanalyzer.auth.SessionRegistry;
@@ -439,81 +438,46 @@ public class ConfigurationPanel extends JPanel implements ThemeAware {
 	}
 
 	private String authHeadersToRemove(List<AuthMaterial> materials) {
-		List<String> names = new ArrayList<>();
-		for (AuthMaterialConfig.HeaderSource source : registry.getProvider().config().headerSources()) {
-			names.add(source.name());
-		}
-		names.addAll(discoveredCsrfHeaderNames(materials));
-		return names.stream().map(name -> name + ":").collect(Collectors.joining("\n"));
+		return discoveredTokens(materials).stream().filter(token -> token.kind() == LocatedToken.Kind.HEADER)
+				.map(token -> token.name() + ":").collect(Collectors.joining("\n"));
 	}
 
 	private String unauthCookieRemovals(List<AuthMaterial> materials) {
-		List<String> names = new ArrayList<>();
-		for (AuthMaterialConfig.CookieSource source : registry.getProvider().config().cookieSources()) {
-			names.add(source.name());
-		}
-		names.addAll(discoveredCsrfCookieNames(materials));
-		return names.stream().map(name -> "Cookie: " + name).collect(Collectors.joining("\n"));
+		return discoveredTokens(materials).stream().filter(token -> token.kind() == LocatedToken.Kind.COOKIE)
+				.map(token -> "Cookie: " + token.name()).collect(Collectors.joining("\n"));
 	}
 
 	private String invalidHeaders(List<AuthMaterial> materials) {
-		List<String> lines = new ArrayList<>();
-		for (AuthMaterialConfig.HeaderSource source : registry.getProvider().config().headerSources()) {
-			lines.add(source.name() + ": " + (source.bearerExpected() ? "Bearer X" : "X"));
-		}
-		for (AuthMaterialConfig.CookieSource source : registry.getProvider().config().cookieSources()) {
-			lines.add("Cookie: " + source.name() + "=X");
-		}
-		for (String name : discoveredCsrfHeaderNames(materials)) {
-			lines.add(name + ": X");
-		}
-		for (String name : discoveredCsrfCookieNames(materials)) {
-			lines.add("Cookie: " + name + "=X");
-		}
-		return String.join("\n", lines);
+		return discoveredTokens(materials).stream()
+				.map(token -> token.kind() == LocatedToken.Kind.COOKIE
+						? "Cookie: " + token.name() + "=X"
+						: token.name() + ": " + (token.bearerExpected() ? "Bearer X" : "X"))
+				.collect(Collectors.joining("\n"));
 	}
 
 	/**
-	 * CSRF header names discovered in the registry's sessions, in first-seen order
-	 * and deduplicated case-insensitively. Configured header sources are excluded
-	 * (they are already part of the tab's text).
+	 * Every token location discovered in the registry's sessions (auth, refresh,
+	 * CSRF header and CSRF cookie), in first-seen order and deduplicated
+	 * case-insensitively by kind and name. The {@code unauth} and {@code invalid}
+	 * tabs are built only from these — configured sources that no session has
+	 * actually carried are not listed.
 	 */
-	private List<String> discoveredCsrfHeaderNames(List<AuthMaterial> materials) {
-		Set<String> configured = new HashSet<>();
-		for (String name : registry.getProvider().config().headerSourceNames()) {
-			configured.add(name.toLowerCase());
-		}
-		LinkedHashSet<String> names = new LinkedHashSet<>();
+	private List<LocatedToken> discoveredTokens(List<AuthMaterial> materials) {
+		Set<String> seen = new HashSet<>();
+		List<LocatedToken> tokens = new ArrayList<>();
 		for (AuthMaterial material : materials) {
-			material.getCsrfHeaderToken().ifPresent(token -> {
-				if (!configured.contains(token.name().toLowerCase())
-						&& names.stream().noneMatch(name -> name.equalsIgnoreCase(token.name()))) {
-					names.add(token.name());
-				}
-			});
+			addDiscoveredToken(tokens, seen, material.getAuthLocatedToken());
+			material.getRefreshLocatedToken().ifPresent(token -> addDiscoveredToken(tokens, seen, token));
+			material.getCsrfHeaderToken().ifPresent(token -> addDiscoveredToken(tokens, seen, token));
+			material.getCsrfCookieToken().ifPresent(token -> addDiscoveredToken(tokens, seen, token));
 		}
-		return new ArrayList<>(names);
+		return tokens;
 	}
 
-	/**
-	 * CSRF cookie names discovered in the registry's sessions; see
-	 * {@link #discoveredCsrfHeaderNames}.
-	 */
-	private List<String> discoveredCsrfCookieNames(List<AuthMaterial> materials) {
-		Set<String> configured = new HashSet<>();
-		for (String name : registry.getProvider().config().cookieSourceNames()) {
-			configured.add(name.toLowerCase());
+	private static void addDiscoveredToken(List<LocatedToken> tokens, Set<String> seen, LocatedToken token) {
+		if (token != null && seen.add(token.kind().name() + ":" + token.name().toLowerCase())) {
+			tokens.add(token);
 		}
-		LinkedHashSet<String> names = new LinkedHashSet<>();
-		for (AuthMaterial material : materials) {
-			material.getCsrfCookieToken().ifPresent(token -> {
-				if (!configured.contains(token.name().toLowerCase())
-						&& names.stream().noneMatch(name -> name.equalsIgnoreCase(token.name()))) {
-					names.add(token.name());
-				}
-			});
-		}
-		return new ArrayList<>(names);
 	}
 
 	private String userHeaders(AuthMaterial material) {

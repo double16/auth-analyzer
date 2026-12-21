@@ -62,6 +62,20 @@ public class SessionRegistryTest extends AbstractTest {
 		return HttpRequestResponse.httpRequestResponse(request, response);
 	}
 
+	private static HttpRequestResponse buildMessageWithResponse(String requestLine, String rawRequestHeaders,
+			String rawResponse) {
+		HttpService service = HttpService.httpService("example.com", 443, true);
+		HttpRequest request = HttpRequest.httpRequest(service,
+				requestLine + "\r\nHost: example.com\r\n" + rawRequestHeaders + "\r\n\r\n");
+		return HttpRequestResponse.httpRequestResponse(request, HttpResponse.httpResponse(rawResponse));
+	}
+
+	private static HttpRequestResponse buildMessageWithRefreshCookie(String token, String refreshCookie, String path) {
+		return buildMessageWithResponse("GET " + path + " HTTP/1.1",
+				"Authorization: Bearer " + token + "\r\nCookie: refreshToken=" + refreshCookie,
+				"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n{}");
+	}
+
 	private void fireListener(AtomicInteger count) {
 		// count incremented by the listener below
 	}
@@ -555,4 +569,53 @@ public class SessionRegistryTest extends AbstractTest {
 		assertEquals("bob", registry.getBaselineUsername().orElse(null));
 	}
 
+	@Test
+	public void csrfOnlyResponseIsStashedAndAppliedByRefreshToken() {
+		String refresh = jwt("{\"id\":\"r1\"}");
+		registry.processMessage(buildMessageWithResponse("GET /csrf HTTP/1.1", "Cookie: refreshToken=" + refresh,
+				"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nSet-Cookie: csrfToken=csrf-stashed; Path=/\r\n\r\n{\"csrfToken\":\"csrf-stashed\"}"));
+		assertEquals(0, registry.size());
+
+		registry.processMessage(buildMessageWithRefreshCookie(jwt("{\"username\":\"alice\"}"), refresh, "/protected"));
+		AuthMaterial material = registry.get("alice").orElse(null);
+		assertTrue(material != null);
+		assertEquals("csrf-stashed", material.getCsrfToken().orElse(null));
+		assertEquals("/csrf", material.getCsrfRefreshPath().orElse(null));
+	}
+
+	@Test
+	public void stashedCsrfIsNotAppliedForDifferentRefreshToken() {
+		registry.processMessage(
+				buildMessageWithResponse("GET /csrf HTTP/1.1", "Cookie: refreshToken=" + jwt("{\"id\":\"r1\"}"),
+						"HTTP/1.1 200 OK\r\nSet-Cookie: csrfToken=csrf-stashed; Path=/\r\n\r\n{}"));
+		registry.processMessage(
+				buildMessageWithRefreshCookie(jwt("{\"username\":\"alice\"}"), jwt("{\"id\":\"r2\"}"), "/protected"));
+		AuthMaterial material = registry.get("alice").orElse(null);
+		assertTrue(material != null);
+		assertFalse(material.getCsrfToken().isPresent());
+	}
+
+	@Test
+	public void refreshResponseCreatesSessionAndRecordsTokenRefreshPath() {
+		String newRefresh = jwt("{\"id\":\"r2\"}");
+		String auth = jwt("{\"username\":\"alice\"}");
+		registry.processMessage(
+				buildMessageWithResponse("POST /refresh HTTP/1.1", "Cookie: refreshToken=" + jwt("{\"id\":\"r1\"}"),
+						"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nSet-Cookie: refreshToken=" + newRefresh
+								+ "; Path=/; HttpOnly\r\n\r\n{\"token\":\"" + auth + "\"}"));
+		AuthMaterial material = registry.get("alice").orElse(null);
+		assertTrue(material != null);
+		assertEquals(auth, material.getAuthToken());
+		assertEquals(newRefresh, material.getRefreshToken().orElse(null));
+		assertEquals("/refresh", material.getTokenRefreshPath().orElse(null));
+	}
+
+	@Test
+	public void csrfOnlyResponseWithoutRefreshCookieIsNotStashed() {
+		registry.processMessage(buildMessageWithResponse("GET /csrf HTTP/1.1", "",
+				"HTTP/1.1 200 OK\r\nSet-Cookie: csrfToken=csrf-stashed; Path=/\r\n\r\n{}"));
+		registry.processMessage(
+				buildMessageWithRefreshCookie(jwt("{\"username\":\"alice\"}"), jwt("{\"id\":\"r1\"}"), "/protected"));
+		assertFalse(registry.get("alice").orElseThrow().getCsrfToken().isPresent());
+	}
 }

@@ -39,6 +39,14 @@ public class JwtAuthFlowProviderTest extends AbstractTest {
 		return HttpRequestResponse.httpRequestResponse(request, response);
 	}
 
+	private static HttpRequestResponse messageWithResponse(String requestLine, String rawRequestHeaders,
+			String rawResponse) {
+		HttpService service = HttpService.httpService(HOST, 443, true);
+		HttpRequest request = HttpRequest.httpRequest(service,
+				requestLine + "\r\nHost: " + HOST + "\r\n" + rawRequestHeaders + "\r\n\r\n");
+		return HttpRequestResponse.httpRequestResponse(request, HttpResponse.httpResponse(rawResponse));
+	}
+
 	private static AuthMaterialConfig config(List<AuthMaterialConfig.HeaderSource> headers,
 			List<AuthMaterialConfig.CookieSource> cookies) {
 		return new AuthMaterialConfig(java.util.Optional.of("username"), headers, cookies);
@@ -75,18 +83,112 @@ public class JwtAuthFlowProviderTest extends AbstractTest {
 	}
 
 	@Test
-	public void responseMaterialIsIgnored() {
-		HttpService service = HttpService.httpService(HOST, 443, true);
-		HttpRequest request = HttpRequest.httpRequest(service, "GET /protected HTTP/1.1\r\nHost: " + HOST
-				+ "\r\nAuthorization: Bearer " + jwt("{\"username\":\"alice\"}") + "\r\n\r\n");
-		HttpResponse response = HttpResponse
-				.httpResponse("HTTP/1.1 200 OK\r\nX-CSRF-Token: resp-csrf\r\n" + "Set-Cookie: refreshToken="
-						+ jwt("{\"typ\":\"refresh\"}") + "; Path=/\r\n\r\n{\"refreshToken\":\"x\"}");
-		var material = new JwtAuthFlowProvider()
-				.extractSession(HttpRequestResponse.httpRequestResponse(request, response));
+	public void refreshResponseBodyAuthAndSetCookieRefreshAreUsed() {
+		String oldRefresh = jwt("{\"id\":\"r1\"}");
+		String newRefresh = jwt("{\"id\":\"r2\"}");
+		String auth = jwt("{\"username\":\"alice\"}");
+		var material = new JwtAuthFlowProvider().extractSession(messageWithResponse("POST /refresh HTTP/1.1",
+				"Cookie: refreshToken=" + oldRefresh + "\r\nX-CSRF-Token: csrf-req",
+				"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nSet-Cookie: refreshToken=" + newRefresh
+						+ "; Path=/; HttpOnly\r\n\r\n{\"token\":\"" + auth + "\",\"user\":{\"username\":\"nested\"}}"));
 		assertTrue(material.isPresent());
+		assertEquals("alice", material.get().getUsername());
+		assertEquals(auth, material.get().getAuthToken());
+		assertEquals(LocatedToken.Kind.HEADER, material.get().getAuthLocatedToken().kind());
+		assertEquals("Authorization", material.get().getAuthLocatedToken().name());
+		assertTrue(material.get().getAuthLocatedToken().bearerExpected());
+		assertEquals(newRefresh, material.get().getRefreshToken().orElse(null));
+		assertEquals("csrf-req", material.get().getCsrfHeaderToken().map(LocatedToken::value).orElse(null));
+	}
+
+	@Test
+	public void responseSetCookieCsrfOverridesRequestCookie() {
+		String auth = jwt("{\"username\":\"alice\"}");
+		var material = new JwtAuthFlowProvider().extractSession(messageWithResponse("GET /protected HTTP/1.1",
+				"Authorization: Bearer " + auth + "\r\nCookie: csrfToken=old-csrf",
+				"HTTP/1.1 200 OK\r\nSet-Cookie: csrfToken=new-csrf; Path=/\r\n\r\n{}"));
+		assertTrue(material.isPresent());
+		assertEquals("new-csrf", material.get().getCsrfCookieToken().map(LocatedToken::value).orElse(null));
 		assertFalse(material.get().getCsrfHeaderToken().isPresent());
+	}
+
+	@Test
+	public void responseCsrfHeaderOverridesRequestHeader() {
+		String auth = jwt("{\"username\":\"alice\"}");
+		var material = new JwtAuthFlowProvider().extractSession(messageWithResponse("GET /protected HTTP/1.1",
+				"Authorization: Bearer " + auth + "\r\nX-CSRF-Token: old-csrf",
+				"HTTP/1.1 200 OK\r\nX-CSRF-Token: new-csrf\r\n\r\n{}"));
+		assertTrue(material.isPresent());
+		assertEquals("new-csrf", material.get().getCsrfHeaderToken().map(LocatedToken::value).orElse(null));
+	}
+
+	@Test
+	public void bodyCsrfIsFallbackWhenNoCookieOrHeader() {
+		String auth = jwt("{\"username\":\"alice\"}");
+		var material = new JwtAuthFlowProvider()
+				.extractSession(messageWithResponse("GET /protected HTTP/1.1", "Authorization: Bearer " + auth,
+						"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n{\"csrfToken\":\"body-csrf\"}"));
+		assertTrue(material.isPresent());
+		assertEquals("body-csrf", material.get().getCsrfHeaderToken().map(LocatedToken::value).orElse(null));
+		assertEquals("X-CSRF-Token", material.get().getCsrfHeaderToken().map(LocatedToken::name).orElse(null));
+		assertFalse(material.get().getCsrfCookieToken().isPresent());
+	}
+
+	@Test
+	public void non2xxResponseMaterialIsIgnored() {
+		String auth = jwt("{\"username\":\"alice\"}");
+		var material = new JwtAuthFlowProvider()
+				.extractSession(messageWithResponse("GET /protected HTTP/1.1", "Authorization: Bearer " + auth,
+						"HTTP/1.1 401 Unauthorized\r\nContent-Type: application/json\r\nSet-Cookie: refreshToken="
+								+ jwt("{\"id\":\"r2\"}") + "\r\n\r\n{\"token\":\"" + jwt("{\"username\":\"bob\"}")
+								+ "\"}"));
+		assertTrue(material.isPresent());
+		assertEquals("alice", material.get().getUsername());
 		assertFalse(material.get().getRefreshToken().isPresent());
+	}
+
+	@Test
+	public void nestedAndNonJsonBodyJwtsAreIgnored() {
+		String nested = jwt("{\"username\":\"alice\"}");
+		assertFalse(new JwtAuthFlowProvider().extractSession(messageWithResponse("GET /protected HTTP/1.1", "",
+				"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n{\"user\":{\"token\":\"" + nested + "\"}}"))
+				.isPresent());
+		assertFalse(new JwtAuthFlowProvider().extractSession(messageWithResponse("GET /protected HTTP/1.1", "",
+				"HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\n\r\n" + nested)).isPresent());
+	}
+
+	@Test
+	public void refreshSignalledBodyJwtIsNotUsedAsAuth() {
+		assertFalse(
+				new JwtAuthFlowProvider()
+						.extractSession(
+								messageWithResponse("GET /protected HTTP/1.1", "",
+										"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n{\"token\":\""
+												+ jwt("{\"typ\":\"refresh\",\"username\":\"alice\"}") + "\"}"))
+						.isPresent());
+	}
+
+	@Test
+	public void responseUpdateExtractedWithoutUsername() {
+		String oldRefresh = jwt("{\"id\":\"r1\"}");
+		String newRefresh = jwt("{\"id\":\"r2\"}");
+		HttpRequestResponse message = messageWithResponse("GET /csrf HTTP/1.1", "Cookie: refreshToken=" + oldRefresh,
+				"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nSet-Cookie: csrfToken=csrf-new; Path=/\r\n\r\n{\"csrfToken\":\"csrf-new\"}");
+		assertFalse(new JwtAuthFlowProvider().extractSession(message).isPresent());
+		assertEquals(oldRefresh, new JwtAuthFlowProvider().requestRefreshTokenValue(message).orElse(null));
+		var update = new JwtAuthFlowProvider().extractResponseUpdate(message);
+		assertTrue(update.isPresent());
+		assertEquals("csrf-new", update.get().csrfCookie().value());
+		assertNull(update.get().refreshToken());
+		assertEquals("/csrf", update.get().sourcePath());
+	}
+
+	@Test
+	public void responseUpdateIsEmptyWhenResponseCarriesNoTokens() {
+		HttpRequestResponse message = messageWithResponse("GET /csrf HTTP/1.1",
+				"Cookie: refreshToken=" + jwt("{\"id\":\"r1\"}"),
+				"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n{}");
+		assertFalse(new JwtAuthFlowProvider().extractResponseUpdate(message).isPresent());
 	}
 
 	@Test
