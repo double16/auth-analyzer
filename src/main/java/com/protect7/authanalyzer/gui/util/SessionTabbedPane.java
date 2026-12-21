@@ -181,9 +181,27 @@ public class SessionTabbedPane extends JTabbedPane {
 			JLabel titleLabel = new JLabel(title + " ");
 			add(titleLabel);
 			titleLabel.setToolTipText("Rename Session");
-			titleLabel.addMouseListener(new MouseAdapter() {
+			// Mouse events do not bubble from children to the parent panel, so
+			// the same handler is registered on the panel and on every child;
+			// exactly one of them fires for a given click (the deepest one).
+			// Clicks on the delete button are excluded via the source check.
+			MouseAdapter mouseAdapter = new MouseAdapter() {
+				@Override
+				public void mousePressed(MouseEvent e) {
+					if (e.getSource() instanceof JButton) {
+						return;
+					}
+					int currentIndex = currentTabIndex(SessionTab.this);
+					if (currentIndex >= 0) {
+						setSelectedIndex(currentIndex);
+					}
+				}
+
 				@Override
 				public void mouseClicked(MouseEvent e) {
+					if (e.getSource() instanceof JButton) {
+						return;
+					}
 					int currentIndex = currentTabIndex(SessionTab.this);
 					if (currentIndex >= 0) {
 						setSelectedIndex(currentIndex);
@@ -194,7 +212,9 @@ public class SessionTabbedPane extends JTabbedPane {
 						}
 					}
 				}
-			});
+			};
+			addMouseListener(mouseAdapter);
+			titleLabel.addMouseListener(mouseAdapter);
 			JButton deleteButton = new JButton("X");
 			deleteButton.setMargin(new Insets(0, 0, 0, 0));
 			deleteButton.setToolTipText("Delete Session");
@@ -203,6 +223,7 @@ public class SessionTabbedPane extends JTabbedPane {
 					deleteSessionListener.deleteSession(title);
 				}
 			});
+			deleteButton.addMouseListener(mouseAdapter);
 			add(deleteButton);
 		}
 	}
@@ -217,20 +238,26 @@ public class SessionTabbedPane extends JTabbedPane {
 			setOpaque(false);
 			JLabel titleLabel = new JLabel(title);
 			titleLabel.setToolTipText("Auto-generated session (synced from the registry)");
-			titleLabel.addMouseListener(new java.awt.event.MouseAdapter() {
+			// Registered on the panel and every child (see SessionTab): mouse
+			// events do not bubble, so this makes the whole tab clickable,
+			// including the AUTO badge.
+			MouseAdapter mouseAdapter = new MouseAdapter() {
 				@Override
-				public void mouseClicked(java.awt.event.MouseEvent e) {
+				public void mousePressed(MouseEvent e) {
 					int currentIndex = currentTabIndex(AutoSessionTab.this);
 					if (currentIndex >= 0) {
 						setSelectedIndex(currentIndex);
 					}
 				}
-			});
+			};
+			addMouseListener(mouseAdapter);
+			titleLabel.addMouseListener(mouseAdapter);
 			add(titleLabel);
 			javax.swing.JLabel badge = new javax.swing.JLabel("AUTO");
 			badge.setToolTipText("Auto-generated — managed in the Sessions tab");
 			badge.setFont(badge.getFont().deriveFont(10f));
 			badge.setForeground(new java.awt.Color(120, 120, 120));
+			badge.addMouseListener(mouseAdapter);
 			add(badge);
 		}
 	}
@@ -246,27 +273,39 @@ public class SessionTabbedPane extends JTabbedPane {
 			setLayout(flowLayout);
 			JLabel titleLabel = new JLabel(title);
 			add(titleLabel);
-			titleLabel.addMouseListener(new MouseAdapter() {
+			// Registered on the panel and the label (see SessionTab): mouse
+			// events do not bubble, so the whole tab opens the menu.
+			MouseAdapter mouseAdapter = new MouseAdapter() {
 				@Override
 				public void mouseReleased(MouseEvent event) {
-					JPopupMenu contextMenu = new JPopupMenu();
-					JMenuItem newSessionItem = new JMenuItem("Add New Session");
-					newSessionItem.addActionListener(e -> {
-						if (canModify() && newSessionListener != null) {
-							newSessionListener.newSession();
-						}
-					});
-					contextMenu.add(newSessionItem);
-					JMenuItem cloneSessionItem = new JMenuItem("Clone Selected Session");
-					cloneSessionItem.addActionListener(e -> {
-						if (canModify() && cloneSessionListener != null) {
-							cloneSessionListener.cloneSession();
-						}
-					});
-					contextMenu.add(cloneSessionItem);
-					contextMenu.show(event.getComponent(), event.getX(), event.getY());
+					showContextMenu(event);
+				}
+			};
+			addMouseListener(mouseAdapter);
+			titleLabel.addMouseListener(mouseAdapter);
+		}
+
+		void showContextMenu(MouseEvent event) {
+			createContextMenu().show(event.getComponent(), event.getX(), event.getY());
+		}
+
+		JPopupMenu createContextMenu() {
+			JPopupMenu contextMenu = new JPopupMenu();
+			JMenuItem newSessionItem = new JMenuItem("Add New Session");
+			newSessionItem.addActionListener(e -> {
+				if (canModify() && newSessionListener != null) {
+					newSessionListener.newSession();
 				}
 			});
+			contextMenu.add(newSessionItem);
+			JMenuItem cloneSessionItem = new JMenuItem("Clone Selected Session");
+			cloneSessionItem.addActionListener(e -> {
+				if (canModify() && cloneSessionListener != null) {
+					cloneSessionListener.cloneSession();
+				}
+			});
+			contextMenu.add(cloneSessionItem);
+			return contextMenu;
 		}
 	}
 

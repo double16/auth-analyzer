@@ -11,6 +11,7 @@
 - Add PwnFox container session support: auto create/update sessions from `X-PwnFox-Color` headers (or Burp highlight fallback) with configurable headers to take over.
 
 ## Fixes
+- Fix Analyzer session tabs only responding to clicks on part of the label: the click handler now covers the whole tab (panel, label, and `AUTO` badge) and selects on press, while the `X` delete button still only deletes and double-click still renames.
 - `Cookie:` lines in `Header(s) to Replace` now replace or add only the listed cookies and preserve every other cookie in the request (previously a `Cookie:` line replaced the entire `Cookie` header). A bare cookie name (no `=`) removes that cookie; one or more cookies can be set per line; auto-managed sessions (PwnFox containers) get the same merge behavior.
 - Fix the extension tab highlight restoring the previous foreground color as the tab background (now restores both background and foreground) after the animation ends.
 - Fix semicolon-syntax path parameters (e.g. `;token=value`) dropping the HTTP version suffix from the request line when no query string follows the value.
