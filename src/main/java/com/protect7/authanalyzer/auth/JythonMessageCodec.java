@@ -171,7 +171,8 @@ public final class JythonMessageCodec {
 			LocatedToken refresh = parseLocated(obj.get("refresh_token")).orElse(null);
 			LocatedToken csrfHeader = parseLocated(obj.get("csrf_header")).orElse(null);
 			LocatedToken csrfCookie = parseLocated(obj.get("csrf_cookie")).orElse(null);
-			if (refresh == null && csrfHeader == null && csrfCookie == null) {
+			LocatedToken authToken = parseLocated(obj.get("auth_token")).orElse(null);
+			if (refresh == null && csrfHeader == null && csrfCookie == null && authToken == null) {
 				return Optional.empty();
 			}
 			HttpRequest request = message == null ? null : message.request();
@@ -183,7 +184,7 @@ public final class JythonMessageCodec {
 					// Leave null.
 				}
 			}
-			return Optional.of(new ResponseAuthUpdate(refresh, csrfHeader, csrfCookie, path, request));
+			return Optional.of(new ResponseAuthUpdate(refresh, csrfHeader, csrfCookie, path, request, authToken));
 		} catch (Exception e) {
 			return Optional.empty();
 		}

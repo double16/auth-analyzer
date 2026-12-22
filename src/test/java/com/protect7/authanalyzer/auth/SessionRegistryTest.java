@@ -76,6 +76,23 @@ public class SessionRegistryTest extends AbstractTest {
 				"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n{}");
 	}
 
+	private static HttpRequestResponse buildMessageWithResponseCsrfHeader(String token, String csrf, String path) {
+		return buildMessageWithResponse("GET " + path + " HTTP/1.1", "Authorization: Bearer " + token,
+				"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nX-CSRF-Token: " + csrf + "\r\n\r\n{}");
+	}
+
+	private static HttpRequestResponse buildMessageWithResponseCsrfCookie(String token, String csrf, String path) {
+		return buildMessageWithResponse("GET " + path + " HTTP/1.1", "Authorization: Bearer " + token,
+				"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nSet-Cookie: csrfToken=" + csrf
+						+ "; Path=/\r\n\r\n{}");
+	}
+
+	private static HttpRequestResponse buildMessageWithResponseAuth(String requestToken, String responseToken,
+			String path) {
+		return buildMessageWithResponse("GET " + path + " HTTP/1.1", "Authorization: Bearer " + requestToken,
+				"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n{\"token\":\"" + responseToken + "\"}");
+	}
+
 	private void fireListener(AtomicInteger count) {
 		// count incremented by the listener below
 	}
@@ -196,20 +213,35 @@ public class SessionRegistryTest extends AbstractTest {
 	}
 
 	@Test
-	public void newSessionCapturesTokenAndCsrfRefreshPaths() {
+	public void newSessionSetsNoRefreshPaths() {
 		String token = jwt("{\"username\":\"alice\"}");
 		registry.processMessage(buildMessage(token, "csrf-1", "/login"));
 
 		AuthMaterial material = registry.get("alice").orElse(null);
 		assertTrue(material != null);
-		assertEquals("/login", material.getTokenRefreshPath().orElse(null));
-		assertEquals("/login", material.getCsrfRefreshPath().orElse(null));
-		assertTrue(material.getTokenRefreshRequest().isPresent());
-		assertTrue(material.getCsrfRefreshRequest().isPresent());
+		// First sighting via request-carried tokens is not a refresh of either kind.
+		assertFalse(material.getTokenRefreshPath().isPresent());
+		assertFalse(material.getTokenRefreshRequest().isPresent());
+		assertFalse(material.getCsrfRefreshPath().isPresent());
+		assertFalse(material.getCsrfRefreshRequest().isPresent());
 	}
 
 	@Test
-	public void tokenChangeCapturesNewTokenRefreshPath() {
+	public void responseIssuedTokenChangeCapturesNewTokenRefreshPath() {
+		String token1 = jwt("{\"username\":\"alice\"}");
+		String token2 = jwt("{\"username\":\"alice\",\"x\":2}");
+		registry.processMessage(buildMessage(token1, "csrf-1", "/login"));
+		registry.processMessage(buildMessageWithResponseAuth(token1, token2, "/refresh"));
+
+		AuthMaterial material = registry.get("alice").orElse(null);
+		assertTrue(material != null);
+		assertEquals("/refresh", material.getTokenRefreshPath().orElse(null));
+		assertTrue(material.getTokenRefreshRequest().isPresent());
+		assertEquals(token2, material.getAuthToken());
+	}
+
+	@Test
+	public void requestCarriedTokenChangeDoesNotCaptureTokenRefreshPath() {
 		String token1 = jwt("{\"username\":\"alice\"}");
 		String token2 = jwt("{\"username\":\"alice\",\"x\":2}");
 		registry.processMessage(buildMessage(token1, "csrf-1", "/login"));
@@ -217,39 +249,150 @@ public class SessionRegistryTest extends AbstractTest {
 
 		AuthMaterial material = registry.get("alice").orElse(null);
 		assertTrue(material != null);
-		assertEquals("/refresh", material.getTokenRefreshPath().orElse(null));
 		assertEquals(token2, material.getAuthToken());
+		assertFalse(material.getTokenRefreshPath().isPresent());
+		assertFalse(material.getTokenRefreshRequest().isPresent());
+	}
+
+	@Test
+	public void firstSightingResponseIssuedTokenDoesNotCaptureTokenRefreshPath() {
+		String token = jwt("{\"username\":\"alice\"}");
+		registry.processMessage(buildMessageWithResponseAuth(token, jwt("{\"username\":\"alice\",\"x\":2}"), "/login"));
+
+		AuthMaterial material = registry.get("alice").orElse(null);
+		assertTrue(material != null);
+		assertFalse(material.getTokenRefreshPath().isPresent());
+	}
+
+	@Test
+	public void initialRefreshExchangeWithoutAuthTokenCapturesTokenRefreshPath() {
+		// The refresh endpoint is called to get the initial auth token: no auth
+		// token in the request, only a refresh-token cookie; the auth token comes
+		// solely from the response.
+		String newRefresh = jwt("{\"id\":\"r2\"}");
+		String auth = jwt("{\"username\":\"alice\"}");
+		registry.processMessage(buildMessageWithResponse("POST /api/auth/refresh HTTP/1.1",
+				"Cookie: refreshToken=" + jwt("{\"id\":\"r1\"}"),
+				"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nSet-Cookie: refreshToken=" + newRefresh
+						+ "; Path=/; HttpOnly\r\n\r\n{\"token\":\"" + auth + "\"}"));
+
+		AuthMaterial material = registry.get("alice").orElse(null);
+		assertTrue(material != null);
+		assertEquals(auth, material.getAuthToken());
+		assertEquals(newRefresh, material.getRefreshToken().orElse(null));
+		assertEquals("/api/auth/refresh", material.getTokenRefreshPath().orElse(null));
+		assertTrue(material.getTokenRefreshRequest().isPresent());
+	}
+
+	@Test
+	public void initialRefreshExchangeWithAuthTokenAndRefreshCookieCapturesTokenRefreshPath() {
+		String token1 = jwt("{\"username\":\"alice\"}");
+		String token2 = jwt("{\"username\":\"alice\",\"x\":2}");
+		registry.processMessage(buildMessageWithResponse("GET /refresh HTTP/1.1",
+				"Authorization: Bearer " + token1 + "\r\nCookie: refreshToken=" + jwt("{\"id\":\"r1\"}"),
+				"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n{\"token\":\"" + token2 + "\"}"));
+
+		AuthMaterial material = registry.get("alice").orElse(null);
+		assertTrue(material != null);
+		assertEquals(token2, material.getAuthToken());
+		assertEquals("/refresh", material.getTokenRefreshPath().orElse(null));
+	}
+
+	@Test
+	public void sameResponseIssuedTokenKeepsPreviousTokenRefreshCapture() {
+		String token1 = jwt("{\"username\":\"alice\"}");
+		String token2 = jwt("{\"username\":\"alice\",\"x\":2}");
+		registry.processMessage(buildMessage(token1, null, "/login"));
+		registry.processMessage(buildMessageWithResponseAuth(token1, token2, "/refresh"));
+		registry.processMessage(buildMessageWithResponseAuth(token2, token2, "/other"));
+
+		AuthMaterial material = registry.get("alice").orElse(null);
+		assertTrue(material != null);
+		assertEquals("/refresh", material.getTokenRefreshPath().orElse(null));
 	}
 
 	@Test
 	public void csrfChangeCapturesNewCsrfRefreshPath() {
 		String token = jwt("{\"username\":\"alice\"}");
 		registry.processMessage(buildMessage(token, "csrf-1", "/login"));
-		registry.processMessage(buildMessage(token, "csrf-2", "/csrf-refresh"));
+		registry.processMessage(buildMessageWithResponseCsrfHeader(token, "csrf-2", "/csrf-refresh"));
 
 		AuthMaterial material = registry.get("alice").orElse(null);
 		assertTrue(material != null);
 		assertEquals("/csrf-refresh", material.getCsrfRefreshPath().orElse(null));
+		assertTrue(material.getCsrfRefreshRequest().isPresent());
 		assertEquals("csrf-2", material.getCsrfToken().orElse(null));
+	}
+
+	@Test
+	public void responseIssuedCsrfCookieCapturesNewCsrfRefreshPath() {
+		String token = jwt("{\"username\":\"alice\"}");
+		registry.processMessage(buildMessage(token, "csrf-1", "/login"));
+		registry.processMessage(buildMessageWithResponseCsrfCookie(token, "csrf-2", "/csrf-cookie"));
+
+		AuthMaterial material = registry.get("alice").orElse(null);
+		assertTrue(material != null);
+		assertEquals("/csrf-cookie", material.getCsrfRefreshPath().orElse(null));
+		assertEquals("csrf-2", material.getCsrfToken().orElse(null));
+	}
+
+	@Test
+	public void requestCarriedCsrfChangeDoesNotCaptureCsrfRefreshPath() {
+		String token = jwt("{\"username\":\"alice\"}");
+		registry.processMessage(buildMessage(token, "csrf-1", "/login"));
+		// The request carries a new CSRF token (e.g. POST /api/auth/refresh)
+		// but the response issues none: no refresh endpoint is credited.
+		registry.processMessage(buildMessage(token, "csrf-2", "/api/auth/refresh"));
+
+		AuthMaterial material = registry.get("alice").orElse(null);
+		assertTrue(material != null);
+		assertEquals("csrf-2", material.getCsrfToken().orElse(null));
+		assertFalse(material.getCsrfRefreshPath().isPresent());
+		assertFalse(material.getCsrfRefreshRequest().isPresent());
+	}
+
+	@Test
+	public void firstSightingResponseIssuedCsrfDoesNotCaptureCsrfRefreshPath() {
+		String token = jwt("{\"username\":\"alice\"}");
+		registry.processMessage(buildMessageWithResponseCsrfHeader(token, "csrf-1", "/login"));
+
+		AuthMaterial material = registry.get("alice").orElse(null);
+		assertTrue(material != null);
+		assertEquals("csrf-1", material.getCsrfToken().orElse(null));
+		assertFalse(material.getCsrfRefreshPath().isPresent());
+	}
+
+	@Test
+	public void sameResponseIssuedCsrfKeepsPreviousCsrfRefreshCapture() {
+		String token = jwt("{\"username\":\"alice\"}");
+		registry.processMessage(buildMessage(token, "csrf-1", "/login"));
+		registry.processMessage(buildMessageWithResponseCsrfHeader(token, "csrf-2", "/csrf-refresh"));
+		registry.processMessage(buildMessageWithResponseCsrfHeader(token, "csrf-2", "/other"));
+
+		AuthMaterial material = registry.get("alice").orElse(null);
+		assertTrue(material != null);
+		assertEquals("/csrf-refresh", material.getCsrfRefreshPath().orElse(null));
 	}
 
 	@Test
 	public void unchangedMaterialKeepsPreviousRefreshCaptures() {
 		String token = jwt("{\"username\":\"alice\"}");
 		registry.processMessage(buildMessage(token, "csrf-1", "/login"));
+		registry.processMessage(buildMessageWithResponseCsrfHeader(token, "csrf-2", "/csrf-refresh"));
 		// same token and CSRF at a different path: no refresh, no new capture
-		registry.processMessage(buildMessage(token, "csrf-1", "/other"));
+		registry.processMessage(buildMessage(token, "csrf-2", "/other"));
 
 		AuthMaterial material = registry.get("alice").orElse(null);
 		assertTrue(material != null);
-		assertEquals("/login", material.getTokenRefreshPath().orElse(null));
-		assertEquals("/login", material.getCsrfRefreshPath().orElse(null));
+		assertFalse(material.getTokenRefreshPath().isPresent());
+		assertEquals("/csrf-refresh", material.getCsrfRefreshPath().orElse(null));
 	}
 
 	@Test
 	public void csrfDisappearanceClearsCsrfRefreshCapture() {
 		String token = jwt("{\"username\":\"alice\"}");
 		registry.processMessage(buildMessage(token, "csrf-1", "/login"));
+		registry.processMessage(buildMessageWithResponseCsrfHeader(token, "csrf-2", "/csrf-refresh"));
 		registry.processMessage(buildMessage(token, null, "/no-csrf"));
 
 		AuthMaterial material = registry.get("alice").orElse(null);
@@ -571,6 +714,21 @@ public class SessionRegistryTest extends AbstractTest {
 
 	@Test
 	public void csrfOnlyResponseIsStashedAndAppliedByRefreshToken() {
+		registry.processMessage(buildMessage(jwt("{\"username\":\"alice\"}"), "csrf-1", "/login"));
+		String refresh = jwt("{\"id\":\"r1\"}");
+		registry.processMessage(buildMessageWithResponse("GET /csrf HTTP/1.1", "Cookie: refreshToken=" + refresh,
+				"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nSet-Cookie: csrfToken=csrf-stashed; Path=/\r\n\r\n{\"csrfToken\":\"csrf-stashed\"}"));
+		assertEquals(1, registry.size());
+
+		registry.processMessage(buildMessageWithRefreshCookie(jwt("{\"username\":\"alice\"}"), refresh, "/protected"));
+		AuthMaterial material = registry.get("alice").orElse(null);
+		assertTrue(material != null);
+		assertEquals("csrf-stashed", material.getCsrfToken().orElse(null));
+		assertEquals("/csrf", material.getCsrfRefreshPath().orElse(null));
+	}
+
+	@Test
+	public void stashedCsrfForNewSessionDoesNotCaptureCsrfRefreshPath() {
 		String refresh = jwt("{\"id\":\"r1\"}");
 		registry.processMessage(buildMessageWithResponse("GET /csrf HTTP/1.1", "Cookie: refreshToken=" + refresh,
 				"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nSet-Cookie: csrfToken=csrf-stashed; Path=/\r\n\r\n{\"csrfToken\":\"csrf-stashed\"}"));
@@ -580,7 +738,23 @@ public class SessionRegistryTest extends AbstractTest {
 		AuthMaterial material = registry.get("alice").orElse(null);
 		assertTrue(material != null);
 		assertEquals("csrf-stashed", material.getCsrfToken().orElse(null));
-		assertEquals("/csrf", material.getCsrfRefreshPath().orElse(null));
+		assertFalse(material.getCsrfRefreshPath().isPresent());
+	}
+
+	@Test
+	public void stashedCsrfEqualToStoredValueKeepsPreviousCsrfRefreshCapture() {
+		String refresh = jwt("{\"id\":\"r1\"}");
+		registry.processMessage(buildMessage(jwt("{\"username\":\"alice\"}"), "csrf-1", "/login"));
+		registry.processMessage(
+				buildMessageWithResponseCsrfHeader(jwt("{\"username\":\"alice\"}"), "csrf-2", "/csrf-refresh"));
+		registry.processMessage(buildMessageWithResponse("GET /csrf HTTP/1.1", "Cookie: refreshToken=" + refresh,
+				"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nSet-Cookie: csrfToken=csrf-2; Path=/\r\n\r\n{}"));
+
+		registry.processMessage(buildMessageWithRefreshCookie(jwt("{\"username\":\"alice\"}"), refresh, "/protected"));
+		AuthMaterial material = registry.get("alice").orElse(null);
+		assertTrue(material != null);
+		assertEquals("csrf-2", material.getCsrfToken().orElse(null));
+		assertEquals("/csrf-refresh", material.getCsrfRefreshPath().orElse(null));
 	}
 
 	@Test
@@ -596,9 +770,10 @@ public class SessionRegistryTest extends AbstractTest {
 	}
 
 	@Test
-	public void refreshResponseCreatesSessionAndRecordsTokenRefreshPath() {
+	public void refreshResponseForExistingSessionRecordsTokenRefreshPath() {
 		String newRefresh = jwt("{\"id\":\"r2\"}");
 		String auth = jwt("{\"username\":\"alice\"}");
+		registry.processMessage(buildMessage(jwt("{\"username\":\"alice\",\"x\":1}"), null, "/login"));
 		registry.processMessage(
 				buildMessageWithResponse("POST /refresh HTTP/1.1", "Cookie: refreshToken=" + jwt("{\"id\":\"r1\"}"),
 						"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nSet-Cookie: refreshToken=" + newRefresh

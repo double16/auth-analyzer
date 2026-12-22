@@ -104,6 +104,15 @@ public class SessionsPanelTest extends AbstractTest {
 		return HttpRequestResponse.httpRequestResponse(request, httpResponse);
 	}
 
+	private static HttpRequestResponse messageWithResponseCsrf(String token, String csrf) {
+		HttpService service = HttpService.httpService("example.com", 443, true);
+		HttpRequest request = HttpRequest.httpRequest(service,
+				"GET /protected HTTP/1.1\r\nHost: example.com\r\nAuthorization: Bearer " + token + "\r\n\r\n");
+		HttpResponse httpResponse = HttpResponse.httpResponse(
+				"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nX-CSRF-Token: " + csrf + "\r\n\r\n{}");
+		return HttpRequestResponse.httpRequestResponse(request, httpResponse);
+	}
+
 	private static void flushEvents() throws Exception {
 		SwingUtilities.invokeAndWait(() -> {
 		});
@@ -205,24 +214,27 @@ public class SessionsPanelTest extends AbstractTest {
 	public void showsTokenAndCsrfRefreshPaths() throws Exception {
 		String headers = "X-CSRF-Token: csrf-token-abcdefg-1234567890";
 		registry.processMessage(messageWith(jwt("{\"username\":\"ivan\"}"), headers));
+		registry.processMessage(messageWithResponseCsrf(jwt("{\"username\":\"ivan\"}"), "csrf-token-xyz-1234567890"));
 		flushEvents();
 
 		JTable table = findTable();
 		DefaultTableModel model = (DefaultTableModel) table.getModel();
 		assertEquals(1, model.getRowCount());
-		assertEquals("/protected", model.getValueAt(0, 7));
+		// Only the CSRF path is set: the second message re-issues the CSRF token
+		// but carries the same auth token, so no token refresh is recorded.
+		assertEquals("—", model.getValueAt(0, 7));
 		assertEquals("/protected", model.getValueAt(0, 8));
 	}
 
 	@Test
-	public void showsTokenRefreshPathWithDashForMissingCsrfPath() throws Exception {
+	public void showsDashesForMissingRefreshPaths() throws Exception {
 		registry.processMessage(messageWith(jwt("{\"username\":\"judy\"}")));
 		flushEvents();
 
 		JTable table = findTable();
 		DefaultTableModel model = (DefaultTableModel) table.getModel();
 		assertEquals(1, model.getRowCount());
-		assertEquals("/protected", model.getValueAt(0, 7));
+		assertEquals("—", model.getValueAt(0, 7));
 		assertEquals("—", model.getValueAt(0, 8));
 	}
 

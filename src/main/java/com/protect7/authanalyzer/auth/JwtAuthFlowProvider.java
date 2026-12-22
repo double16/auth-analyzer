@@ -173,13 +173,14 @@ public class JwtAuthFlowProvider implements AuthFlowProvider {
 			return Optional.empty();
 		}
 		ResponseHarvest harvest = harvestResponse(message.response());
-		if (harvest.refreshToken() == null && harvest.csrfHeader() == null && harvest.csrfCookie() == null
-				&& harvest.csrfBody() == null) {
+		if (harvest.authCandidate() == null && harvest.refreshToken() == null && harvest.csrfHeader() == null
+				&& harvest.csrfCookie() == null && harvest.csrfBody() == null) {
 			return Optional.empty();
 		}
 		LocatedToken csrfHeader = harvest.csrfHeader() != null ? harvest.csrfHeader() : harvest.csrfBody();
+		LocatedToken authToken = harvest.authCandidate() == null ? null : harvest.authCandidate().token();
 		return Optional.of(new ResponseAuthUpdate(harvest.refreshToken(), csrfHeader, harvest.csrfCookie(),
-				responseSourcePath(message.request()), message.request()));
+				responseSourcePath(message.request()), message.request(), authToken));
 	}
 
 	private static String responseSourcePath(HttpRequest request) {

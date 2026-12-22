@@ -5,6 +5,7 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 import burp.api.montoya.http.HttpService;
+import burp.api.montoya.http.message.HttpRequestResponse;
 import burp.api.montoya.http.message.requests.HttpRequest;
 import burp.api.montoya.http.message.responses.HttpResponse;
 import com.protect7.authanalyzer.support.AbstractTest;
@@ -38,5 +39,28 @@ public class JythonMessageCodecTest extends AbstractTest {
 		assertEquals("script-user", JythonMessageCodec
 				.parseCredentials("{\"username\":\"script-user\",\"password\":\"p\"}").get("username"));
 		assertTrue(JythonMessageCodec.parseCredentials(null).isEmpty());
+	}
+
+	@Test
+	public void parsesResponseUpdateAuthTokenAndOlderScriptsWithoutIt() {
+		HttpRequest request = HttpRequest.httpRequest(HttpService.httpService("example.com", 443, true),
+				"POST /refresh HTTP/1.1\r\nHost: example.com\r\n\r\n");
+		HttpRequestResponse message = HttpRequestResponse.httpRequestResponse(request,
+				HttpResponse.httpResponse("HTTP/1.1 200 OK\r\n\r\n{}"));
+		var withAuth = JythonMessageCodec.parseResponseUpdate(
+				"{\"auth_token\":{\"kind\":\"HEADER\",\"name\":\"Authorization\",\"value\":\"new-auth\",\"bearer_expected\":true},"
+						+ "\"refresh_token\":null,\"csrf_header\":null,\"csrf_cookie\":null}",
+				message);
+		assertTrue(withAuth.isPresent());
+		assertEquals("new-auth", withAuth.get().authTokenValue().orElse(null));
+		var withoutAuth = JythonMessageCodec.parseResponseUpdate(
+				"{\"auth_token\":null,\"refresh_token\":{\"kind\":\"COOKIE\",\"name\":\"refreshToken\",\"value\":\"r2\"},"
+						+ "\"csrf_header\":null,\"csrf_cookie\":null}",
+				message);
+		assertTrue(withoutAuth.isPresent());
+		assertFalse(withoutAuth.get().authTokenValue().isPresent());
+		assertFalse(JythonMessageCodec.parseResponseUpdate(
+				"{\"auth_token\":null,\"refresh_token\":null,\"csrf_header\":null,\"csrf_cookie\":null}", message)
+				.isPresent());
 	}
 }

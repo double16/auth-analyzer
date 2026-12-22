@@ -192,6 +192,27 @@ public class JwtAuthFlowProviderTest extends AbstractTest {
 	}
 
 	@Test
+	public void responseUpdateCarriesAuthTokenIssuedInBody() {
+		String auth = jwt("{\"username\":\"alice\"}");
+		HttpRequestResponse message = messageWithResponse("POST /refresh HTTP/1.1",
+				"Cookie: refreshToken=" + jwt("{\"id\":\"r1\"}"),
+				"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n{\"token\":\"" + auth + "\"}");
+		var update = new JwtAuthFlowProvider().extractResponseUpdate(message);
+		assertTrue(update.isPresent());
+		assertEquals(auth, update.get().authTokenValue().orElse(null));
+		assertNull(update.get().refreshToken());
+	}
+
+	@Test
+	public void responseUpdateDoesNotTreatRefreshSignalledBodyTokenAsAuth() {
+		HttpRequestResponse message = messageWithResponse("POST /refresh HTTP/1.1",
+				"Cookie: refreshToken=" + jwt("{\"id\":\"r1\"}"),
+				"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n{\"token\":\""
+						+ jwt("{\"typ\":\"refresh\",\"username\":\"alice\"}") + "\"}");
+		assertFalse(new JwtAuthFlowProvider().extractResponseUpdate(message).isPresent());
+	}
+
+	@Test
 	public void handlesCustomUsernameClaim() {
 		assertTrue(new JwtAuthFlowProvider("sub")
 				.extractSession(message("Authorization: Bearer " + jwt("{\"sub\":\"carol\"}"))).isPresent());

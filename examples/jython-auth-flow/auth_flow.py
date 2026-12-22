@@ -227,12 +227,17 @@ def extract_response_update(request_json, response_json):
     set_cookies = _set_cookies(response)
     refresh = _cookie_token("refreshToken", set_cookies["refreshToken"]) if "refreshToken" in set_cookies else None
     csrf_header, csrf_cookie = _csrf_from(request, response)
-    if not refresh and not csrf_header and not csrf_cookie:
+    auth_token = None
+    body = _load(response.get("body"))
+    if isinstance(body, dict) and body.get("token"):
+        auth_token = _header_token("Authorization", body["token"], True)
+    if not refresh and not csrf_header and not csrf_cookie and not auth_token:
         return None
     return _json({
         "refresh_token": refresh,
         "csrf_header": csrf_header,
         "csrf_cookie": csrf_cookie,
+        "auth_token": auth_token,
         "source_path": request.get("path"),
     })
 

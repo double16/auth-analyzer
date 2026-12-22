@@ -29,7 +29,8 @@ Material: `{"username", "auth_token", "refresh_token"|null, "csrf_header"|null,
   Response harvest only for 2xx; response `Set-Cookie`/headers win over the
   request; username must be resolvable.
 - `extract_response_update(request_json, response_json)` → `{"refresh_token",
-  "csrf_header", "csrf_cookie", "source_path"}` or `None` (no username needed).
+  "csrf_header", "csrf_cookie", "source_path", "auth_token"|null}` or `None`
+  (no username needed; `"auth_token"` is optional and omitted by older scripts).
 - `refresh_auth_token(request_json, response_json, current_json,
   credentials_json)` → new material or `None`. Use the current refresh token /
   existing cookies first; fall back to login only from `credentials_json`

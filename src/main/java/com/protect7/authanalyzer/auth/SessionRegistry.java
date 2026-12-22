@@ -184,9 +184,13 @@ public class SessionRegistry {
 	 * and stores it under its username. Fires listeners only when the stored
 	 * material actually changed.
 	 * <p>
-	 * A request that re-issues the auth token or the CSRF token is captured (a copy
-	 * of the request plus its path) so the table can show where the tokens are
-	 * refreshed. The captured copy is kept in memory only.
+	 * A request whose response re-issues the auth token or the CSRF token is
+	 * captured (a copy of the request plus its path) so the table can show where
+	 * the tokens are refreshed. The captured copy is kept in memory only. A token
+	 * or CSRF refresh is counted only when a response issues a value different from
+	 * the previously stored one; request-carried values and first sightings do not
+	 * count, except an initial token exchange that presents a refresh token and
+	 * gets the (first) auth token from the response.
 	 */
 	public void processMessage(HttpRequestResponse message) {
 		if (message == null) {
@@ -201,14 +205,14 @@ public class SessionRegistry {
 		}
 		AuthMaterial fresh = extracted.get();
 		ResponseAuthUpdate pending = requestRefresh.map(this::takePending).orElse(null);
-		boolean csrfFromPending = false;
+		boolean pendingFilledCsrf = false;
 		if (pending != null && (fresh.getRefreshToken().isEmpty() || fresh.getCsrfHeaderToken().isEmpty()
 				|| fresh.getCsrfCookieToken().isEmpty())) {
+			pendingFilledCsrf = fresh.getCsrfHeaderToken().isEmpty() && fresh.getCsrfCookieToken().isEmpty()
+					&& (pending.csrfHeader() != null || pending.csrfCookie() != null);
 			LocatedToken refresh = fresh.getRefreshLocatedToken().orElse(pending.refreshToken());
 			LocatedToken csrfHeader = fresh.getCsrfHeaderToken().orElse(pending.csrfHeader());
 			LocatedToken csrfCookie = fresh.getCsrfCookieToken().orElse(pending.csrfCookie());
-			csrfFromPending = (fresh.getCsrfHeaderToken().isEmpty() && csrfHeader != null)
-					|| (fresh.getCsrfCookieToken().isEmpty() && csrfCookie != null);
 			fresh = new AuthMaterial(fresh.getUsername(), fresh.getAuthLocatedToken(), refresh, csrfHeader, csrfCookie,
 					null);
 		}
@@ -218,10 +222,19 @@ public class SessionRegistry {
 		String path = requestPath(message);
 		HttpRequest requestCopy = message.request();
 
-		boolean tokenRefreshed = existing == null || !existing.getAuthToken().equals(fresh.getAuthToken());
+		ResponseAuthUpdate responseUpdate = provider.extractResponseUpdate(message).orElse(null);
+		Optional<String> issuedAuth = responseUpdate == null ? Optional.empty() : responseUpdate.authTokenValue();
+		boolean initialRefresh = existing == null && issuedAuth.isPresent() && requestRefresh.isPresent()
+				&& issuedAuth.equals(Optional.of(fresh.getAuthToken()));
+		boolean tokenRefreshed = initialRefresh || (existing != null && issuedAuth.isPresent()
+				&& !issuedAuth.equals(Optional.of(existing.getAuthToken())));
 		Optional<String> newCsrf = fresh.getCsrfToken();
 		Optional<String> existingCsrf = existing == null ? Optional.empty() : existing.getCsrfToken();
-		boolean csrfRefreshed = newCsrf.isPresent() && !newCsrf.equals(existingCsrf);
+		Optional<String> issuedCsrf = pendingFilledCsrf
+				? pending.csrfToken()
+				: responseUpdate == null ? Optional.empty() : responseUpdate.csrfToken();
+		boolean csrfRefreshed = existing != null && existingCsrf.isPresent() && issuedCsrf.isPresent()
+				&& !issuedCsrf.equals(existingCsrf);
 
 		String tokenRefreshPath;
 		HttpRequest tokenRefreshRequest;
@@ -230,13 +243,16 @@ public class SessionRegistry {
 		if (tokenRefreshed) {
 			tokenRefreshPath = path;
 			tokenRefreshRequest = requestCopy;
-		} else {
+		} else if (existing != null) {
 			tokenRefreshPath = existing.getTokenRefreshPath().orElse(null);
 			tokenRefreshRequest = existing.getTokenRefreshRequest().orElse(null);
+		} else {
+			tokenRefreshPath = null;
+			tokenRefreshRequest = null;
 		}
 		if (csrfRefreshed) {
-			csrfRefreshPath = csrfFromPending ? pending.sourcePath() : path;
-			csrfRefreshRequest = csrfFromPending ? pending.sourceRequest() : requestCopy;
+			csrfRefreshPath = pendingFilledCsrf ? pending.sourcePath() : path;
+			csrfRefreshRequest = pendingFilledCsrf ? pending.sourceRequest() : requestCopy;
 		} else if (newCsrf.isPresent()) {
 			csrfRefreshPath = existing == null ? null : existing.getCsrfRefreshPath().orElse(null);
 			csrfRefreshRequest = existing == null ? null : existing.getCsrfRefreshRequest().orElse(null);
