@@ -648,7 +648,8 @@ public class ConfigurationPanel extends JPanel implements ThemeAware {
 		// Keep the existing custom session objects in their current order; sessions
 		// that were auto-managed and are no longer desired are dropped entirely
 		for (Session session : config.getSessions()) {
-			if (!autoSessionObjects.contains(session) && !previousAutoSessionObjects.contains(session)) {
+			if (!currentAutoTitles.contains(session.getName()) && !autoSessionObjects.contains(session)
+					&& !previousAutoSessionObjects.contains(session)) {
 				ordered.add(session);
 			}
 		}
@@ -1020,6 +1021,11 @@ public class ConfigurationPanel extends JPanel implements ThemeAware {
 		}
 		if (sessionListChanged) {
 			config.clearSessionList();
+			// The rebuilt auto sessions below replace the previously tracked ones;
+			// re-track them so syncAutoSessionObjects() reuses them instead of
+			// creating duplicates and re-adding these as custom sessions.
+			previousAutoSessionObjects.clear();
+			previousAutoTitles.clear();
 		}
 		for (String sessionName : allNames) {
 			SessionPanel sessionPanel = getPanelForName(sessionName);
@@ -1035,6 +1041,10 @@ public class ConfigurationPanel extends JPanel implements ThemeAware {
 						sessionPanel.getScopeUrl(), sessionPanel.isTestCors(), tokenList,
 						sessionPanel.getMatchAndReplaceList(), sessionPanel.getStatusPanel());
 				config.addSession(newSession);
+				if (autoSessionPanelMap.containsKey(sessionName)) {
+					previousAutoSessionObjects.add(newSession);
+					previousAutoTitles.add(sessionName);
+				}
 			} else {
 				newSession = config.getSessionByName(sessionName);
 				newSession.setHeadersToReplace(sessionPanel.getHeadersToReplaceText());

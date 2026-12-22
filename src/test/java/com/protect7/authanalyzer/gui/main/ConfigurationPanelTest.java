@@ -12,6 +12,7 @@ import com.google.gson.JsonParser;
 import com.protect7.authanalyzer.auth.JwtAuthFlowProvider;
 import com.protect7.authanalyzer.auth.SessionRegistry;
 import com.protect7.authanalyzer.gui.entity.StatusPanel;
+import com.protect7.authanalyzer.gui.util.RequestTableModel;
 import com.protect7.authanalyzer.util.CurrentConfig;
 import com.protect7.authanalyzer.support.AbstractTest;
 import com.protect7.authanalyzer.support.StubMontoyaApi;
@@ -389,6 +390,53 @@ public class ConfigurationPanelTest extends AbstractTest {
 		assertFalse(panel.getAutoSessionNames().contains("user1"));
 		assertNotNull(panel.getSessionPanelByName("user1"));
 		assertNull(panel.getAutoSessionPanelByName("user1"));
+	}
+
+	@Test
+	public void rebuildingSessionObjectsThenRegistryUpdateDoesNotDuplicateAutoColumns() throws Exception {
+		SessionRegistry registry = SessionRegistry.getInstance();
+		// Simulate starting the analyzer: sessionListChanged forces a rebuild of
+		// every Session object, including the auto-managed ones.
+		panel.sessionListChanged = true;
+		panel.createSessionObjects(false);
+
+		// The first request after the rebuild triggers a registry sync.
+		registry.processMessage(jwtMessage("{\"username\":\"alice\"}"));
+		flushEvents();
+
+		assertExactlyOneSessionPerName("unauth");
+		assertExactlyOneSessionPerName("invalid");
+		assertExactlyOneSessionPerName("alice");
+		assertExactlyOneSessionPerName("user1");
+		assertAutoColumnNamesExactlyOnce();
+
+		// Further requests must not add more columns.
+		registry.processMessage(jwtMessage("{\"username\":\"bob\"}"));
+		flushEvents();
+		assertExactlyOneSessionPerName("unauth");
+		assertExactlyOneSessionPerName("invalid");
+		assertExactlyOneSessionPerName("alice");
+		assertExactlyOneSessionPerName("bob");
+		assertExactlyOneSessionPerName("user1");
+		assertAutoColumnNamesExactlyOnce();
+	}
+
+	private void assertExactlyOneSessionPerName(String name) {
+		long count = config.getSessions().stream().filter(session -> session.getName().equals(name)).count();
+		assertEquals("expected exactly one session named " + name, 1, count);
+	}
+
+	private void assertAutoColumnNamesExactlyOnce() {
+		RequestTableModel model = new RequestTableModel();
+		for (String name : java.util.List.of("unauth", "invalid")) {
+			long count = 0;
+			for (int column = 0; column < model.getColumnCount(); column++) {
+				if (name.equals(model.getColumnName(column))) {
+					count++;
+				}
+			}
+			assertEquals("expected exactly one table column named " + name, 1, count);
+		}
 	}
 
 	private static String b64url(String input) {
