@@ -1,6 +1,7 @@
 package com.protect7.authanalyzer.gui.main;
 
 import java.awt.BorderLayout;
+import java.awt.FlowLayout;
 import java.awt.Color;
 import java.awt.Component;
 import java.awt.Graphics;
@@ -13,6 +14,7 @@ import java.awt.event.MouseEvent;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.function.Supplier;
 import java.time.Instant;
@@ -37,6 +39,8 @@ import javax.swing.table.DefaultTableCellRenderer;
 import javax.swing.table.DefaultTableModel;
 
 import burp.AuthAnalyzerExtension;
+import burp.api.montoya.core.ToolType;
+import com.protect7.authanalyzer.auth.AffectedToolSettings;
 import com.protect7.authanalyzer.auth.AuthMaterial;
 import com.protect7.authanalyzer.auth.JwtExpiry;
 import com.protect7.authanalyzer.auth.JwtAuthFlowProvider;
@@ -70,6 +74,7 @@ public class SessionsPanel extends JPanel implements ThemeAware {
 	private final JTextField claimField;
 	private final JButton removeSelectedButton;
 	private final JButton clearButton;
+	private final Map<ToolType, JCheckBox> toolCheckBoxes = new LinkedHashMap<>();
 	private final JLabel statusLabel;
 	private final Timer expiryTimer;
 	private String lastExpirySignature;
@@ -155,6 +160,19 @@ public class SessionsPanel extends JPanel implements ThemeAware {
 		clearButton.addActionListener(e -> clearAll());
 		settingsPanel.add(clearButton, c);
 
+		// ---------- session keeper tools ----------
+		JPanel toolsPanel = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 4));
+		toolsPanel.add(new JLabel("Keep session for tools:"));
+		for (ToolType tool : AffectedToolSettings.TOOLS) {
+			JCheckBox checkBox = new JCheckBox(tool.name().charAt(0) + tool.name().substring(1).toLowerCase());
+			checkBox.setSelected(AffectedToolSettings.isEnabled(tool));
+			checkBox.setToolTipText(
+					"Inject current auth material and refresh/retry on auth failure for " + tool.name());
+			checkBox.addActionListener(e -> AffectedToolSettings.setEnabled(tool, checkBox.isSelected()));
+			toolCheckBoxes.put(tool, checkBox);
+			toolsPanel.add(checkBox);
+		}
+
 		// ---------- table ----------
 		String[] columns = {"Baseline", "Enabled", "Username", "Auth token", "CSRF header", "CSRF cookie",
 				"Refresh token", "Token refresh", "CSRF refresh", "Last seen"};
@@ -234,6 +252,7 @@ public class SessionsPanel extends JPanel implements ThemeAware {
 
 		JPanel top = new JPanel(new BorderLayout());
 		top.add(headerPanel, BorderLayout.NORTH);
+		top.add(toolsPanel, BorderLayout.CENTER);
 		top.add(settingsPanel, BorderLayout.SOUTH);
 
 		add(top, BorderLayout.NORTH);
@@ -245,6 +264,10 @@ public class SessionsPanel extends JPanel implements ThemeAware {
 		expiryTimer = new Timer(expiryCheckIntervalMillis, event -> refreshIfExpiryChanged());
 		expiryTimer.setRepeats(true);
 		expiryTimer.start();
+	}
+
+	JCheckBox toolCheckBox(ToolType tool) {
+		return toolCheckBoxes.get(tool);
 	}
 
 	/**

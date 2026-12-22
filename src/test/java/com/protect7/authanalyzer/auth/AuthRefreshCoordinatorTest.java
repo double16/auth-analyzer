@@ -1,9 +1,11 @@
 package com.protect7.authanalyzer.auth;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 
+import burp.api.montoya.core.ToolType;
 import burp.api.montoya.http.HttpService;
 import burp.api.montoya.http.message.HttpRequestResponse;
 import burp.api.montoya.http.message.requests.HttpRequest;
@@ -30,6 +32,7 @@ public class AuthRefreshCoordinatorTest extends AbstractTest {
 
 	private static class StubProvider implements AuthFlowProvider {
 		boolean refreshFails = false;
+		boolean refreshCalled = false;
 
 		@Override
 		public String name() {
@@ -63,6 +66,7 @@ public class AuthRefreshCoordinatorTest extends AbstractTest {
 
 		@Override
 		public Optional<AuthMaterial> refreshAuthToken(HttpRequestResponse failed, AuthMaterial current) {
+			refreshCalled = true;
 			return refreshFails
 					? Optional.empty()
 					: Optional.of(new AuthMaterial("alice", LocatedToken.header("Authorization", "new-auth", true),
@@ -96,7 +100,7 @@ public class AuthRefreshCoordinatorTest extends AbstractTest {
 					HttpResponse.httpResponse("HTTP/1.1 200 OK\r\n\r\n"));
 		});
 		HttpResponse result = coordinator
-				.handleUnauthorized(message("GET /protected HTTP/1.1", "HTTP/1.1 401 Unauthorized"));
+				.handleUnauthorized(message("GET /protected HTTP/1.1", "HTTP/1.1 401 Unauthorized"), ToolType.REPEATER);
 		assertEquals(200, result.statusCode());
 		assertEquals("Bearer new-auth", retried.get().headerValue("Authorization"));
 		assertEquals("new-csrf", retried.get().headerValue("X-CSRF-Token"));
@@ -113,10 +117,63 @@ public class AuthRefreshCoordinatorTest extends AbstractTest {
 			throw new AssertionError("must not retry");
 		});
 		HttpResponse ok = message("GET /protected HTTP/1.1", "HTTP/1.1 200 OK").response();
-		assertSame(ok, coordinator.handleUnauthorized(HttpRequestResponse
-				.httpRequestResponse(message("GET /protected HTTP/1.1", "HTTP/1.1 200 OK").request(), ok)));
+		assertSame(ok,
+				coordinator.handleUnauthorized(
+						HttpRequestResponse.httpRequestResponse(
+								message("GET /protected HTTP/1.1", "HTTP/1.1 200 OK").request(), ok),
+						ToolType.REPEATER));
 		HttpRequestResponse refreshFailed = message("POST /api/auth/refresh HTTP/1.1", "HTTP/1.1 401 Unauthorized");
-		assertEquals(401, coordinator.handleUnauthorized(refreshFailed).statusCode());
+		assertEquals(401, coordinator.handleUnauthorized(refreshFailed, ToolType.REPEATER).statusCode());
+	}
+
+	@Test
+	public void doesNotRefreshWhenToolDisabled() {
+		SessionRegistry registry = new SessionRegistry();
+		registry.updateMaterial(OLD);
+		AuthRefreshCoordinator coordinator = new AuthRefreshCoordinator(registry, () -> new StubProvider(), request -> {
+			throw new AssertionError("must not retry for disabled tool");
+		});
+		AffectedToolSettings.setEnabled(ToolType.REPEATER, false);
+		try {
+			HttpRequestResponse failed = message("GET /protected HTTP/1.1", "HTTP/1.1 401 Unauthorized");
+			assertSame(failed.response(), coordinator.handleUnauthorized(failed, ToolType.REPEATER));
+		} finally {
+			AffectedToolSettings.setEnabled(ToolType.REPEATER, true);
+		}
+	}
+
+	@Test
+	public void nullToolTypeBypassesGate() {
+		SessionRegistry registry = new SessionRegistry();
+		registry.updateMaterial(OLD);
+		AuthRefreshCoordinator coordinator = new AuthRefreshCoordinator(registry, () -> new StubProvider(),
+				request -> HttpRequestResponse.httpRequestResponse(request,
+						HttpResponse.httpResponse("HTTP/1.1 200 OK\r\n\r\n")));
+		AffectedToolSettings.setEnabled(ToolType.REPEATER, false);
+		try {
+			HttpResponse result = coordinator
+					.handleUnauthorized(message("GET /protected HTTP/1.1", "HTTP/1.1 401 Unauthorized"), null);
+			assertEquals(200, result.statusCode());
+		} finally {
+			AffectedToolSettings.setEnabled(ToolType.REPEATER, true);
+		}
+	}
+
+	@Test
+	public void doesNotRefreshWhenSessionDisabled() {
+		SessionRegistry registry = new SessionRegistry();
+		// Bob first so alice is not the baseline (baselines cannot be disabled).
+		registry.updateMaterial(new AuthMaterial("bob", LocatedToken.header("Authorization", "bob-auth", true),
+				LocatedToken.cookie("refreshToken", "bob-refresh"), null, null, null));
+		registry.updateMaterial(OLD);
+		registry.setEnabled("alice", false);
+		StubProvider provider = new StubProvider();
+		AuthRefreshCoordinator coordinator = new AuthRefreshCoordinator(registry, () -> provider, request -> {
+			throw new AssertionError("must not retry for disabled session");
+		});
+		HttpRequestResponse failed = message("GET /protected HTTP/1.1", "HTTP/1.1 401 Unauthorized");
+		assertSame(failed.response(), coordinator.handleUnauthorized(failed, ToolType.REPEATER));
+		assertFalse(provider.refreshCalled);
 	}
 
 	@Test
@@ -128,6 +185,6 @@ public class AuthRefreshCoordinatorTest extends AbstractTest {
 			throw new AssertionError("must not retry when refresh fails");
 		});
 		HttpRequestResponse failed = message("GET /protected HTTP/1.1", "HTTP/1.1 403 Forbidden");
-		assertSame(failed.response(), coordinator.handleUnauthorized(failed));
+		assertSame(failed.response(), coordinator.handleUnauthorized(failed, ToolType.REPEATER));
 	}
 }

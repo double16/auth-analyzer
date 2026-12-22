@@ -116,7 +116,11 @@ public class Setting {
 																																"",
 																																Type.STRING,
 																																"Password for Jython login-based auth refresh (never logged)",
-																																null);
+																																null), SESSION_KEEPER_TOOLS(
+																																		"REPEATER",
+																																		Type.ARRAY,
+																																		"Tools the session keeper rewrites / refresh-retries for",
+																																		null);
 
 		private final String defaultValue;
 		private final Type type;

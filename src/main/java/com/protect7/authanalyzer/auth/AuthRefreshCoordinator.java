@@ -4,6 +4,7 @@ import java.util.Locale;
 import java.util.Optional;
 import java.util.function.Supplier;
 
+import burp.api.montoya.core.ToolType;
 import burp.api.montoya.http.message.HttpRequestResponse;
 import burp.api.montoya.http.message.requests.HttpRequest;
 import burp.api.montoya.http.message.responses.HttpResponse;
@@ -31,11 +32,14 @@ public class AuthRefreshCoordinator {
 		this.resender = resender;
 	}
 
-	public HttpResponse handleUnauthorized(HttpRequestResponse message) {
+	public HttpResponse handleUnauthorized(HttpRequestResponse message, ToolType toolType) {
 		if (message == null || message.request() == null || message.response() == null) {
 			return message == null ? null : message.response();
 		}
 		HttpResponse original = message.response();
+		if (toolType != null && !AffectedToolSettings.isEnabled(toolType)) {
+			return original;
+		}
 		AuthFlowProvider provider;
 		try {
 			provider = providerSupplier.get();
@@ -47,7 +51,7 @@ public class AuthRefreshCoordinator {
 			return original;
 		}
 		Optional<AuthMaterial> current = resolveCurrent(provider, message);
-		if (current.isEmpty()) {
+		if (current.isEmpty() || registry.isDisabled(current.get().getUsername())) {
 			return original;
 		}
 		AuthMaterial updated = current.get();

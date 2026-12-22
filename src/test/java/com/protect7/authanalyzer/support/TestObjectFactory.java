@@ -2131,13 +2131,21 @@ public final class TestObjectFactory implements MontoyaObjectFactory {
 	public HighlightColor highlightColor(String hexColor) {
 		throw new UnsupportedOperationException();
 	}
+	record TestActionResult(HttpRequest request,
+			Annotations annotations) implements burp.api.montoya.http.sessions.ActionResult {
+		@Override
+		public Annotations annotations() {
+			return annotations;
+		}
+	}
+
 	@Override
 	public burp.api.montoya.http.sessions.ActionResult actionResult(HttpRequest request) {
-		throw new UnsupportedOperationException();
+		return new TestActionResult(request, new TestAnnotations());
 	}
 	@Override
 	public burp.api.montoya.http.sessions.ActionResult actionResult(HttpRequest request, Annotations annotations) {
-		throw new UnsupportedOperationException();
+		return new TestActionResult(request, annotations == null ? new TestAnnotations() : annotations);
 	}
 
 	// UI / options / JSON / settings

@@ -10,6 +10,7 @@ import burp.api.montoya.http.HttpService;
 import burp.api.montoya.http.message.HttpRequestResponse;
 import burp.api.montoya.http.message.requests.HttpRequest;
 import burp.api.montoya.http.message.responses.HttpResponse;
+import com.protect7.authanalyzer.auth.AffectedToolSettings;
 import com.protect7.authanalyzer.auth.SessionRegistry;
 import com.protect7.authanalyzer.support.AbstractTest;
 import com.protect7.authanalyzer.support.StubMontoyaApi;
@@ -22,6 +23,7 @@ import java.time.Instant;
 import java.util.Base64;
 
 import burp.AuthAnalyzerExtension;
+import burp.api.montoya.core.ToolType;
 
 import javax.swing.JTextField;
 import javax.swing.SwingUtilities;
@@ -490,5 +492,23 @@ public class SessionsPanelTest extends AbstractTest {
 			}
 		}
 		return null;
+	}
+
+	@Test
+	public void keeperCheckBoxesReflectAndPersistSelection() {
+		AffectedToolSettings.load();
+		SessionsPanel keeperPanel = new SessionsPanel(registry);
+		try {
+			assertFalse(keeperPanel.toolCheckBox(ToolType.PROXY).isSelected());
+			assertTrue(keeperPanel.toolCheckBox(ToolType.REPEATER).isSelected());
+			assertFalse(keeperPanel.toolCheckBox(ToolType.SCANNER).isSelected());
+			keeperPanel.toolCheckBox(ToolType.SCANNER).doClick();
+			assertTrue(AffectedToolSettings.isEnabled(ToolType.SCANNER));
+			assertTrue(((StubMontoyaApi) AuthAnalyzerExtension.api).preferencesMap.get("SESSION_KEEPER_TOOLS")
+					.contains("SCANNER"));
+		} finally {
+			keeperPanel.dispose();
+			AffectedToolSettings.setEnabled(ToolType.SCANNER, false);
+		}
 	}
 }

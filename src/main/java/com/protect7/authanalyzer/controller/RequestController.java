@@ -121,7 +121,7 @@ public class RequestController {
 							HttpResponse retried = new AuthRefreshCoordinator(SessionRegistry.getInstance(),
 									SessionRegistry.getInstance()::getProvider,
 									req -> AuthAnalyzerExtension.api.http().sendRequest(req))
-									.handleUnauthorized(sessionRequestResponse);
+									.handleUnauthorized(sessionRequestResponse, null);
 							if (retried != sessionRequestResponse.response()) {
 								sessionRequestResponse = HttpRequestResponse.httpRequestResponse(requestToSend,
 										retried);

@@ -68,6 +68,10 @@ In the Analyzer tab:
 ## Session Management
 The Sessions tab keeps an up-to-date registry of the auth sessions discovered from live proxy traffic and derives the Analyzer tabs from that registry.
 
+### Keep session for tools
+
+The Sessions tab has **Keep session for tools:** checkboxes for Proxy, Repeater, Scanner, Intruder and Sequencer (default: Repeater only on; the choice is persisted). For checked tools, requests about to be sent are rewritten with the current auth/CSRF/refresh material for the session resolved from the request itself (refresh endpoints and disabled sessions are never rewritten), and a 401/403 response triggers the existing auth-then-CSRF refresh and a single retry. Unchecked tools are left untouched. A Montoya session-handling action, **Auth Analyzer: keep session valid**, is also registered for use in session-handling rules; it injects the same material into the base request when the rule runs.
+
 ### What is extracted
 Every request/response that is watched by the proxy is inspected with the currently configured auth flow. A usable session is:
 

@@ -9,6 +9,8 @@ import java.beans.PropertyChangeListener;
 import javax.swing.SwingUtilities;
 import javax.swing.UIManager;
 
+import com.protect7.authanalyzer.auth.AffectedToolSettings;
+import com.protect7.authanalyzer.auth.SessionKeeperAction;
 import com.protect7.authanalyzer.controller.HttpListener;
 import com.protect7.authanalyzer.gui.util.AuthAnalyzerMenu;
 import com.protect7.authanalyzer.gui.main.MainPanel;
@@ -24,6 +26,7 @@ public class AuthAnalyzerExtension implements BurpExtension {
 	private Registration menuRegistration;
 	private Registration httpHandlerRegistration;
 	private Registration proxyRequestHandlerRegistration;
+	private Registration sessionHandlingActionRegistration;
 	private PropertyChangeListener themeChangeListener;
 
 	@Override
@@ -40,9 +43,11 @@ public class AuthAnalyzerExtension implements BurpExtension {
 		mainPanel = new MainPanel();
 		api.userInterface().registerSuiteTab(Globals.EXTENSION_NAME, mainPanel);
 		menuRegistration = api.userInterface().menuBar().registerMenu(new AuthAnalyzerMenu(Globals.EXTENSION_NAME));
+		AffectedToolSettings.load();
 		HttpListener httpListener = new HttpListener();
 		httpHandlerRegistration = api.http().registerHttpHandler(httpListener);
 		proxyRequestHandlerRegistration = api.proxy().registerRequestHandler(httpListener);
+		sessionHandlingActionRegistration = api.http().registerSessionHandlingAction(new SessionKeeperAction());
 		api.extension().registerUnloadingHandler(this::extensionUnloaded);
 		api.logging().logToOutput(Globals.EXTENSION_NAME + " successfully started");
 		api.logging().logToOutput("Version " + Globals.VERSION);
@@ -61,6 +66,8 @@ public class AuthAnalyzerExtension implements BurpExtension {
 		httpHandlerRegistration = null;
 		deregisterRegistration(proxyRequestHandlerRegistration);
 		proxyRequestHandlerRegistration = null;
+		deregisterRegistration(sessionHandlingActionRegistration);
+		sessionHandlingActionRegistration = null;
 		if (mainPanel != null) {
 			mainPanel.dispose();
 			deregisterRegistration(mainPanel.getContextMenuRegistration());

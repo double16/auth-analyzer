@@ -14,7 +14,9 @@ import burp.api.montoya.proxy.http.ProxyRequestHandler;
 import burp.api.montoya.proxy.http.ProxyRequestToBeSentAction;
 import burp.api.montoya.proxy.http.ProxyRequestReceivedAction;
 import burp.AuthAnalyzerExtension;
+import com.protect7.authanalyzer.auth.AffectedToolSettings;
 import com.protect7.authanalyzer.auth.AuthRefreshCoordinator;
+import com.protect7.authanalyzer.auth.SessionKeeperRewriter;
 import com.protect7.authanalyzer.auth.SessionRegistry;
 import com.protect7.authanalyzer.filter.RequestFilter;
 import com.protect7.authanalyzer.util.CurrentConfig;
@@ -34,6 +36,16 @@ public class HttpListener implements HttpHandler, ProxyRequestHandler {
 			// would overwrite the sessions
 			pwnFoxController.process(request);
 		}
+		if (request.toolSource() != null && AffectedToolSettings.isEnabled(request.toolSource().toolType())) {
+			try {
+				HttpRequest rewritten = SessionKeeperRewriter.rewrite(registry, request);
+				if (rewritten != request) {
+					return RequestToBeSentAction.continueWith(rewritten);
+				}
+			} catch (Exception e) {
+				AuthAnalyzerExtension.api.logging().logToError("Session keeper rewrite failed: " + e.getMessage());
+			}
+		}
 		return RequestToBeSentAction.continueWith(request);
 	}
 
@@ -47,8 +59,9 @@ public class HttpListener implements HttpHandler, ProxyRequestHandler {
 		// Unauthorized detection: refresh auth + CSRF and retry once (proxy and
 		// analyzer replay both observe the original response here). No-op for
 		// flows without refresh support and for refresh endpoints themselves.
+		ToolType responseToolType = response.toolSource() != null ? response.toolSource().toolType() : null;
 		try {
-			effectiveResponse = refreshCoordinator.handleUnauthorized(message);
+			effectiveResponse = refreshCoordinator.handleUnauthorized(message, responseToolType);
 		} catch (Exception e) {
 			AuthAnalyzerExtension.api.logging().logToError("Auth refresh failed: " + e.getMessage());
 		}
@@ -65,9 +78,8 @@ public class HttpListener implements HttpHandler, ProxyRequestHandler {
 				AuthAnalyzerExtension.api.logging().logToError("Session extraction failed: " + e.getMessage());
 			}
 		}
-		if (config.isRunning()) {
-			ToolType toolType = response.toolSource().toolType();
-			if (!isFiltered(toolType, message)) {
+		if (config.isRunning() && responseToolType != null) {
+			if (!isFiltered(responseToolType, message)) {
 				config.performAuthAnalyzerRequest(message);
 			}
 		}
