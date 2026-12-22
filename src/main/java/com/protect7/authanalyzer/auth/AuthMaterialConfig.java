@@ -26,7 +26,7 @@ public record AuthMaterialConfig(Optional<String> usernameClaim, List<HeaderSour
 			if (name == null) {
 				throw new IllegalArgumentException("Header name must not be null");
 			}
-            name = name.trim();
+			name = name.trim();
 			if (name.isBlank()) {
 				throw new IllegalArgumentException("Header name must not be blank");
 			}
@@ -40,7 +40,7 @@ public record AuthMaterialConfig(Optional<String> usernameClaim, List<HeaderSour
 			if (name == null) {
 				throw new IllegalArgumentException("Cookie name must not be null");
 			}
-            name = name.trim();
+			name = name.trim();
 			if (name.isBlank()) {
 				throw new IllegalArgumentException("Cookie name must not be blank");
 			}
@@ -51,16 +51,16 @@ public record AuthMaterialConfig(Optional<String> usernameClaim, List<HeaderSour
 		if (usernameClaim == null) {
 			throw new IllegalArgumentException("Username claim must not be null");
 		}
-        if (usernameClaim.isPresent() && usernameClaim.get().isBlank()) {
+		if (usernameClaim.isPresent() && usernameClaim.get().isBlank()) {
 			throw new IllegalArgumentException("Username claim must not be blank");
 		}
-        if (headerSources == null) {
+		if (headerSources == null) {
 			throw new IllegalArgumentException("Header sources must not be null");
 		}
-        if (cookieSources == null) {
+		if (cookieSources == null) {
 			throw new IllegalArgumentException("Cookie sources must not be null");
 		}
-        usernameClaim = usernameClaim.map(String::trim);
+		usernameClaim = usernameClaim.map(String::trim);
 		headerSources = List.copyOf(headerSources);
 		cookieSources = List.copyOf(cookieSources);
 		requireUniqueNames(headerSources.stream().map(HeaderSource::name).toList(), "Header");

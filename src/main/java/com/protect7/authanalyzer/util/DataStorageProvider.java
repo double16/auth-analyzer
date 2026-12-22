@@ -105,7 +105,7 @@ public class DataStorageProvider {
 		Set<String> names = new HashSet<>(Arrays.asList(AutoTabTitles.UNAUTH, AutoTabTitles.INVALID));
 		MainPanel mainPanel = AuthAnalyzerExtension.mainPanel;
 		if (mainPanel != null) {
-            names.addAll(mainPanel.getConfigurationPanel().getAutoSessionNames());
+			names.addAll(mainPanel.getConfigurationPanel().getAutoSessionNames());
 			return names;
 		}
 		for (AuthMaterial material : SessionRegistry.getInstance().getSessions()) {

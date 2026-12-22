@@ -187,7 +187,8 @@ public class SessionRegistry {
 		Optional<String> requestRefresh = provider.requestRefreshTokenValue(message);
 		Optional<AuthMaterial> extracted = provider.extractSession(message);
 		if (extracted.isEmpty()) {
-            requestRefresh.ifPresent(s -> provider.extractResponseUpdate(message).ifPresent(update -> stashPending(s, update)));
+			requestRefresh.ifPresent(
+					s -> provider.extractResponseUpdate(message).ifPresent(update -> stashPending(s, update)));
 			return;
 		}
 		AuthMaterial fresh = extracted.get();
