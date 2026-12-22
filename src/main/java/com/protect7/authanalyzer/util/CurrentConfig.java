@@ -2,6 +2,7 @@ package com.protect7.authanalyzer.util;
 
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -42,6 +43,17 @@ public class CurrentConfig {
 	}
 
 	public void performAuthAnalyzerRequest(HttpRequestResponse messageInfo) {
+		try {
+			executeAnalysis(messageInfo);
+		} catch (RejectedExecutionException e) {
+			// The pool was shut down between the caller's isRunning() check and
+			// here (e.g. pause/stop raced the handler); drop instead of failing
+			// the Burp handler thread.
+			updatePendingRequestsAsync(0);
+		}
+	}
+
+	private void executeAnalysis(HttpRequestResponse messageInfo) {
 		analyzerThreadExecutor.execute(() -> {
 			updatePendingRequestsAsync(analyzerThreadExecutor.getQueue().size());
 			getRequestController().analyze(messageInfo);
@@ -79,14 +91,18 @@ public class CurrentConfig {
 		if (running) {
 			respectResponseCodeForSameStatus = Setting.getValueAsBoolean(Setting.Item.STATUS_SAME_RESPONSE_CODE);
 			respectResponseCodeForSimilarStatus = Setting.getValueAsBoolean(Setting.Item.STATUS_SIMILAR_RESPONSE_CODE);
-			deviationForSimilarStatus = Setting.getValueAsInteger(Setting.Item.STATUS_SIMILAR_RESPONSE_LENGTH);
-			delayBetweenRequestsInMilliseconds = Setting.getValueAsInteger(Setting.Item.DELAY_BETWEEN_REQUESTS);
+			setDerivationForSimilarStatus(Setting.getValueAsInteger(Setting.Item.STATUS_SIMILAR_RESPONSE_LENGTH));
+			delayBetweenRequestsInMilliseconds = Math.max(0,
+					Setting.getValueAsInteger(Setting.Item.DELAY_BETWEEN_REQUESTS));
+			// Never leak a previous pool when setRunning(true) is called twice.
+			analyzerThreadExecutor.shutdownNow();
 			if (hasPromptForInput() && Setting.getValueAsBoolean(Setting.Item.ONLY_ONE_THREAD_IF_PROMT_FOR_INPUT)) {
 				// Set POOL Size to 1 --> if prompt for input dialog appears no further requests
 				// will be repeated until dialog is closed
 				analyzerThreadExecutor = (ThreadPoolExecutor) Executors.newFixedThreadPool(POOL_SIZE_MIN);
 			} else {
-				int numberOfThreads = Setting.getValueAsInteger(Setting.Item.NUMBER_OF_THREADS);
+				int numberOfThreads = Math.max(POOL_SIZE_MIN,
+						Setting.getValueAsInteger(Setting.Item.NUMBER_OF_THREADS));
 				analyzerThreadExecutor = (ThreadPoolExecutor) Executors.newFixedThreadPool(numberOfThreads);
 			}
 		} else {
@@ -192,6 +208,8 @@ public class CurrentConfig {
 	}
 
 	public void setDerivationForSimilarStatus(int derivationForSimilarStatus) {
-		this.deviationForSimilarStatus = derivationForSimilarStatus;
+		// Keep the percent in 1..100 so the similar-status range calculation
+		// (100 / deviation) can never divide by zero.
+		this.deviationForSimilarStatus = Math.max(1, Math.min(100, derivationForSimilarStatus));
 	}
 }

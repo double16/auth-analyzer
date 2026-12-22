@@ -1414,4 +1414,83 @@ public class RequestModifHelperTest extends AbstractTest {
 		assertEquals("Cookie: xsrf=secret", modified.get(3));
 	}
 
+	@Test
+	public void getModifiedHeadersReplacesHeaderCaseInsensitively() {
+		Session session = makeSession("s", new ArrayList<>(), new ArrayList<>());
+		session.setHeadersToReplace("Authorization: Bearer new");
+
+		List<String> lines = new ArrayList<>();
+		lines.add("GET / HTTP/1.1");
+		lines.add("authorization: Bearer old");
+
+		List<String> modified = RequestModifHelper.getModifiedHeaders(lines, session);
+		assertEquals(2, modified.size());
+		assertEquals("Authorization: Bearer new", modified.get(1));
+	}
+
+	@Test
+	public void getModifiedHeadersRemovesConfiguredHeadersCaseInsensitively() {
+		ArrayList<Token> tokens = new ArrayList<>();
+		Session session = new Session("s", "", true, "x-remove: x", false, false, null, false, tokens,
+				new ArrayList<>(), null);
+		session.setRemoveHeaders(true);
+
+		List<String> lines = new ArrayList<>();
+		lines.add("GET / HTTP/1.1");
+		lines.add("X-Remove: 1");
+		lines.add("X-Keep: 3");
+
+		List<String> modified = RequestModifHelper.getModifiedHeaders(lines, session);
+		assertEquals(2, modified.size());
+		assertEquals("X-Keep: 3", modified.get(1));
+	}
+
+	@Test
+	public void getModifiedHeadersDoesNotMutateInputList() {
+		Session session = makeSession("s", new ArrayList<>(), new ArrayList<>());
+		session.setHeadersToReplace("X-Test: new");
+
+		List<String> lines = new ArrayList<>();
+		lines.add("GET / HTTP/1.1");
+		lines.add("X-Test: old");
+		List<String> snapshot = new ArrayList<>(lines);
+
+		RequestModifHelper.getModifiedHeaders(lines, session);
+
+		assertEquals(snapshot, lines);
+	}
+
+	@Test
+	public void getModifiedRequestReplacesEveryDuplicateJsonKey() {
+		ArrayList<Token> tokens = new ArrayList<>();
+		tokens.add(new TokenBuilder().setName("csrf").setValue("secret")
+				.setTokenLocationSet(EnumSet.of(TokenLocation.JSON)).setIsUrlEncoded(false).build());
+		Session session = makeSession("s", tokens, new ArrayList<>());
+
+		HttpRequest request = makeRequest("POST / HTTP/1.1\r\nContent-Type: application/json\r\n\r\n"
+				+ "{\"csrf\":\"old\",\"nested\":{\"csrf\":\"old\"}}");
+		HttpRequest modified = RequestModifHelper.getModifiedRequest(request, session, new TokenPriority());
+		assertNotNull(modified);
+		JsonObject body = JsonParser.parseString(modified.bodyToString()).getAsJsonObject();
+		assertEquals("secret", body.get("csrf").getAsString());
+		assertEquals("secret", body.getAsJsonObject("nested").get("csrf").getAsString());
+	}
+
+	@Test
+	public void getModifiedRequestRemovesEveryDuplicateJsonKey() {
+		ArrayList<Token> tokens = new ArrayList<>();
+		tokens.add(new TokenBuilder().setName("csrf").setValue(null).setTokenLocationSet(EnumSet.of(TokenLocation.JSON))
+				.setIsUrlEncoded(false).setIsRemove(true).build());
+		Session session = makeSession("s", tokens, new ArrayList<>());
+
+		HttpRequest request = makeRequest("POST / HTTP/1.1\r\nContent-Type: application/json\r\n\r\n"
+				+ "{\"csrf\":\"old\",\"nested\":{\"csrf\":\"old\",\"keep\":1}}");
+		HttpRequest modified = RequestModifHelper.getModifiedRequest(request, session, new TokenPriority());
+		assertNotNull(modified);
+		JsonObject body = JsonParser.parseString(modified.bodyToString()).getAsJsonObject();
+		assertFalse(body.has("csrf"));
+		assertFalse(body.getAsJsonObject("nested").has("csrf"));
+		assertEquals(1, body.getAsJsonObject("nested").get("keep").getAsInt());
+	}
+
 }

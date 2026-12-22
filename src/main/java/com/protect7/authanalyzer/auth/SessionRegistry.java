@@ -272,7 +272,13 @@ public class SessionRegistry {
 	}
 
 	private ResponseAuthUpdate takePending(String refreshTokenValue) {
-		return refreshTokenValue == null ? null : pendingByRefreshToken.remove(refreshTokenValue);
+		if (refreshTokenValue == null) {
+			return null;
+		}
+		// Same lock as stashPending(): remove must be atomic with the put/evict.
+		synchronized (pendingByRefreshToken) {
+			return pendingByRefreshToken.remove(refreshTokenValue);
+		}
 	}
 
 	/**

@@ -261,4 +261,37 @@ public class CurrentConfigTest extends AbstractTest {
 		}
 		assertEquals(threadCount * sessionsPerThread, config.getSessions().size());
 	}
+
+	@Test
+	public void setDerivationForSimilarStatusClampsToPercentRange() {
+		CurrentConfig config = CurrentConfig.getCurrentConfig();
+		config.setDerivationForSimilarStatus(0);
+		assertEquals(1, config.getDerivationForSimilarStatus());
+		config.setDerivationForSimilarStatus(200);
+		assertEquals(100, config.getDerivationForSimilarStatus());
+		config.setDerivationForSimilarStatus(5);
+		assertEquals(5, config.getDerivationForSimilarStatus());
+	}
+
+	@Test
+	public void setRunningTrueTwiceShutsDownPreviousExecutor() {
+		CurrentConfig config = CurrentConfig.getCurrentConfig();
+		config.setRunning(true);
+		java.util.concurrent.ExecutorService first = config.getAnalyzerThreadExecutor();
+		config.setRunning(true);
+		assertTrue(first.isShutdown());
+		assertNotSame(first, config.getAnalyzerThreadExecutor());
+		assertTrue(config.isRunning());
+	}
+
+	@Test
+	public void performAuthAnalyzerRequestAfterShutdownDoesNotThrow() {
+		CurrentConfig config = CurrentConfig.getCurrentConfig();
+		config.setRunning(true);
+		config.setRunning(false);
+		// Executor is shut down; the call must be dropped, not throw
+		// RejectedExecutionException into the Burp handler thread.
+		config.performAuthAnalyzerRequest(null);
+	}
+
 }

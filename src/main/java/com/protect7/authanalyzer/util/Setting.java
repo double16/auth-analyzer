@@ -45,15 +45,23 @@ public class Setting {
 			value = settingItem.defaultValue;
 		}
 		if (settingItem.getType() == Type.INTEGER) {
+			int parsed;
 			try {
-				return Integer.parseInt(value.trim());
+				parsed = Integer.parseInt(value.trim());
 			} catch (NumberFormatException e) {
 				try {
-					return Integer.parseInt(settingItem.getDefaultValue().trim());
+					parsed = Integer.parseInt(settingItem.getDefaultValue().trim());
 				} catch (NumberFormatException ignored) {
 					return -1;
 				}
 			}
+			// Persisted values may predate a range or have been edited outside
+			// the dialog; clamp so callers never see an out-of-range value
+			// (e.g. 0 threads or a 0% deviation, both of which crash).
+			if (settingItem.getRange() != null) {
+				parsed = Math.max(settingItem.getRange().minimum(), Math.min(settingItem.getRange().maximum(), parsed));
+			}
+			return parsed;
 		}
 		return -1;
 	}

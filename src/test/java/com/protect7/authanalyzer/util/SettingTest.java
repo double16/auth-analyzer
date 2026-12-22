@@ -142,4 +142,31 @@ public class SettingTest extends AbstractTest {
 		assertEquals(Setting.Type.ARRAY, Setting.Item.AUTOSET_PARAM_STATIC_PATTERNS.getType());
 		assertEquals("ARRAY", Setting.Type.ARRAY.toString());
 	}
+
+	@Test
+	public void getValueAsIntegerClampsBelowRangeMinimum() {
+		((StubMontoyaApi) AuthAnalyzerExtension.api).preferencesMap.put(Setting.Item.NUMBER_OF_THREADS.toString(), "0");
+		assertEquals(1, Setting.getValueAsInteger(Setting.Item.NUMBER_OF_THREADS));
+		((StubMontoyaApi) AuthAnalyzerExtension.api).preferencesMap
+				.put(Setting.Item.STATUS_SIMILAR_RESPONSE_LENGTH.toString(), "0");
+		assertEquals(1, Setting.getValueAsInteger(Setting.Item.STATUS_SIMILAR_RESPONSE_LENGTH));
+	}
+
+	@Test
+	public void getValueAsIntegerClampsAboveRangeMaximum() {
+		((StubMontoyaApi) AuthAnalyzerExtension.api).preferencesMap.put(Setting.Item.NUMBER_OF_THREADS.toString(),
+				"999");
+		assertEquals(50, Setting.getValueAsInteger(Setting.Item.NUMBER_OF_THREADS));
+		((StubMontoyaApi) AuthAnalyzerExtension.api).preferencesMap
+				.put(Setting.Item.STATUS_SIMILAR_RESPONSE_LENGTH.toString(), "200");
+		assertEquals(100, Setting.getValueAsInteger(Setting.Item.STATUS_SIMILAR_RESPONSE_LENGTH));
+	}
+
+	@Test
+	public void getValueAsIntegerClampsNegativeValues() {
+		((StubMontoyaApi) AuthAnalyzerExtension.api).preferencesMap.put(Setting.Item.DELAY_BETWEEN_REQUESTS.toString(),
+				"-5");
+		assertEquals(0, Setting.getValueAsInteger(Setting.Item.DELAY_BETWEEN_REQUESTS));
+	}
+
 }

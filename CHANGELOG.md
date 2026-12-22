@@ -14,6 +14,11 @@
 - Add PwnFox container session support: auto create/update sessions from `X-PwnFox-Color` headers (or Burp highlight fallback) with configurable headers to take over.
 
 ## Fixes
+- Fix header replacement/removal matching case-sensitively (e.g. a lowercase `authorization:` request header was duplicated instead of replaced) and `getModifiedHeaders` mutating its caller's header list.
+- Fix JSON token replacement/removal dropping earlier modifications when a token appeared more than once in a JSON body (nested and duplicate keys are now all updated).
+- Fix out-of-range persisted integer settings (thread count, similar-status deviation, delay) crashing the settings dialog, the analyzer thread pool, and the similar-status calculation; values are now clamped to their defined ranges.
+- Fix the analyzer thread pool leaking when started twice and `performAuthAnalyzerRequest` throwing `RejectedExecutionException` into the Burp handler thread when stop/pause raced a request.
+- Fix the unauthorized-refresh coordinator retrying an identical request when a refresh returned the material already in use, and guard `HttpListener` against a null tool source.
 - Fix Analyzer session tabs only responding to clicks on part of the label: the click handler now covers the whole tab (panel, label, and `AUTO` badge) and selects on press, while the `X` delete button still only deletes and double-click still renames.
 - `Cookie:` lines in `Header(s) to Replace` now replace or add only the listed cookies and preserve every other cookie in the request (previously a `Cookie:` line replaced the entire `Cookie` header). A bare cookie name (no `=`) removes that cookie; one or more cookies can be set per line; auto-managed sessions (PwnFox containers) get the same merge behavior.
 - Fix the extension tab highlight restoring the previous foreground color as the tab background (now restores both background and foreground) after the animation ends.

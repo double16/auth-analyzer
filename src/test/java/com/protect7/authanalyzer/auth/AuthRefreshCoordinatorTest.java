@@ -187,4 +187,27 @@ public class AuthRefreshCoordinatorTest extends AbstractTest {
 		HttpRequestResponse failed = message("GET /protected HTTP/1.1", "HTTP/1.1 403 Forbidden");
 		assertSame(failed.response(), coordinator.handleUnauthorized(failed, ToolType.REPEATER));
 	}
+
+	@Test
+	public void doesNotRetryWhenRefreshReturnsIdenticalMaterial() {
+		SessionRegistry registry = new SessionRegistry();
+		registry.updateMaterial(OLD);
+		StubProvider provider = new StubProvider() {
+			@Override
+			public Optional<AuthMaterial> refreshAuthToken(HttpRequestResponse failed, AuthMaterial current) {
+				return Optional.of(OLD);
+			}
+
+			@Override
+			public Optional<AuthMaterial> refreshCsrfToken(HttpRequestResponse failed, AuthMaterial current) {
+				return Optional.of(OLD);
+			}
+		};
+		AuthRefreshCoordinator coordinator = new AuthRefreshCoordinator(registry, () -> provider, request -> {
+			throw new AssertionError("must not retry with unchanged material");
+		});
+		HttpRequestResponse failed = message("GET /protected HTTP/1.1", "HTTP/1.1 401 Unauthorized");
+		assertSame(failed.response(), coordinator.handleUnauthorized(failed, ToolType.REPEATER));
+	}
+
 }

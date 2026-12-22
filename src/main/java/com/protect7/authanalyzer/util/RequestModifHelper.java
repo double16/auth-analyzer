@@ -43,7 +43,8 @@ public class RequestModifHelper {
 	private static final int BURP_API_MAX_PARAM_LENGTH = 420;
 
 	public static List<String> getModifiedHeaders(List<String> currentHeaders, Session session) {
-		List<String> headers = currentHeaders;
+		// Work on a copy so the caller's list is never mutated as a side effect.
+		List<String> headers = new ArrayList<>(currentHeaders);
 		// Check for Parameter Replacement in Path
 		replaceParamInPath(headers, session);
 
@@ -57,8 +58,10 @@ public class RequestModifHelper {
 			while (iterator.hasNext()) {
 				String header = iterator.next();
 				for (String s : headersToRemoveSplit) {
-					if (header.split(":")[0].equals(s.split(":")[0])) {
+					String removeName = s.split(":", 2)[0].trim();
+					if (!removeName.isEmpty() && header.split(":", 2)[0].trim().equalsIgnoreCase(removeName)) {
 						iterator.remove();
+						break;
 					}
 				}
 			}
@@ -68,11 +71,14 @@ public class RequestModifHelper {
 		for (String headerToReplace : getHeaderToReplaceList(session)) {
 			int keyIndex = headerToReplace.indexOf(":");
 			if (keyIndex != -1) {
-				String headerKey = headerToReplace.substring(0, keyIndex + 1);
-				if (headerKey.equalsIgnoreCase("Cookie:")) {
+				String headerName = headerToReplace.substring(0, keyIndex).trim();
+				if (headerName.equalsIgnoreCase("Cookie")) {
 					cookieLines.add(headerToReplace);
-				} else {
-					headersByKey.computeIfAbsent(headerKey, key -> new ArrayList<>()).add(headerToReplace);
+				} else if (!headerName.isEmpty()) {
+					// Group case-insensitively: HTTP header names are case-insensitive,
+					// so "Authorization:" and "authorization:" are the same header.
+					headersByKey.computeIfAbsent(headerName.toLowerCase(Locale.ROOT), key -> new ArrayList<>())
+							.add(headerToReplace);
 				}
 			}
 		}
@@ -83,11 +89,12 @@ public class RequestModifHelper {
 		// in order, and any remaining lines are appended (a given key can occur more
 		// than once, e.g. multiple non-cookie headers)
 		for (Map.Entry<String, List<String>> entry : headersByKey.entrySet()) {
-			String headerKey = entry.getKey();
+			String headerName = entry.getKey();
 			List<String> lines = entry.getValue();
 			List<Integer> existingIndices = new ArrayList<>();
 			for (int i = 0; i < headers.size(); i++) {
-				if (headers.get(i).startsWith(headerKey)) {
+				int colonIndex = headers.get(i).indexOf(':');
+				if (colonIndex > 0 && headers.get(i).substring(0, colonIndex).trim().equalsIgnoreCase(headerName)) {
 					existingIndices.add(i);
 				}
 			}
@@ -351,10 +358,10 @@ public class RequestModifHelper {
 			for (Token token : session.getTokens()) {
 				if (headerToReplace.contains(token.getHeaderInsertionPointName())) {
 					int startIndex = headerToReplace.indexOf(token.getHeaderInsertionPointName());
-					int endIndex = headerToReplace.indexOf(Globals.INSERTION_POINT_IDENTIFIER,
-							startIndex + Globals.INSERTION_POINT_IDENTIFIER.length())
-							+ Globals.INSERTION_POINT_IDENTIFIER.length();
-					if (startIndex != -1 && token.getValue() != null) {
+					int closingIndex = headerToReplace.indexOf(Globals.INSERTION_POINT_IDENTIFIER,
+							startIndex + Globals.INSERTION_POINT_IDENTIFIER.length());
+					int endIndex = closingIndex == -1 ? -1 : closingIndex + Globals.INSERTION_POINT_IDENTIFIER.length();
+					if (startIndex != -1 && endIndex != -1 && token.getValue() != null) {
 						headerToReplace = headerToReplace.substring(0, startIndex) + token.getValue()
 								+ headerToReplace.substring(endIndex);
 					}
@@ -489,7 +496,7 @@ public class RequestModifHelper {
 					}
 					if (token.isRemove()) {
 						if (parameter.type() == HttpParameterType.JSON) {
-							modifiedRequest = getModifiedJsonRequest(request, token);
+							modifiedRequest = getModifiedJsonRequest(modifiedRequest, token);
 						} else if (parameter.type() == HttpParameterType.COOKIE) {
 							// Use custom cookie handler for removal to avoid any Burp API limitations
 							modifiedRequest = getModifiedCookieRequest(modifiedRequest, token);
@@ -499,7 +506,7 @@ public class RequestModifHelper {
 					} else if (token.getValue() != null) {
 						tokenPriority.setPriority(tokenPriority.getPriority() + 1);
 						if (parameter.type() == HttpParameterType.JSON) {
-							modifiedRequest = getModifiedJsonRequest(request, token);
+							modifiedRequest = getModifiedJsonRequest(modifiedRequest, token);
 						} else if (parameter.type() == HttpParameterType.COOKIE
 								&& token.getValue().length() > BURP_API_MAX_PARAM_LENGTH) {
 							// Use custom cookie handler for values longer than Burp API can handle

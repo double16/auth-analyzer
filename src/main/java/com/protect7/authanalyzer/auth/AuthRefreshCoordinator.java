@@ -59,17 +59,25 @@ public class AuthRefreshCoordinator {
 		try {
 			Optional<AuthMaterial> refreshedAuth = provider.refreshAuthToken(message, updated);
 			if (refreshedAuth.isPresent()) {
-				updated = AuthMaterial.merge(updated, refreshedAuth.get(),
+				AuthMaterial merged = AuthMaterial.merge(updated, refreshedAuth.get(),
 						provider.refreshPaths().isEmpty() ? null : provider.refreshPaths().get(0), null);
-				changed = true;
-				registry.updateMaterial(updated);
+				// A refresh that returns the material already in use changes nothing:
+				// retrying the identical request would just repeat the 401/403.
+				if (!merged.isSameMaterial(updated)) {
+					updated = merged;
+					changed = true;
+					registry.updateMaterial(updated);
+				}
 			}
 			Optional<AuthMaterial> refreshedCsrf = provider.refreshCsrfToken(message, updated);
 			if (refreshedCsrf.isPresent()) {
-				updated = AuthMaterial.merge(updated, refreshedCsrf.get(), null,
+				AuthMaterial merged = AuthMaterial.merge(updated, refreshedCsrf.get(), null,
 						provider.refreshPaths().size() > 1 ? provider.refreshPaths().get(1) : null);
-				changed = true;
-				registry.updateMaterial(updated);
+				if (!merged.isSameMaterial(updated)) {
+					updated = merged;
+					changed = true;
+					registry.updateMaterial(updated);
+				}
 			}
 		} catch (Exception e) {
 			return original;
