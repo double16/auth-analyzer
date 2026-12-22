@@ -10,8 +10,6 @@ import java.util.Optional;
 import java.util.function.Supplier;
 
 import burp.api.montoya.http.message.HttpRequestResponse;
-import burp.api.montoya.http.message.responses.HttpResponse;
-
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 
@@ -153,19 +151,24 @@ public class JythonAuthFlowProvider implements AuthFlowProvider {
 	}
 
 	@Override
-	public boolean isUnauthorized(HttpResponse response) {
-		if (response == null) {
+	public boolean isUnauthorized(HttpRequestResponse message) {
+		if (message == null || message.request() == null || message.response() == null) {
 			return false;
 		}
 		try {
-			String scriptResult = engine.callJson("is_unauthorized", String.valueOf(response.statusCode()));
+			String scriptResult = engine.callJson("is_unauthorized", JythonMessageCodec.requestJson(message.request()),
+					JythonMessageCodec.responseJson(message.response()));
 			if (scriptResult != null) {
 				return JythonMessageCodec.parseBoolean(scriptResult);
 			}
 		} catch (Exception ignored) {
 			// Fall through to the default 401/403 rule.
 		}
-		return response.statusCode() == 401 || response.statusCode() == 403;
+		try {
+			return message.response().statusCode() == 401 || message.response().statusCode() == 403;
+		} catch (Exception ignored) {
+			return false;
+		}
 	}
 
 	@Override

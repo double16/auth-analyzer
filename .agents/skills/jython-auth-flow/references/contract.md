@@ -37,16 +37,27 @@ Material: `{"username", "auth_token", "refresh_token"|null, "csrf_header"|null,
 - `refresh_csrf_token(request_json, response_json, current_json,
   credentials_json)` → material with updated CSRF (keep auth/refresh from
   `current_json`) or `None`.
-- `is_unauthorized(status)` → JSON boolean; default semantics 401/403.
+- `is_unauthorized(request_json, response_json)` → JSON boolean. Authoritative:
+  the host refreshes only when this returns `true` (fallback when the script
+  is absent or errors: `401`/`403`). The script may inspect the full
+  request/response, e.g. refresh on `401`, and on `403` only when the JWT in
+  the request has an `exp` at or before now.
 - `refresh_paths()` → JSON array of refresh endpoint paths (auth first, CSRF
   second). These are never rewritten or retried.
 - `login_credentials()` (optional) → `{"username", "password"}` or `None`.
   Host-supplied persisted credentials override these.
 
+In a refresh result, `refresh_token` is optional: include it when the refresh
+response rotates the refresh token (single-use tokens), omit it or return
+`null` to keep the current refresh token.
+
 ## Unauthorized handling (host-side)
 
-On any 401/403 from a refresh-capable flow: refresh auth, then CSRF (both,
-even if auth succeeds), merge into the registry, rebuild the original request
-with the new headers/cookies, and retry exactly once. Refresh endpoints are
-excluded; refresh/retry failure returns the original response. Never log token
-values or passwords.
+When `is_unauthorized` returns `true` for a refresh-capable flow: refresh auth,
+then CSRF, merge into the registry, rebuild the original request with the new
+headers/cookies, and retry exactly once. If the auth refresh fails or returns
+unchanged material, no CSRF refresh or retry is attempted. A request carrying a
+refresh token the registry has already rotated away from is rebuilt with the
+registry's current material and retried once, without re-sending the stale
+refresh token. Refresh endpoints are excluded; refresh/retry failure returns
+the original response. Never log token values or passwords.

@@ -10,11 +10,18 @@ import burp.api.montoya.http.message.requests.HttpRequest;
 import burp.api.montoya.http.message.responses.HttpResponse;
 
 /**
- * On an unauthorized (401/403) response from a flow that supports refresh:
- * refresh the auth token, then the CSRF token (both, in that order), store the
- * merged material, rebuild the original request with it and retry exactly once.
- * Refresh endpoints and non-refresh flows are left untouched, and any refresh
- * or retry failure returns the original response.
+ * On an unauthorized response (as decided by the flow's
+ * {@link AuthFlowProvider#isUnauthorized(HttpRequestResponse)}, which for
+ * Jython flows is the script's {@code is_unauthorized(request_json,
+ * response_json)}): refresh the auth token, then the CSRF token (both, in that
+ * order), store the merged material, rebuild the original request with it and
+ * retry exactly once. Refresh endpoints and non-refresh flows are left
+ * untouched, and any refresh or retry failure returns the original response. A
+ * request carrying a refresh token that the registry has already rotated away
+ * from is never refreshed with that stale (single-use) token: the original
+ * request is simply rebuilt with the registry's current material and retried
+ * once. A refresh result that omits the refresh token keeps the current one via
+ * {@link AuthMaterial#merge}; a returned one replaces it.
  */
 public class AuthRefreshCoordinator {
 
@@ -46,7 +53,7 @@ public class AuthRefreshCoordinator {
 		} catch (Exception e) {
 			return original;
 		}
-		if (provider == null || !provider.supportsRefresh() || !provider.isUnauthorized(original)
+		if (provider == null || !provider.supportsRefresh() || !provider.isUnauthorized(message)
 				|| isRefreshEndpoint(provider, message.request())) {
 			return original;
 		}
@@ -54,37 +61,41 @@ public class AuthRefreshCoordinator {
 		if (current.isEmpty() || registry.isDisabled(current.get().getUsername())) {
 			return original;
 		}
+		if (isStaleRefreshToken(provider, message, current.get())) {
+			return retryOnce(message, current.get(), original);
+		}
 		AuthMaterial updated = current.get();
-		boolean changed = false;
 		try {
 			Optional<AuthMaterial> refreshedAuth = provider.refreshAuthToken(message, updated);
-			if (refreshedAuth.isPresent()) {
-				AuthMaterial merged = AuthMaterial.merge(updated, refreshedAuth.get(),
-						provider.refreshPaths().isEmpty() ? null : provider.refreshPaths().get(0), null);
-				// A refresh that returns the material already in use changes nothing:
-				// retrying the identical request would just repeat the 401/403.
-				if (!merged.isSameMaterial(updated)) {
-					updated = merged;
-					changed = true;
-					registry.updateMaterial(updated);
-				}
+			if (refreshedAuth.isEmpty()) {
+				return original;
 			}
+			AuthMaterial mergedAuth = AuthMaterial.merge(updated, refreshedAuth.get(),
+					provider.refreshPaths().isEmpty() ? null : provider.refreshPaths().get(0), null);
+			// A refresh that returns the material already in use changes nothing:
+			// retrying the identical request would just repeat the failure, and
+			// the auth token was not actually refreshed, so do not try CSRF either.
+			if (mergedAuth.isSameMaterial(updated)) {
+				return original;
+			}
+			updated = mergedAuth;
+			registry.updateMaterial(updated);
 			Optional<AuthMaterial> refreshedCsrf = provider.refreshCsrfToken(message, updated);
 			if (refreshedCsrf.isPresent()) {
 				AuthMaterial merged = AuthMaterial.merge(updated, refreshedCsrf.get(), null,
 						provider.refreshPaths().size() > 1 ? provider.refreshPaths().get(1) : null);
 				if (!merged.isSameMaterial(updated)) {
 					updated = merged;
-					changed = true;
 					registry.updateMaterial(updated);
 				}
 			}
 		} catch (Exception e) {
 			return original;
 		}
-		if (!changed) {
-			return original;
-		}
+		return retryOnce(message, updated, original);
+	}
+
+	private HttpResponse retryOnce(HttpRequestResponse message, AuthMaterial updated, HttpResponse original) {
 		try {
 			HttpRequest rebuilt = AuthRequestRewriter.apply(message.request(), updated);
 			HttpRequestResponse retried = resender.send(rebuilt);
@@ -97,11 +108,30 @@ public class AuthRefreshCoordinator {
 		return original;
 	}
 
+	/**
+	 * True when the request carries a refresh token that differs from the resolved
+	 * (registry-preferred) material's refresh token: the stored token has already
+	 * been rotated, so the request's token is stale and single-use refresh tokens
+	 * must not be presented with it again.
+	 */
+	private boolean isStaleRefreshToken(AuthFlowProvider provider, HttpRequestResponse message, AuthMaterial current) {
+		try {
+			Optional<String> requestRefresh = provider.requestRefreshTokenValue(message);
+			Optional<String> currentRefresh = current.getRefreshToken();
+			return requestRefresh.isPresent() && currentRefresh.isPresent()
+					&& !requestRefresh.get().equals(currentRefresh.get());
+		} catch (Exception ignored) {
+			return false;
+		}
+	}
+
 	private Optional<AuthMaterial> resolveCurrent(AuthFlowProvider provider, HttpRequestResponse message) {
 		try {
 			Optional<AuthMaterial> extracted = provider.extractSession(message);
 			if (extracted.isPresent()) {
-				return extracted;
+				// Registry material is authoritative: it may already hold a
+				// rotated refresh token that the failed request does not.
+				return Optional.of(registry.get(extracted.get().getUsername()).orElseGet(() -> extracted.get()));
 			}
 		} catch (Exception ignored) {
 			// Fall through to refresh-token lookup.

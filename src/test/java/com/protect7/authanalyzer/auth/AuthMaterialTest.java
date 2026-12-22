@@ -74,6 +74,18 @@ public class AuthMaterialTest extends AbstractTest {
 	}
 
 	@Test
+	public void mergeKeepsBaseRefreshTokenWhenUpdateOmitsItAndReplacesItWhenPresent() {
+		AuthMaterial base = new AuthMaterial("alice", "old-auth", "old-csrf", "old-refresh", Instant.now());
+		AuthMaterial withoutRefresh = AuthMaterial.merge(base,
+				new AuthMaterial("alice", "new-auth", "new-csrf", null, Instant.now()));
+		assertEquals("new-auth", withoutRefresh.getAuthToken());
+		assertEquals("old-refresh", withoutRefresh.getRefreshToken().orElse(null));
+		AuthMaterial withRefresh = AuthMaterial.merge(base,
+				new AuthMaterial("alice", "new-auth", "new-csrf", "new-refresh", Instant.now()));
+		assertEquals("new-refresh", withRefresh.getRefreshToken().orElse(null));
+	}
+
+	@Test
 	public void legacyConstructorMapsLocations() {
 		AuthMaterial material = new AuthMaterial("alice", "token", "csrf", "refresh", Instant.now());
 		assertEquals("Authorization", material.getAuthLocatedToken().name());

@@ -1,12 +1,14 @@
 package com.protect7.authanalyzer.auth;
 
-import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.HashMap;
+import java.nio.file.Path;
 import java.util.Map;
 
 public class FakeAuthScriptEngine implements AuthScriptEngine {
 
 	public final Map<String, String> responses = new HashMap<>();
+	public final Map<String, String[]> lastArguments = new HashMap<>();
 	public boolean available = true;
 	public boolean loaded = false;
 	public String loadedFunction = null;
@@ -53,6 +55,8 @@ public class FakeAuthScriptEngine implements AuthScriptEngine {
 	public String callJson(String functionName, String... jsonArguments) {
 		callCount++;
 		loadedFunction = functionName;
+		lastArguments.put(functionName,
+				jsonArguments == null ? new String[0] : Arrays.copyOf(jsonArguments, jsonArguments.length));
 		return responses.get(functionName);
 	}
 

@@ -23,6 +23,11 @@ public class AuthRefreshCoordinatorTest extends AbstractTest {
 			LocatedToken.header("Authorization", "old-auth", true), LocatedToken.cookie("refreshToken", "old-refresh"),
 			LocatedToken.header("X-CSRF-Token", "old-csrf", false), null, null);
 
+	private static final AuthMaterial NEW = new AuthMaterial("alice",
+			LocatedToken.header("Authorization", "new-auth", true), LocatedToken.cookie("refreshToken", "new-refresh"),
+			LocatedToken.header("X-CSRF-Token", "new-csrf", false), LocatedToken.cookie("csrfToken", "new-csrf-cookie"),
+			null);
+
 	private static HttpRequestResponse message(String requestLine, String statusLine) {
 		HttpService service = HttpService.httpService("example.com", 443, true);
 		HttpRequest request = HttpRequest.httpRequest(service, requestLine
@@ -33,6 +38,7 @@ public class AuthRefreshCoordinatorTest extends AbstractTest {
 	private static class StubProvider implements AuthFlowProvider {
 		boolean refreshFails = false;
 		boolean refreshCalled = false;
+		boolean csrfCalled = false;
 
 		@Override
 		public String name() {
@@ -75,6 +81,7 @@ public class AuthRefreshCoordinatorTest extends AbstractTest {
 
 		@Override
 		public Optional<AuthMaterial> refreshCsrfToken(HttpRequestResponse failed, AuthMaterial current) {
+			csrfCalled = true;
 			return refreshFails
 					? Optional.empty()
 					: Optional.of(new AuthMaterial("alice", LocatedToken.header("Authorization", "new-auth", true),
@@ -208,6 +215,140 @@ public class AuthRefreshCoordinatorTest extends AbstractTest {
 		});
 		HttpRequestResponse failed = message("GET /protected HTTP/1.1", "HTTP/1.1 401 Unauthorized");
 		assertSame(failed.response(), coordinator.handleUnauthorized(failed, ToolType.REPEATER));
+	}
+
+	@Test
+	public void doesNotRefreshWhenProviderSaysNotUnauthorized() {
+		SessionRegistry registry = new SessionRegistry();
+		registry.updateMaterial(OLD);
+		StubProvider provider = new StubProvider() {
+			@Override
+			public boolean isUnauthorized(HttpRequestResponse message) {
+				return message != null && message.response() != null && message.response().statusCode() == 401;
+			}
+		};
+		AuthRefreshCoordinator coordinator = new AuthRefreshCoordinator(registry, () -> provider, request -> {
+			throw new AssertionError("must not retry when provider says not unauthorized");
+		});
+		HttpRequestResponse failed = message("GET /protected HTTP/1.1", "HTTP/1.1 403 Forbidden");
+		assertSame(failed.response(), coordinator.handleUnauthorized(failed, ToolType.REPEATER));
+		assertFalse(provider.refreshCalled);
+		assertFalse(provider.csrfCalled);
+	}
+
+	@Test
+	public void staleRefreshTokenRetriesWithRegistryWithoutRefreshing() {
+		SessionRegistry registry = new SessionRegistry();
+		registry.updateMaterial(NEW);
+		StubProvider provider = new StubProvider();
+		AtomicReference<HttpRequest> retried = new AtomicReference<>();
+		AuthRefreshCoordinator coordinator = new AuthRefreshCoordinator(registry, () -> provider, request -> {
+			retried.set(request);
+			return HttpRequestResponse.httpRequestResponse(request,
+					HttpResponse.httpResponse("HTTP/1.1 200 OK\r\n\r\n"));
+		});
+		HttpResponse result = coordinator
+				.handleUnauthorized(message("GET /protected HTTP/1.1", "HTTP/1.1 401 Unauthorized"), ToolType.REPEATER);
+		assertEquals(200, result.statusCode());
+		assertEquals("Bearer new-auth", retried.get().headerValue("Authorization"));
+		assertTrue(retried.get().headerValue("Cookie").contains("refreshToken=new-refresh"));
+		assertFalse(provider.refreshCalled);
+		assertFalse(provider.csrfCalled);
+	}
+
+	@Test
+	public void unchangedAuthRefreshSkipsCsrfAndRetry() {
+		SessionRegistry registry = new SessionRegistry();
+		registry.updateMaterial(OLD);
+		StubProvider provider = new StubProvider() {
+			@Override
+			public Optional<AuthMaterial> refreshAuthToken(HttpRequestResponse failed, AuthMaterial current) {
+				return Optional.of(OLD);
+			}
+		};
+		AuthRefreshCoordinator coordinator = new AuthRefreshCoordinator(registry, () -> provider, request -> {
+			throw new AssertionError("must not retry when auth refresh is unchanged");
+		});
+		HttpRequestResponse failed = message("GET /protected HTTP/1.1", "HTTP/1.1 401 Unauthorized");
+		assertSame(failed.response(), coordinator.handleUnauthorized(failed, ToolType.REPEATER));
+		assertFalse(provider.csrfCalled);
+	}
+
+	@Test
+	public void refreshWithoutNewRefreshTokenKeepsCurrentOne() {
+		SessionRegistry registry = new SessionRegistry();
+		registry.updateMaterial(OLD);
+		StubProvider provider = new StubProvider() {
+			@Override
+			public Optional<AuthMaterial> refreshAuthToken(HttpRequestResponse failed, AuthMaterial current) {
+				return Optional.of(new AuthMaterial("alice", LocatedToken.header("Authorization", "new-auth", true),
+						null, null, null, null));
+			}
+		};
+		AtomicReference<HttpRequest> retried = new AtomicReference<>();
+		AuthRefreshCoordinator coordinator = new AuthRefreshCoordinator(registry, () -> provider, request -> {
+			retried.set(request);
+			return HttpRequestResponse.httpRequestResponse(request,
+					HttpResponse.httpResponse("HTTP/1.1 200 OK\r\n\r\n"));
+		});
+		HttpResponse result = coordinator
+				.handleUnauthorized(message("GET /protected HTTP/1.1", "HTTP/1.1 401 Unauthorized"), ToolType.REPEATER);
+		assertEquals(200, result.statusCode());
+		assertEquals("Bearer new-auth", retried.get().headerValue("Authorization"));
+		assertTrue(retried.get().headerValue("Cookie").contains("refreshToken=old-refresh"));
+		assertEquals("old-refresh", registry.get("alice").get().getRefreshToken().orElse(null));
+	}
+
+	@Test
+	public void retryFailureReturnsOriginalResponse() {
+		SessionRegistry registry = new SessionRegistry();
+		registry.updateMaterial(OLD);
+		AuthRefreshCoordinator coordinator = new AuthRefreshCoordinator(registry, () -> new StubProvider(), request -> {
+			throw new RuntimeException("resend failed");
+		});
+		HttpRequestResponse failed = message("GET /protected HTTP/1.1", "HTTP/1.1 401 Unauthorized");
+		assertSame(failed.response(), coordinator.handleUnauthorized(failed, ToolType.REPEATER));
+	}
+
+	@Test
+	public void resolvesCurrentViaRefreshTokenWhenExtractionFails() {
+		SessionRegistry registry = new SessionRegistry();
+		registry.updateMaterial(OLD);
+		StubProvider provider = new StubProvider() {
+			@Override
+			public Optional<AuthMaterial> extractSession(HttpRequestResponse message) {
+				throw new RuntimeException("extraction failed");
+			}
+		};
+		AtomicReference<HttpRequest> retried = new AtomicReference<>();
+		AuthRefreshCoordinator coordinator = new AuthRefreshCoordinator(registry, () -> provider, request -> {
+			retried.set(request);
+			return HttpRequestResponse.httpRequestResponse(request,
+					HttpResponse.httpResponse("HTTP/1.1 200 OK\r\n\r\n"));
+		});
+		HttpResponse result = coordinator
+				.handleUnauthorized(message("GET /protected HTTP/1.1", "HTTP/1.1 401 Unauthorized"), ToolType.REPEATER);
+		assertEquals(200, result.statusCode());
+		assertEquals("Bearer new-auth", retried.get().headerValue("Authorization"));
+	}
+
+	@Test
+	public void staleCheckFailureFallsThroughToNormalRefresh() {
+		SessionRegistry registry = new SessionRegistry();
+		registry.updateMaterial(OLD);
+		StubProvider provider = new StubProvider() {
+			@Override
+			public Optional<String> requestRefreshTokenValue(HttpRequestResponse message) {
+				throw new RuntimeException("cookie parsing failed");
+			}
+		};
+		AuthRefreshCoordinator coordinator = new AuthRefreshCoordinator(registry, () -> provider,
+				request -> HttpRequestResponse.httpRequestResponse(request,
+						HttpResponse.httpResponse("HTTP/1.1 200 OK\r\n\r\n")));
+		HttpResponse result = coordinator
+				.handleUnauthorized(message("GET /protected HTTP/1.1", "HTTP/1.1 401 Unauthorized"), ToolType.REPEATER);
+		assertEquals(200, result.statusCode());
+		assertTrue(provider.refreshCalled);
 	}
 
 }

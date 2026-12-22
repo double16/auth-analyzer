@@ -1,4 +1,5 @@
 ## Features
+- Pass the full request/response to the Jython `is_unauthorized(request_json, response_json)` (authoritative; fallback 401/403 when absent or erroring), so scripts can refresh on `401` and on `403` only when the JWT has expired. Refresh results may optionally return a rotated refresh token, which replaces the stored one; omitting it keeps the current one.
 - Allow the auto-managed `unauth` and `invalid` Analyzer tabs to be edited by hand (all panel controls): the first edit freezes the tab against automatic regeneration and replay-time CSRF supplementing, manual edits are persisted and restored, and a **Revert to auto** button regenerates the tab from the current registry.
 - Add session-keeper tool checkboxes on the Sessions tab ("Keep session for tools:", default Repeater only): enabled tools get current auth/CSRF/refresh material injected before sending and a single refresh-and-retry on 401/403, and the "Auth Analyzer: keep session valid" session-handling action is registered for session-handling rules.
 - Add a Jython auth flow: the Sessions tab can load a user-supplied Jython file (via Burp's provided Jython runtime) that extracts auth/CSRF/refresh material and provides `refresh_auth_token` / `refresh_csrf_token` functions. On any 401/403, the flow refreshes auth then CSRF and retries the original request once (proxy and analyzer replay), excluding refresh endpoints.
@@ -15,6 +16,7 @@
 - Add PwnFox container session support: auto create/update sessions from `X-PwnFox-Color` headers (or Burp highlight fallback) with configurable headers to take over.
 
 ## Fixes
+- Fix the refresh coordinator re-sending an already-rotated (single-use) refresh token when the failed request carried a stale one: it now retries once with the registry's current material without refreshing. An auth refresh that fails or returns unchanged material no longer triggers a CSRF refresh or retry.
 - Fix the `unauth` and `invalid` tabs being non-editable before the first edit (the header fields accepted a cursor but not keystrokes); they are now typeable from the start, and the first edit freezes them as intended.
 - Cookies discovered for the auto-managed `unauth` tab are now listed under “Header(s) to Remove” instead of “Header(s) to Replace”, and `Cookie: <name>` lines in “Headers to Remove” now remove only the named cookie(s) (preserving unrelated cookies); a bare `Cookie:` line still removes the whole `Cookie` header.
 - Fix header replacement/removal matching case-sensitively (e.g. a lowercase `authorization:` request header was duplicated instead of replaced) and `getModifiedHeaders` mutating its caller's header list.

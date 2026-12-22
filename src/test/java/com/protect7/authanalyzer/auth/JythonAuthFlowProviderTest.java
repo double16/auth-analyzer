@@ -26,6 +26,13 @@ public class JythonAuthFlowProviderTest extends AbstractTest {
 				HttpResponse.httpResponse("HTTP/1.1 401 Unauthorized\r\n\r\n"));
 	}
 
+	private static HttpRequestResponse messageWithStatus(String statusLine) {
+		HttpService service = HttpService.httpService("example.com", 443, true);
+		HttpRequest request = HttpRequest.httpRequest(service,
+				"GET /protected HTTP/1.1\r\nHost: example.com\r\nAuthorization: Bearer old-auth\r\nCookie: refreshToken=old-refresh\r\n\r\n");
+		return HttpRequestResponse.httpRequestResponse(request, HttpResponse.httpResponse(statusLine + "\r\n\r\n"));
+	}
+
 	private static Path script() throws Exception {
 		Path file = Files.createTempFile("flow", ".py");
 		Files.writeString(file, "# fake\n");
@@ -37,7 +44,7 @@ public class JythonAuthFlowProviderTest extends AbstractTest {
 		JythonAuthFlowProvider provider = new JythonAuthFlowProvider(script(), new FakeAuthScriptEngine());
 		assertEquals("Fake", provider.name());
 		assertTrue(provider.supportsRefresh());
-		assertTrue(provider.isUnauthorized(message().response()));
+		assertTrue(provider.isUnauthorized(message()));
 		var session = provider.extractSession(message());
 		assertTrue(session.isPresent());
 		assertEquals("alice", session.get().getUsername());
@@ -81,5 +88,36 @@ public class JythonAuthFlowProviderTest extends AbstractTest {
 		assertFalse(provider.extractSession(message()).isPresent());
 		assertFalse(provider.refreshAuthToken(message(), null).isPresent());
 		assertFalse(provider.isUnauthorized(null));
+	}
+
+	@Test
+	public void isUnauthorizedPassesFullRequestAndResponseToScript() throws Exception {
+		FakeAuthScriptEngine engine = new FakeAuthScriptEngine();
+		JythonAuthFlowProvider provider = new JythonAuthFlowProvider(script(), engine);
+		assertTrue(provider.isUnauthorized(message()));
+		String[] arguments = engine.lastArguments.get("is_unauthorized");
+		assertEquals(2, arguments.length);
+		assertTrue(arguments[0].contains("GET /protected") || arguments[0].contains("Authorization"));
+		assertTrue(arguments[1].contains("401"));
+	}
+
+	@Test
+	public void isUnauthorizedScriptResultIsAuthoritative() throws Exception {
+		FakeAuthScriptEngine engine = new FakeAuthScriptEngine();
+		engine.responses.put("is_unauthorized", "false");
+		JythonAuthFlowProvider provider = new JythonAuthFlowProvider(script(), engine);
+		assertFalse(provider.isUnauthorized(message()));
+		engine.responses.put("is_unauthorized", "true");
+		assertTrue(provider.isUnauthorized(messageWithStatus("HTTP/1.1 200 OK")));
+	}
+
+	@Test
+	public void isUnauthorizedFallsBackToStatusWhenScriptReturnsNothing() throws Exception {
+		FakeAuthScriptEngine engine = new FakeAuthScriptEngine();
+		engine.responses.put("is_unauthorized", null);
+		JythonAuthFlowProvider provider = new JythonAuthFlowProvider(script(), engine);
+		assertTrue(provider.isUnauthorized(messageWithStatus("HTTP/1.1 401 Unauthorized")));
+		assertTrue(provider.isUnauthorized(messageWithStatus("HTTP/1.1 403 Forbidden")));
+		assertFalse(provider.isUnauthorized(messageWithStatus("HTTP/1.1 200 OK")));
 	}
 }

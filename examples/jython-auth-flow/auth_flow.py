@@ -15,6 +15,7 @@
 
 import base64
 import json
+import time
 
 
 def _json(obj):
@@ -86,6 +87,25 @@ def _jwt_username(token):
         return None
 
 
+def _jwt_exp(token):
+    try:
+        parts = token.split(".")
+        if len(parts) != 3:
+            return None
+        segment = parts[1]
+        segment += "=" * ((4 - len(segment) % 4) % 4)
+        payload = json.loads(base64.urlsafe_b64decode(segment.encode("ascii")))
+        value = payload.get("exp")
+        return value if isinstance(value, (int, float)) and not isinstance(value, bool) else None
+    except Exception:
+        return None
+
+
+def _jwt_expired(token):
+    exp = _jwt_exp(token)
+    return exp is not None and exp <= time.time()
+
+
 def _header_token(name, value, bearer=False):
     if not value:
         return None
@@ -145,9 +165,17 @@ def refresh_paths():
     return _json(["/api/auth/refresh", "/api/auth/csrf"])
 
 
-def is_unauthorized(status):
+def is_unauthorized(request_json, response_json):
     try:
-        return _json(int(status) in (401, 403))
+        response = _load(response_json)
+        status = int(response.get("status")) if isinstance(response, dict) else 0
+        if status == 401:
+            return _json(True)
+        if status == 403:
+            request = _load(request_json)
+            token = _auth_from_header(_headers(request)) if isinstance(request, dict) else None
+            return _json(bool(token) and _jwt_expired(token))
+        return _json(False)
     except Exception:
         return _json(False)
 
@@ -235,14 +263,17 @@ def refresh_auth_token(request_json, response_json, current_json, credentials_js
             username = _jwt_username(body["token"]) or current.get("username")
             if username:
                 set_cookies = _set_cookies(response)
-                return _json({
+                result = {
                     "username": username,
                     "auth_token": _header_token("Authorization", body["token"], True),
-                    "refresh_token": _cookie_token("refreshToken", set_cookies["refreshToken"])
-                    if "refreshToken" in set_cookies else None,
                     "csrf_header": None,
                     "csrf_cookie": None,
-                })
+                }
+                # Optional: only return a refresh token when the server
+                # rotated one; omitting the key keeps the current token.
+                if "refreshToken" in set_cookies:
+                    result["refresh_token"] = _cookie_token("refreshToken", set_cookies["refreshToken"])
+                return _json(result)
     credentials = _load(credentials_json) or {}
     if credentials.get("username") and credentials.get("password"):
         login = _base_request(request, "POST", "/api/auth/login")
@@ -256,7 +287,6 @@ def refresh_auth_token(request_json, response_json, current_json, credentials_js
                 return _json({
                     "username": username,
                     "auth_token": _header_token("Authorization", body["token"], True),
-                    "refresh_token": None,
                     "csrf_header": None,
                     "csrf_cookie": None,
                 })
@@ -276,7 +306,6 @@ def refresh_csrf_token(request_json, response_json, current_json, credentials_js
             return _json({
                 "username": current.get("username"),
                 "auth_token": current.get("auth_token"),
-                "refresh_token": current.get("refresh_token"),
                 "csrf_header": csrf_header,
                 "csrf_cookie": csrf_cookie,
             })

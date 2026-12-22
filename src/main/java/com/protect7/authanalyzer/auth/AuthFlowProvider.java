@@ -4,8 +4,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
-import burp.api.montoya.http.message.responses.HttpResponse;
-
 import burp.api.montoya.http.message.HttpRequestResponse;
 
 /**
@@ -55,11 +53,14 @@ public interface AuthFlowProvider {
 	}
 
 	/**
-	 * Whether the response status signals an unauthorized/forbidden response
-	 * (401/403).
+	 * Whether the failed request/response signals an unauthorized response (by
+	 * default a 401/403 status). Script-driven flows may inspect the full request
+	 * and response (e.g. a JWT {@code exp} claim) instead of relying on the status
+	 * code alone.
 	 */
-	default boolean isUnauthorized(HttpResponse response) {
-		return response != null && (response.statusCode() == 401 || response.statusCode() == 403);
+	default boolean isUnauthorized(HttpRequestResponse message) {
+		return message != null && message.response() != null
+				&& (message.response().statusCode() == 401 || message.response().statusCode() == 403);
 	}
 
 	/**
