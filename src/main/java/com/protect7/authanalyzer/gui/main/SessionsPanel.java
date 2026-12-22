@@ -30,6 +30,10 @@ import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTable;
 import javax.swing.JTextField;
+import javax.swing.JTextArea;
+import javax.swing.JSplitPane;
+import javax.swing.event.ListSelectionEvent;
+import javax.swing.event.ListSelectionListener;
 import javax.swing.Timer;
 import javax.swing.JCheckBox;
 import javax.swing.SwingConstants;
@@ -40,7 +44,15 @@ import javax.swing.table.DefaultTableModel;
 
 import burp.AuthAnalyzerExtension;
 import burp.api.montoya.core.ToolType;
+import burp.api.montoya.http.message.requests.HttpRequest;
+import burp.api.montoya.http.message.responses.HttpResponse;
+import burp.api.montoya.ui.editor.EditorOptions;
+import burp.api.montoya.ui.editor.HttpRequestEditor;
+import burp.api.montoya.ui.editor.HttpResponseEditor;
 import com.protect7.authanalyzer.auth.AffectedToolSettings;
+import com.protect7.authanalyzer.auth.ExchangeHistory;
+import com.protect7.authanalyzer.auth.ExchangeRecord;
+import com.protect7.authanalyzer.auth.RefreshSendContext;
 import com.protect7.authanalyzer.auth.AuthMaterial;
 import com.protect7.authanalyzer.auth.JwtExpiry;
 import com.protect7.authanalyzer.auth.JwtAuthFlowProvider;
@@ -78,6 +90,18 @@ public class SessionsPanel extends JPanel implements ThemeAware {
 	private final JLabel statusLabel;
 	private final Timer expiryTimer;
 	private String lastExpirySignature;
+	private final ExchangeHistory.Listener historyListener = this::refreshHistoryTable;
+	private DefaultTableModel historyModel;
+	private JTable historyTable;
+	private JLabel historyCountLabel;
+	private JTextArea historyReason;
+	private JPanel requestPane;
+	private JPanel responsePane;
+	private JScrollPane historyScroll;
+	private JSplitPane historySplit;
+	private JSplitPane mainSplit;
+	private long selectedHistoryId = -1;
+	private boolean updatingHistory = false;
 
 	/**
 	 * Column index of the "Enabled" checkbox column (right of the Baseline column).
@@ -255,15 +279,277 @@ public class SessionsPanel extends JPanel implements ThemeAware {
 		top.add(toolsPanel, BorderLayout.CENTER);
 		top.add(settingsPanel, BorderLayout.SOUTH);
 
-		add(top, BorderLayout.NORTH);
-		add(scrollPane, BorderLayout.CENTER);
-		add(statusLabel, BorderLayout.SOUTH);
+		JPanel sessionsPanel = new JPanel(new BorderLayout(5, 5));
+		sessionsPanel.add(top, BorderLayout.NORTH);
+		sessionsPanel.add(scrollPane, BorderLayout.CENTER);
+		sessionsPanel.add(statusLabel, BorderLayout.SOUTH);
+
+		JPanel historyPanel = buildHistoryPanel();
+
+		this.mainSplit = new JSplitPane(JSplitPane.VERTICAL_SPLIT, sessionsPanel, historyPanel);
+		this.mainSplit.setResizeWeight(0.55);
+		this.mainSplit.setOneTouchExpandable(true);
+		// Start high enough for the header/settings chrome plus about six
+		// session rows, so the user does not have to drag the split first.
+		this.mainSplit.setDividerLocation(380);
+		add(this.mainSplit, BorderLayout.CENTER);
+		SwingUtilities.invokeLater(() -> {
+			if (disposed) {
+				return;
+			}
+			if (this.mainSplit != null) {
+				this.mainSplit.setDividerLocation(380);
+			}
+			if (this.historySplit != null) {
+				this.historySplit.setDividerLocation(140);
+			}
+		});
 
 		registry.addListener(registryListener);
+		registry.getHistory().addListener(historyListener);
 		refreshTable();
+		refreshHistoryTable();
 		expiryTimer = new Timer(expiryCheckIntervalMillis, event -> refreshIfExpiryChanged());
 		expiryTimer.setRepeats(true);
 		expiryTimer.start();
+	}
+
+	/**
+	 * Bold heading label. Burp's look and feel disables HTML by default, so the
+	 * {@code html.disable} client property must be cleared for the markup to render
+	 * instead of showing as raw text (same as the other headings here).
+	 */
+	private static JLabel boldLabel(String text) {
+		JLabel label = new JLabel("<html><strong>" + text + "</strong></html>");
+		label.putClientProperty("html.disable", null);
+		return label;
+	}
+
+	/**
+	 * Builds the panel under the sessions table: history table, reason, split
+	 * editors.
+	 */
+	private JPanel buildHistoryPanel() {
+		JPanel historyPanel = new JPanel(new BorderLayout(5, 5));
+		JPanel toolbar = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 4));
+		toolbar.add(boldLabel("Related requests/responses"));
+		historyCountLabel = new JLabel("0 exchanges");
+		toolbar.add(historyCountLabel);
+		JButton clearHistoryButton = new JButton("Clear");
+		clearHistoryButton.setToolTipText("Clear the recorded exchanges shown here (sessions are kept).");
+		clearHistoryButton.addActionListener(e -> registry.getHistory().clear());
+		toolbar.add(clearHistoryButton);
+		historyPanel.add(toolbar, BorderLayout.NORTH);
+
+		String[] historyColumns = {"Time", "Username", "Kind", "Method", "Host", "Path", "Status", "Length"};
+		historyModel = new DefaultTableModel(historyColumns, 0) {
+			private static final long serialVersionUID = 1L;
+
+			@Override
+			public boolean isCellEditable(int row, int column) {
+				return false;
+			}
+		};
+		historyTable = new JTable(historyModel);
+		historyTable.setAutoCreateRowSorter(false);
+		historyTable.setSelectionMode(javax.swing.ListSelectionModel.SINGLE_SELECTION);
+		int[] historyColumnWidths = {140, 120, 150, 70, 140, -1, 60, 70};
+		for (int i = 0; i < historyColumnWidths.length; i++) {
+			if (historyColumnWidths[i] > 0) {
+				historyTable.getColumnModel().getColumn(i).setPreferredWidth(historyColumnWidths[i]);
+			}
+		}
+		historyTable.getSelectionModel().addListSelectionListener(this::onHistorySelection);
+		this.historyScroll = new JScrollPane(historyTable);
+		this.historyScroll.setBorder(null);
+		this.historyScroll.setMaximumSize(new java.awt.Dimension(Integer.MAX_VALUE, 160));
+
+		historyReason = new JTextArea(3, 40);
+		historyReason.setEditable(false);
+		historyReason.setLineWrap(true);
+		historyReason.setWrapStyleWord(true);
+		historyReason.setText("Select an exchange to see why it is shown here.");
+		JScrollPane reasonScroll = new JScrollPane(historyReason);
+		reasonScroll.setPreferredSize(new java.awt.Dimension(0, 64));
+		reasonScroll.setBorder(javax.swing.BorderFactory.createTitledBorder("Why this request is shown"));
+
+		requestPane = new JPanel(new BorderLayout());
+		requestPane.add(boldLabel("Request"), BorderLayout.NORTH);
+		requestPane.add(new JLabel("Select an exchange to view the request."), BorderLayout.CENTER);
+		responsePane = new JPanel(new BorderLayout());
+		responsePane.add(boldLabel("Response"), BorderLayout.NORTH);
+		responsePane.add(new JLabel("Select an exchange to view the response."), BorderLayout.CENTER);
+		JSplitPane editorSplit = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, requestPane, responsePane);
+		editorSplit.setResizeWeight(0.5);
+		editorSplit.setOneTouchExpandable(true);
+
+		JPanel bottom = new JPanel(new BorderLayout(5, 5));
+		bottom.setMinimumSize(new java.awt.Dimension(0, 160));
+		bottom.add(reasonScroll, BorderLayout.NORTH);
+		bottom.add(editorSplit, BorderLayout.CENTER);
+
+		// Bound the history table to a short strip so the reason line and the
+		// Request/Response split get most of the height instead of the table.
+		this.historySplit = new JSplitPane(JSplitPane.VERTICAL_SPLIT, this.historyScroll, bottom);
+		this.historySplit.setResizeWeight(0.35);
+		this.historySplit.setDividerLocation(140);
+		this.historySplit.setOneTouchExpandable(true);
+		historyPanel.add(this.historySplit, BorderLayout.CENTER);
+		return historyPanel;
+	}
+
+	JTable historyTable() {
+		return historyTable;
+	}
+
+	JTextArea historyReasonArea() {
+		return historyReason;
+	}
+
+	JSplitPane historySplit() {
+		return historySplit;
+	}
+
+	JSplitPane mainSplit() {
+		return mainSplit;
+	}
+
+	JScrollPane historyScroll() {
+		return historyScroll;
+	}
+
+	private void onHistorySelection(ListSelectionEvent event) {
+		if (updatingHistory || event.getValueIsAdjusting()) {
+			return;
+		}
+		int viewRow = historyTable.getSelectedRow();
+		if (viewRow < 0) {
+			selectedHistoryId = -1;
+			clearHistoryDetail();
+			return;
+		}
+		List<ExchangeRecord> snapshot = registry.getHistory().snapshot();
+		if (viewRow >= snapshot.size()) {
+			return;
+		}
+		showHistoryRecord(snapshot.get(viewRow));
+	}
+
+	/**
+	 * Rebuilds the history table on the EDT, preserving the selected record by id.
+	 */
+	public void refreshHistoryTable() {
+		if (disposed) {
+			return;
+		}
+		if (SwingUtilities.isEventDispatchThread()) {
+			updateHistoryTable();
+		} else {
+			SwingUtilities.invokeLater(() -> {
+				if (!disposed) {
+					updateHistoryTable();
+				}
+			});
+		}
+	}
+
+	private void updateHistoryTable() {
+		List<ExchangeRecord> snapshot = registry.getHistory().snapshot();
+		updatingHistory = true;
+		try {
+			historyModel.setRowCount(0);
+			for (ExchangeRecord record : snapshot) {
+				historyModel.addRow(historyRow(record));
+			}
+			historyCountLabel.setText(snapshot.size() + (snapshot.size() == 1 ? " exchange" : " exchanges"));
+			int restoreRow = -1;
+			for (int i = 0; i < snapshot.size(); i++) {
+				if (snapshot.get(i).id() == selectedHistoryId) {
+					restoreRow = i;
+					break;
+				}
+			}
+			if (restoreRow >= 0) {
+				historyTable.setRowSelectionInterval(restoreRow, restoreRow);
+			} else {
+				selectedHistoryId = -1;
+				historyTable.clearSelection();
+				clearHistoryDetail();
+			}
+		} finally {
+			updatingHistory = false;
+		}
+	}
+
+	private Object[] historyRow(ExchangeRecord record) {
+		HttpRequest request = record.request();
+		HttpResponse response = record.response();
+		return new Object[]{formatTime(record.capturedAt()), record.username(), record.kind().label(),
+				safe(() -> request.method()),
+				safe(() -> request.httpService() == null ? null : request.httpService().host()),
+				safe(() -> request.pathWithoutQuery()), response == null ? "—" : String.valueOf(response.statusCode()),
+				response == null ? "—" : safe(() -> String.valueOf(response.toByteArray().getBytes().length))};
+	}
+
+	private static String safe(java.util.function.Supplier<String> supplier) {
+		try {
+			String value = supplier.get();
+			return value == null || value.isBlank() ? "—" : value;
+		} catch (Exception e) {
+			return "—";
+		}
+	}
+
+	private void showHistoryRecord(ExchangeRecord record) {
+		selectedHistoryId = record.id();
+		historyReason.setText(record.reason());
+		if (AuthAnalyzerExtension.api == null) {
+			setPanePlaceholder(requestPane, "Request", "No Burp UI available.");
+			setPanePlaceholder(responsePane, "Response", "No Burp UI available.");
+			return;
+		}
+		try {
+			HttpRequestEditor requestEditor = AuthAnalyzerExtension.api.userInterface()
+					.createHttpRequestEditor(EditorOptions.READ_ONLY);
+			requestEditor.setRequest(record.request());
+			requestPane.removeAll();
+			requestPane.add(boldLabel("Request"), BorderLayout.NORTH);
+			requestPane.add(requestEditor.uiComponent(), BorderLayout.CENTER);
+			requestPane.revalidate();
+			requestPane.repaint();
+		} catch (Exception e) {
+			setPanePlaceholder(requestPane, "Request", "Request editor unavailable.");
+		}
+		if (record.response() == null) {
+			setPanePlaceholder(responsePane, "Response", "No response captured for this exchange.");
+			return;
+		}
+		try {
+			HttpResponseEditor responseEditor = AuthAnalyzerExtension.api.userInterface()
+					.createHttpResponseEditor(EditorOptions.READ_ONLY);
+			responseEditor.setResponse(record.response());
+			responsePane.removeAll();
+			responsePane.add(boldLabel("Response"), BorderLayout.NORTH);
+			responsePane.add(responseEditor.uiComponent(), BorderLayout.CENTER);
+			responsePane.revalidate();
+			responsePane.repaint();
+		} catch (Exception e) {
+			setPanePlaceholder(responsePane, "Response", "Response editor unavailable.");
+		}
+	}
+
+	private void clearHistoryDetail() {
+		historyReason.setText("Select an exchange to see why it is shown here.");
+		setPanePlaceholder(requestPane, "Request", "Select an exchange to view the request.");
+		setPanePlaceholder(responsePane, "Response", "Select an exchange to view the response.");
+	}
+
+	private static void setPanePlaceholder(JPanel pane, String title, String text) {
+		pane.removeAll();
+		pane.add(boldLabel(title), BorderLayout.NORTH);
+		pane.add(new JLabel(text), BorderLayout.CENTER);
+		pane.revalidate();
+		pane.repaint();
 	}
 
 	JCheckBox toolCheckBox(ToolType tool) {
@@ -310,6 +596,7 @@ public class SessionsPanel extends JPanel implements ThemeAware {
 			expiryTimer.stop();
 		}
 		registry.removeListener(registryListener);
+		registry.getHistory().removeListener(historyListener);
 	}
 
 	private void onAuthFlowChanged() {
@@ -361,7 +648,19 @@ public class SessionsPanel extends JPanel implements ThemeAware {
 			};
 			HttpSender sender = AuthAnalyzerExtension.api == null
 					? null
-					: new MontoyaHttpSender(AuthAnalyzerExtension.api);
+					: new MontoyaHttpSender(AuthAnalyzerExtension.api, sent -> {
+						RefreshSendContext.current()
+								.ifPresent(
+										context -> registry.getHistory()
+												.record(context.kind(), ExchangeRecord.Source.SCRIPT_SEND,
+														context.username(),
+														"Request made by the Jython flow while refreshing the "
+																+ (context.kind() == ExchangeRecord.Kind.AUTH_REFRESH
+																		? "auth token"
+																		: "CSRF token")
+																+ " for " + context.username() + ".",
+														sent));
+					});
 			registry.setProvider(new JythonAuthFlowProvider(path, new ReflectedJythonEngine(), sender, persisted));
 		} catch (Exception e) {
 			showJythonError("Could not load Jython flow (" + e.getMessage() + "). Falling back to the JWT flow.");

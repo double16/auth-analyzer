@@ -72,6 +72,10 @@ The Sessions tab keeps an up-to-date registry of the auth sessions discovered fr
 
 The Sessions tab has **Keep session for tools:** checkboxes for Proxy, Repeater, Scanner, Intruder and Sequencer (default: Repeater only on; the choice is persisted). For checked tools, requests about to be sent are rewritten with the current auth/CSRF/refresh material for the session resolved from the request itself (refresh endpoints and disabled sessions are never rewritten), and a response the auth flow considers unauthorized (for Jython flows, the script's `is_unauthorized(request_json, response_json)`; by default 401/403) triggers the existing auth-then-CSRF refresh and a single retry. Unchecked tools are left untouched. A Montoya session-handling action, **Auth Analyzer: keep session valid**, is also registered for use in session-handling rules; it injects the same material into the base request when the rule runs.
 
+### Related requests/responses
+
+Below the sessions table, a **Related requests/responses** list shows (newest first, for all sessions) the exchanges that supplied auth material from proxy traffic and the requests the extension itself made to refresh auth/CSRF material, including the single retry after a refresh. The table uses Proxy-style columns (time, username, kind, method, host, path, status, length). Selecting a row shows, underneath the table, a short explanation of why the exchange is listed, and underneath that a split view with the Request and Response visible side by side (read-only). The history is kept in memory only, bounded to the newest 100 exchanges, and can be cleared with its **Clear** button; **Clear all** on the sessions table clears it too.
+
 ### What is extracted
 Every request/response that is watched by the proxy is inspected with the currently configured auth flow. A usable session is:
 

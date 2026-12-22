@@ -185,6 +185,10 @@ public class JythonAuthFlowProvider implements AuthFlowProvider {
 		if (failed == null || current == null) {
 			return Optional.empty();
 		}
+		ExchangeRecord.Kind kind = "refresh_auth_token".equals(function)
+				? ExchangeRecord.Kind.AUTH_REFRESH
+				: ExchangeRecord.Kind.CSRF_REFRESH;
+		RefreshSendContext.set(current.getUsername(), kind);
 		try {
 			String result = engine.callJson(function, JythonMessageCodec.requestJson(failed.request()),
 					JythonMessageCodec.responseJson(failed.response()), JythonMessageCodec.materialJson(current),
@@ -192,6 +196,8 @@ public class JythonAuthFlowProvider implements AuthFlowProvider {
 			return JythonMessageCodec.parseMaterial(result);
 		} catch (Exception e) {
 			return Optional.empty();
+		} finally {
+			RefreshSendContext.clear();
 		}
 	}
 

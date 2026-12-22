@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Collections;
+import java.util.Objects;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
@@ -69,12 +70,19 @@ public class SessionRegistry {
 	private static final int PENDING_MAX_ENTRIES = 64;
 	private final Map<String, ResponseAuthUpdate> pendingByRefreshToken = Collections
 			.synchronizedMap(new LinkedHashMap<>());
+	/** Bounded history of exchanges that supplied or refreshed auth material. */
+	private final ExchangeHistory history = new ExchangeHistory();
 
 	public SessionRegistry() {
 	}
 
 	public AuthFlowProvider getProvider() {
 		return provider;
+	}
+
+	/** History of exchanges shown under the sessions table. */
+	public ExchangeHistory getHistory() {
+		return history;
 	}
 
 	public void setProvider(AuthFlowProvider provider) {
@@ -254,12 +262,60 @@ public class SessionRegistry {
 			}
 			return;
 		}
+		recordProvidedMaterial(message, candidate, existing);
 		sessions.put(candidate.getUsername(), candidate);
 		if (isNewSession && !sessionOrder.contains(candidate.getUsername())) {
 			sessionOrder.add(candidate.getUsername());
 		}
 		ensureBaselineDefault();
 		notifyListeners();
+	}
+
+	/**
+	 * Records a proxy-observed exchange that created a session or changed its
+	 * auth/CSRF/refresh material. Unchanged repeats never reach here (the
+	 * {@code isSameMaterial} early return above), so the history is not flooded.
+	 */
+	private void recordProvidedMaterial(HttpRequestResponse message, AuthMaterial candidate, AuthMaterial existing) {
+		if (message == null || message.request() == null) {
+			return;
+		}
+		List<String> changed = new ArrayList<>();
+		if (existing == null) {
+			changed.add("auth token");
+			if (candidate.getCsrfHeaderToken().isPresent()) {
+				changed.add("CSRF header token");
+			}
+			if (candidate.getCsrfCookieToken().isPresent()) {
+				changed.add("CSRF cookie token");
+			}
+			if (candidate.getRefreshToken().isPresent()) {
+				changed.add("refresh token");
+			}
+			history.record(ExchangeRecord.Kind.PROVIDED_AUTH_MATERIAL, ExchangeRecord.Source.PROXY_OBSERVED,
+					candidate.getUsername(), "New session for " + candidate.getUsername()
+							+ ": this request provided the " + String.join(", ", changed) + ".",
+					message);
+		} else {
+			if (!existing.getAuthToken().equals(candidate.getAuthToken())) {
+				changed.add("auth token");
+			}
+			if (!Objects.equals(existing.getCsrfHeaderToken(), candidate.getCsrfHeaderToken())) {
+				changed.add("CSRF header token");
+			}
+			if (!Objects.equals(existing.getCsrfCookieToken(), candidate.getCsrfCookieToken())) {
+				changed.add("CSRF cookie token");
+			}
+			if (!Objects.equals(existing.getRefreshLocatedToken(), candidate.getRefreshLocatedToken())) {
+				changed.add("refresh token");
+			}
+			if (!changed.isEmpty()) {
+				history.record(ExchangeRecord.Kind.PROVIDED_AUTH_MATERIAL, ExchangeRecord.Source.PROXY_OBSERVED,
+						candidate.getUsername(), "This request changed the " + String.join(" and ", changed) + " for "
+								+ candidate.getUsername() + ".",
+						message);
+			}
+		}
 	}
 
 	private void stashPending(String refreshTokenValue, ResponseAuthUpdate update) {
@@ -307,7 +363,7 @@ public class SessionRegistry {
 
 	/** Clears every session. Fires listeners only if anything was cleared. */
 	public void clear() {
-		if (sessions.isEmpty() && baselineUsername == null) {
+		if (sessions.isEmpty() && baselineUsername == null && history.size() == 0) {
 			return;
 		}
 		sessions.clear();
@@ -315,6 +371,7 @@ public class SessionRegistry {
 		disabledUsernames.clear();
 		pendingByRefreshToken.clear();
 		baselineUsername = null;
+		history.clear();
 		notifyListeners();
 	}
 

@@ -28,15 +28,22 @@ public class AuthRefreshCoordinator {
 	private final SessionRegistry registry;
 	private final Supplier<AuthFlowProvider> providerSupplier;
 	private final RequestResender resender;
+	private final ExchangeHistory history;
 
 	public AuthRefreshCoordinator(SessionRegistry registry, Supplier<AuthFlowProvider> providerSupplier,
 			RequestResender resender) {
+		this(registry, providerSupplier, resender, null);
+	}
+
+	public AuthRefreshCoordinator(SessionRegistry registry, Supplier<AuthFlowProvider> providerSupplier,
+			RequestResender resender, ExchangeHistory history) {
 		if (registry == null || providerSupplier == null || resender == null) {
 			throw new IllegalArgumentException("Registry, provider supplier and resender must not be null");
 		}
 		this.registry = registry;
 		this.providerSupplier = providerSupplier;
 		this.resender = resender;
+		this.history = history;
 	}
 
 	public HttpResponse handleUnauthorized(HttpRequestResponse message, ToolType toolType) {
@@ -100,12 +107,28 @@ public class AuthRefreshCoordinator {
 			HttpRequest rebuilt = AuthRequestRewriter.apply(message.request(), updated);
 			HttpRequestResponse retried = resender.send(rebuilt);
 			if (retried != null && retried.response() != null) {
+				recordRetry(updated, original, retried);
 				return retried.response();
 			}
 		} catch (Exception e) {
 			return original;
 		}
 		return original;
+	}
+
+	private void recordRetry(AuthMaterial updated, HttpResponse original, HttpRequestResponse retried) {
+		if (history == null) {
+			return;
+		}
+		try {
+			history.record(ExchangeRecord.Kind.RETRY, ExchangeRecord.Source.COORDINATOR_RETRY, updated.getUsername(),
+					"Retry of the original request for " + updated.getUsername()
+							+ " with the registry's current auth/CSRF material (original response was "
+							+ (original == null ? "unknown" : original.statusCode()) + ").",
+					retried);
+		} catch (Exception ignored) {
+			// Recording is best-effort and must never break the retry.
+		}
 	}
 
 	/**

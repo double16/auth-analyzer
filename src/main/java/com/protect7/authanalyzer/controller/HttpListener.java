@@ -27,7 +27,8 @@ public class HttpListener implements HttpHandler, ProxyRequestHandler {
 	private final PwnFoxController pwnFoxController = new PwnFoxController();
 	private final SessionRegistry registry = SessionRegistry.getInstance();
 	private final AuthRefreshCoordinator refreshCoordinator = new AuthRefreshCoordinator(registry,
-			registry::getProvider, request -> AuthAnalyzerExtension.api.http().sendRequest(request));
+			registry::getProvider, request -> AuthAnalyzerExtension.api.http().sendRequest(request),
+			registry.getHistory());
 
 	@Override
 	public RequestToBeSentAction handleHttpRequestToBeSent(HttpRequestToBeSent request) {

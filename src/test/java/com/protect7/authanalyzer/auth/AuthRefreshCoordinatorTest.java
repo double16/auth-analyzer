@@ -351,4 +351,34 @@ public class AuthRefreshCoordinatorTest extends AbstractTest {
 		assertTrue(provider.refreshCalled);
 	}
 
+	@Test
+	public void retryRecordsHistoryEntryWhenHistoryWired() {
+		ExchangeHistory history = new ExchangeHistory();
+		SessionRegistry registry = new SessionRegistry();
+		registry.updateMaterial(OLD);
+		AuthRefreshCoordinator coordinator = new AuthRefreshCoordinator(registry, () -> new StubProvider(),
+				request -> HttpRequestResponse.httpRequestResponse(request,
+						HttpResponse.httpResponse("HTTP/1.1 200 OK\r\n\r\n")),
+				history);
+		coordinator.handleUnauthorized(message("GET /protected HTTP/1.1", "HTTP/1.1 401 Unauthorized"),
+				ToolType.REPEATER);
+
+		assertEquals(1, history.size());
+		assertEquals(ExchangeRecord.Kind.RETRY, history.snapshot().get(0).kind());
+		assertEquals("alice", history.snapshot().get(0).username());
+		assertTrue(history.snapshot().get(0).reason().contains("401"));
+	}
+
+	@Test
+	public void noRetryRecordsNoHistory() {
+		ExchangeHistory history = new ExchangeHistory();
+		SessionRegistry registry = new SessionRegistry();
+		registry.updateMaterial(OLD);
+		AuthRefreshCoordinator coordinator = new AuthRefreshCoordinator(registry, () -> new StubProvider(),
+				request -> HttpRequestResponse.httpRequestResponse(request,
+						HttpResponse.httpResponse("HTTP/1.1 200 OK\r\n\r\n")),
+				history);
+		coordinator.handleUnauthorized(message("GET /protected HTTP/1.1", "HTTP/1.1 200 OK"), ToolType.REPEATER);
+		assertEquals(0, history.size());
+	}
 }

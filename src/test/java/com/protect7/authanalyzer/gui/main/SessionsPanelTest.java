@@ -511,4 +511,86 @@ public class SessionsPanelTest extends AbstractTest {
 			AffectedToolSettings.setEnabled(ToolType.SCANNER, false);
 		}
 	}
+
+	@Test
+	public void historyTableShowsProvidedMaterialExchanges() throws Exception {
+		registry.processMessage(messageWith(jwt("{\"username\":\"alice\"}")));
+		registry.processMessage(messageWith(jwt("{\"username\":\"alice\",\"x\":2}")));
+		flushEvents();
+
+		javax.swing.table.DefaultTableModel model = (javax.swing.table.DefaultTableModel) panel.historyTable()
+				.getModel();
+		assertEquals(2, model.getRowCount());
+		assertEquals("alice", model.getValueAt(0, 1));
+		assertEquals("Provided auth material", model.getValueAt(0, 2));
+		assertEquals("GET", model.getValueAt(0, 3));
+		assertEquals("example.com", model.getValueAt(0, 4));
+		assertEquals("/protected", model.getValueAt(0, 5));
+		assertEquals("200", model.getValueAt(0, 6));
+	}
+
+	@Test
+	public void selectingHistoryRowShowsReasonAndEditors() throws Exception {
+		registry.processMessage(messageWith(jwt("{\"username\":\"alice\"}")));
+		flushEvents();
+
+		javax.swing.SwingUtilities.invokeAndWait(() -> panel.historyTable().setRowSelectionInterval(0, 0));
+		flushEvents();
+
+		assertTrue(panel.historyReasonArea().getText().contains("New session for alice"));
+		StubMontoyaApi stub = (StubMontoyaApi) AuthAnalyzerExtension.api;
+		assertNotNull(stub.lastHttpRequestEditor);
+		assertNotNull(stub.lastHttpRequestEditor.getRequest());
+		assertNotNull(stub.lastHttpResponseEditor);
+		assertEquals(200, stub.lastHttpResponseEditor.getResponse().statusCode());
+	}
+
+	@Test
+	public void historyTableEmptyInitially() {
+		assertEquals(0, ((DefaultTableModel) panel.historyTable().getModel()).getRowCount());
+	}
+
+	@Test
+	public void htmlHeadingsReEnableHtmlRendering() {
+		int[] htmlLabels = {0};
+		collectHtmlLabels(panel, htmlLabels);
+		assertTrue("expected HTML headings in the panel", htmlLabels[0] >= 3);
+	}
+
+	private static void collectHtmlLabels(java.awt.Container container, int[] count) {
+		for (java.awt.Component component : container.getComponents()) {
+			if (component instanceof javax.swing.JLabel label && label.getText() != null
+					&& label.getText().startsWith("<html>")) {
+				assertEquals("HTML label must clear html.disable: " + label.getText(), null,
+						label.getClientProperty("html.disable"));
+				count[0]++;
+			}
+			if (component instanceof java.awt.Container child) {
+				collectHtmlLabels(child, count);
+			}
+		}
+	}
+
+	@Test
+	public void historyTableHasBoundedColumnWidths() {
+		javax.swing.table.TableColumnModel columns = panel.historyTable().getColumnModel();
+		assertEquals(140, columns.getColumn(0).getPreferredWidth());
+		assertEquals(70, columns.getColumn(3).getPreferredWidth());
+		assertEquals(60, columns.getColumn(6).getPreferredWidth());
+		assertEquals(70, columns.getColumn(7).getPreferredWidth());
+	}
+
+	@Test
+	public void historyTableIsBoundedAboveReasonAndEditors() {
+		assertNotNull(panel.historySplit());
+		assertEquals(0.35, panel.historySplit().getResizeWeight(), 0.001);
+		assertEquals(140, panel.historySplit().getDividerLocation());
+		assertEquals(160, panel.historyScroll().getMaximumSize().height);
+	}
+
+	@Test
+	public void mainSplitStartsHighEnoughForSixSessions() {
+		assertNotNull(panel.mainSplit());
+		assertEquals(380, panel.mainSplit().getDividerLocation());
+	}
 }

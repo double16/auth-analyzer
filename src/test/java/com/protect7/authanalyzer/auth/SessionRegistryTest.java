@@ -618,4 +618,32 @@ public class SessionRegistryTest extends AbstractTest {
 				buildMessageWithRefreshCookie(jwt("{\"username\":\"alice\"}"), jwt("{\"id\":\"r1\"}"), "/protected"));
 		assertFalse(registry.get("alice").orElseThrow().getCsrfToken().isPresent());
 	}
+
+	@Test
+	public void processMessageRecordsNewSessionAndChangesButNotUnchangedRepeats() {
+		String token1 = jwt("{\"username\":\"alice\"}");
+		String token2 = jwt("{\"username\":\"alice\",\"x\":2}");
+		registry.processMessage(buildMessage(token1, "csrf-1"));
+		registry.processMessage(buildMessage(token1, "csrf-1"));
+		registry.processMessage(buildMessage(token2, "csrf-2"));
+
+		assertEquals(2, registry.getHistory().size());
+		assertEquals(ExchangeRecord.Kind.PROVIDED_AUTH_MATERIAL, registry.getHistory().snapshot().get(0).kind());
+		assertTrue(registry.getHistory().snapshot().get(0).reason().contains("CSRF"));
+		assertTrue(registry.getHistory().snapshot().get(1).reason().contains("New session"));
+	}
+
+	@Test
+	public void processMessageWithUnusableMaterialRecordsNothing() {
+		registry.processMessage(buildMessage("not-a-jwt", null));
+		assertEquals(0, registry.getHistory().size());
+	}
+
+	@Test
+	public void clearAlsoClearsHistory() {
+		registry.processMessage(buildMessage(jwt("{\"username\":\"alice\"}"), "csrf-1"));
+		assertEquals(1, registry.getHistory().size());
+		registry.clear();
+		assertEquals(0, registry.getHistory().size());
+	}
 }

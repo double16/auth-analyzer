@@ -1,5 +1,7 @@
 package com.protect7.authanalyzer.auth;
 
+import java.util.function.Consumer;
+
 import burp.api.montoya.MontoyaApi;
 import burp.api.montoya.http.message.HttpRequestResponse;
 import burp.api.montoya.http.message.requests.HttpRequest;
@@ -12,9 +14,15 @@ import burp.api.montoya.http.message.responses.HttpResponse;
 public class MontoyaHttpSender implements HttpSender {
 
 	private final MontoyaApi api;
+	private final Consumer<HttpRequestResponse> recordingHook;
 
 	public MontoyaHttpSender(MontoyaApi api) {
+		this(api, null);
+	}
+
+	public MontoyaHttpSender(MontoyaApi api, Consumer<HttpRequestResponse> recordingHook) {
 		this.api = api;
+		this.recordingHook = recordingHook;
 	}
 
 	@Override
@@ -28,10 +36,23 @@ public class MontoyaHttpSender implements HttpSender {
 			if (sent == null || sent.response() == null) {
 				return null;
 			}
+			notifyRecordingHook(sent);
 			HttpResponse response = sent.response();
 			return JythonMessageCodec.responseJson(response);
 		} catch (Exception e) {
 			return null;
+		}
+	}
+
+	/** Invokes the recording hook, if any, without ever breaking the send. */
+	private void notifyRecordingHook(HttpRequestResponse sent) {
+		if (recordingHook == null) {
+			return;
+		}
+		try {
+			recordingHook.accept(sent);
+		} catch (Exception ignored) {
+			// Recording is best-effort and must never break the script send.
 		}
 	}
 }

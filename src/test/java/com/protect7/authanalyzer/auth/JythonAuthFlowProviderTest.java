@@ -120,4 +120,14 @@ public class JythonAuthFlowProviderTest extends AbstractTest {
 		assertTrue(provider.isUnauthorized(messageWithStatus("HTTP/1.1 403 Forbidden")));
 		assertFalse(provider.isUnauthorized(messageWithStatus("HTTP/1.1 200 OK")));
 	}
+
+	@Test
+	public void refreshClearsSendContextAfterwards() throws Exception {
+		JythonAuthFlowProvider provider = new JythonAuthFlowProvider(script(), new FakeAuthScriptEngine());
+		var session = provider.extractSession(message());
+		assertTrue(provider.refreshAuthToken(message(), session.get()).isPresent());
+		assertFalse(RefreshSendContext.current().isPresent());
+		assertTrue(provider.refreshCsrfToken(message(), session.get()).isPresent());
+		assertFalse(RefreshSendContext.current().isPresent());
+	}
 }
