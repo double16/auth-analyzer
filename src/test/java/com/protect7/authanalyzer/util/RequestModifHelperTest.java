@@ -1380,6 +1380,44 @@ public class RequestModifHelperTest extends AbstractTest {
 	}
 
 	@Test
+	public void manualUnauthSkipsReplayTimeCsrfAdjustment() {
+		Session session = makeSession("unauth", new ArrayList<>(), new ArrayList<>());
+		session.setRemoveHeaders(true);
+		session.setHeadersToRemove("Authorization:\nCookie: refreshToken");
+		session.setManualOverride(true);
+
+		List<String> lines = new ArrayList<>();
+		lines.add("GET / HTTP/1.1");
+		lines.add("Authorization: Bearer token");
+		lines.add("X-Secret-CSRF: secret");
+		lines.add("Cookie: session=keep; XSRF_TOKEN=secret; refreshToken=old; theme=dark");
+
+		List<String> modified = RequestModifHelper.getModifiedHeaders(lines, session);
+		// Only the configured headers are removed; unseen CSRF entries stay untouched
+		assertEquals(3, modified.size());
+		assertEquals("X-Secret-CSRF: secret", modified.get(1));
+		assertEquals("Cookie: session=keep; XSRF_TOKEN=secret; theme=dark", modified.get(2));
+	}
+
+	@Test
+	public void manualInvalidSkipsReplayTimeCsrfAdjustment() {
+		Session session = makeSession("invalid", new ArrayList<>(), new ArrayList<>());
+		session.setHeadersToReplace("Authorization: Bearer X\nCookie: refreshToken=X");
+		session.setManualOverride(true);
+
+		List<String> lines = new ArrayList<>();
+		lines.add("GET / HTTP/1.1");
+		lines.add("Authorization: Bearer token");
+		lines.add("X-Custom-CSRF: secret");
+		lines.add("Cookie: session=keep; xsrf=secret; refreshToken=old");
+
+		List<String> modified = RequestModifHelper.getModifiedHeaders(lines, session);
+		assertEquals(4, modified.size());
+		assertEquals("X-Custom-CSRF: secret", modified.get(2));
+		assertEquals("Cookie: session=keep; xsrf=secret; refreshToken=X", modified.get(3));
+	}
+
+	@Test
 	public void headersToRemoveRemovesOnlyNamedCookies() {
 		Session session = makeSession("s", new ArrayList<>(), new ArrayList<>());
 		session.setRemoveHeaders(true);

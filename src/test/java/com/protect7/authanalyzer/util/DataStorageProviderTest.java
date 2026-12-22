@@ -465,6 +465,47 @@ public class DataStorageProviderTest extends AbstractTest {
 	}
 
 	@Test
+	public void getSetupAsJsonStringIncludesManualAutoTabOverridesOnly() {
+		CurrentConfig config = CurrentConfig.getCurrentConfig();
+		Session unauth = makeSession("unauth");
+		unauth.setManualOverride(true);
+		Session invalid = makeSession("invalid");
+		Session alice = makeSession("alice");
+		alice.setManualOverride(true);
+		config.addSession(unauth);
+		config.addSession(invalid);
+		config.addSession(alice);
+
+		JsonObject root = JsonParser.parseString(DataStorageProvider.getSetupAsJsonString()).getAsJsonObject();
+		JsonArray overrides = root.getAsJsonArray("autoTabOverrides");
+		assertNotNull(overrides);
+		assertEquals(1, overrides.size());
+		assertEquals("unauth", overrides.get(0).getAsJsonObject().get("name").getAsString());
+		assertEquals("X-Original: 1", overrides.get(0).getAsJsonObject().get("headersToReplace").getAsString());
+		assertFalse(overrides.get(0).getAsJsonObject().has("manualOverride"));
+	}
+
+	@Test
+	public void loadAutoTabOverridesReturnsOnlyUnauthAndInvalidEntries() {
+		addRawSettingsBody("{\"autoTabOverrides\":["
+				+ "{\"name\":\"unauth\",\"headersToReplace\":\"X: 1\",\"filterRequestsWithSameHeader\":false,\"tokens\":[]},"
+				+ "{\"name\":\"alice\",\"headersToReplace\":\"X: 2\",\"filterRequestsWithSameHeader\":false,\"tokens\":[]},"
+				+ "\"not-an-object\",{\"headersToReplace\":\"no name\"}]}");
+		List<JsonObject> overrides = DataStorageProvider.loadAutoTabOverrides();
+		assertEquals(1, overrides.size());
+		assertEquals("unauth", overrides.get(0).get("name").getAsString());
+	}
+
+	@Test
+	public void loadAutoTabOverridesReturnsEmptyWhenMissingOrMalformed() {
+		assertTrue(DataStorageProvider.loadAutoTabOverrides().isEmpty());
+		addRawSettingsBody("{\"sessions\":[]}");
+		assertTrue(DataStorageProvider.loadAutoTabOverrides().isEmpty());
+		addRawSettingsBody("{\"autoTabOverrides\":{}}");
+		assertTrue(DataStorageProvider.loadAutoTabOverrides().isEmpty());
+	}
+
+	@Test
 	public void loadAuthSessionsReturnsEmptyWhenAuthSessionsKeyMissing() {
 		addRawSettingsBody("{\"sessions\":[]}");
 		assertTrue(DataStorageProvider.loadAuthSessions().isEmpty());

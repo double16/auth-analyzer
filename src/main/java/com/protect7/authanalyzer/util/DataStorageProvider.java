@@ -92,6 +92,20 @@ public class DataStorageProvider {
 			sessionsObject.addProperty("baselineUsername", baselineUsername.get());
 		}
 
+		JsonArray autoTabOverrides = new JsonArray();
+		for (Session session : CurrentConfig.getCurrentConfig().getSessions()) {
+			if ((AutoTabTitles.UNAUTH.equals(session.getName()) || AutoTabTitles.INVALID.equals(session.getName()))
+					&& session.isManualOverride()) {
+				Gson gson = new GsonBuilder().setExclusionStrategies(session.getExclusionStrategy()).create();
+				JsonObject element = JsonParser.parseString(gson.toJson(session)).getAsJsonObject();
+				element.addProperty("name", session.getName());
+				autoTabOverrides.add(element);
+			}
+		}
+		if (!autoTabOverrides.isEmpty()) {
+			sessionsObject.add("autoTabOverrides", autoTabOverrides);
+		}
+
 		sessionsObject.add("filters", filterArray);
 		return sessionsObject.toString();
 	}
@@ -307,6 +321,40 @@ public class DataStorageProvider {
 
 	public static void saveMessage(int id, String session, HttpRequestResponse message) {
 
+	}
+
+	/**
+	 * Saved manual overrides for the {@code unauth} and {@code invalid} auto tabs
+	 * (empty when none). Entries are validated again by the caller.
+	 */
+	public static List<JsonObject> loadAutoTabOverrides() {
+		List<JsonObject> result = new ArrayList<>();
+		try {
+			String storedData = loadSetup();
+			if (storedData == null || storedData.trim().isEmpty()) {
+				return result;
+			}
+			JsonObject root = JsonParser.parseString(storedData).getAsJsonObject();
+			if (!root.has("autoTabOverrides") || !root.get("autoTabOverrides").isJsonArray()) {
+				return result;
+			}
+			for (JsonElement element : root.getAsJsonArray("autoTabOverrides")) {
+				if (!element.isJsonObject()) {
+					continue;
+				}
+				JsonObject item = element.getAsJsonObject();
+				if (item.has("name") && item.get("name").isJsonPrimitive()) {
+					String name = item.get("name").getAsString();
+					if (AutoTabTitles.UNAUTH.equals(name) || AutoTabTitles.INVALID.equals(name)) {
+						result.add(item);
+					}
+				}
+			}
+		} catch (Exception e) {
+			AuthAnalyzerExtension.api.logging()
+					.logToError("Could not load saved auto tab overrides: " + e.getMessage());
+		}
+		return result;
 	}
 
 	public HttpRequestResponse loadMessage(int id, String session) {

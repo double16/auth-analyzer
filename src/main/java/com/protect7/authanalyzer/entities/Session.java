@@ -35,6 +35,7 @@ public class Session {
 	private volatile List<MatchAndReplace> matchAndReplaceList = new CopyOnWriteArrayList<>();
 	private final StatusPanel statusPanel;
 	private volatile boolean disabled = false;
+	private volatile boolean manualOverride = false;
 
 	public Session(String name, String headersToReplace, boolean removeHeaders, String headersToRemove,
 			boolean filterRequestsWithSameHeader, boolean restrictToScope, URI scopeUrl, boolean testCors,
@@ -116,6 +117,18 @@ public class Session {
 		this.disabled = disabled;
 	}
 
+	/**
+	 * True when an auto tab ({@code unauth}/{@code invalid}) has been edited by the
+	 * user and must no longer be regenerated from the registry.
+	 */
+	public boolean isManualOverride() {
+		return manualOverride;
+	}
+
+	public void setManualOverride(boolean manualOverride) {
+		this.manualOverride = manualOverride;
+	}
+
 	public List<Token> getTokens() {
 		return Collections.unmodifiableList(tokens);
 	}
@@ -142,6 +155,9 @@ public class Session {
 					return true;
 				}
 				if (field.getDeclaringClass() == Session.class && field.getName().equals("disabled")) {
+					return true;
+				}
+				if (field.getDeclaringClass() == Session.class && field.getName().equals("manualOverride")) {
 					return true;
 				}
 				return field.getDeclaringClass() == Token.class && field.getName().equals("requestResponse");

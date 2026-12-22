@@ -263,6 +263,100 @@ public class ConfigurationPanelTest extends AbstractTest {
 	}
 
 	@Test
+	public void editingUnauthMarksItManualAndFreezesItFromRegistryUpdates() throws Exception {
+		SessionRegistry registry = SessionRegistry.getInstance();
+		var unauth = panel.getAutoSessionPanelByName("unauth");
+		assertNotNull(unauth);
+		assertFalse(unauth.isManualOverride());
+		// Typeable before any edit, but not yet frozen
+		assertTrue(unauth.isEditable());
+
+		unauth.setHeadersToReplaceText("X-Custom: 1");
+		assertTrue(unauth.isManualOverride());
+		assertTrue(unauth.isEditable());
+		assertTrue(unauth.getRevertToAutoButton().isVisible());
+		assertTrue(config.getSessionByName("unauth").isManualOverride());
+
+		registry.processMessage(jwtMessage("{\"username\":\"alice\"}"));
+		flushEvents();
+
+		// Manual tab is frozen; the still-auto invalid tab keeps updating
+		assertEquals("X-Custom: 1", unauth.getHeadersToReplaceText());
+		var invalid = panel.getAutoSessionPanelByName("invalid");
+		assertNotNull(invalid);
+		assertFalse(invalid.isManualOverride());
+		assertTrue(invalid.getHeadersToReplaceText().startsWith("Authorization: Bearer X"));
+	}
+
+	@Test
+	public void addingTokenToInvalidMarksItManualAndSyncsSessionTokens() {
+		var invalid = panel.getAutoSessionPanelByName("invalid");
+		assertNotNull(invalid);
+		invalid.addToken("tok");
+		assertTrue(invalid.isManualOverride());
+		assertEquals(1, invalid.getTokenPanelList().size());
+		assertEquals(1, config.getSessionByName("invalid").getTokens().size());
+		assertEquals("tok", config.getSessionByName("invalid").getTokens().get(0).getName());
+	}
+
+	@Test
+	public void automaticRegistryUpdatesDoNotMarkTabsManual() throws Exception {
+		SessionRegistry registry = SessionRegistry.getInstance();
+		registry.processMessage(jwtMessage("{\"username\":\"alice\"}"));
+		flushEvents();
+		assertFalse(panel.getAutoSessionPanelByName("unauth").isManualOverride());
+		assertFalse(panel.getAutoSessionPanelByName("invalid").isManualOverride());
+		assertFalse(config.getSessionByName("unauth").isManualOverride());
+	}
+
+	@Test
+	public void revertAutoTabRegeneratesFromRegistryAndClearsManualState() throws Exception {
+		SessionRegistry registry = SessionRegistry.getInstance();
+		registry.processMessage(jwtMessage("{\"username\":\"alice\"}"));
+		flushEvents();
+		var unauth = panel.getAutoSessionPanelByName("unauth");
+		unauth.setHeadersToReplaceText("X-Custom: 1");
+		assertTrue(unauth.isManualOverride());
+
+		panel.revertAutoTab("unauth");
+
+		assertFalse(unauth.isManualOverride());
+		// Auto again, but still typeable so the next edit can freeze it
+		assertTrue(unauth.isEditable());
+		assertEquals("", unauth.getHeadersToReplaceText());
+		assertTrue(unauth.getHeadersToRemoveText().contains("Authorization:"));
+		assertFalse(config.getSessionByName("unauth").isManualOverride());
+	}
+
+	@Test
+	public void applyAutoTabOverridesRestoresManualStateWithoutBeingRegenerated() throws Exception {
+		var invalid = panel.getAutoSessionPanelByName("invalid");
+		assertNotNull(invalid);
+		JsonObject override = JsonParser.parseString(
+				"{\"name\":\"invalid\",\"headersToReplace\":\"X-Custom: 9\",\"filterRequestsWithSameHeader\":false,"
+						+ "\"removeHeaders\":false,\"headersToRemove\":\"\",\"restrictToScope\":false,\"testCors\":true,"
+						+ "\"matchAndReplaceList\":[],\"tokens\":[{\"name\":\"saved\",\"remove\":false,"
+						+ "\"autoExtract\":false,\"staticValue\":true,\"fromToString\":false,\"promptForInput\":false,"
+						+ "\"value\":\"v1\"}]}")
+				.getAsJsonObject();
+		panel.applyAutoTabOverrides(java.util.List.of(override));
+
+		assertTrue(invalid.isManualOverride());
+		assertEquals("X-Custom: 9", invalid.getHeadersToReplaceText());
+		assertTrue(invalid.isTestCors());
+		assertEquals(1, invalid.getTokenPanelList().size());
+		assertEquals("v1", invalid.getTokenPanelList().get(0).getStaticTokenValue());
+		assertTrue(config.getSessionByName("invalid").isManualOverride());
+		assertEquals(1, config.getSessionByName("invalid").getTokens().size());
+
+		// A later registry update must not overwrite the restored manual tab
+		SessionRegistry.getInstance().processMessage(jwtMessage("{\"username\":\"alice\"}"));
+		flushEvents();
+		assertEquals("X-Custom: 9", invalid.getHeadersToReplaceText());
+		assertTrue(invalid.isManualOverride());
+	}
+
+	@Test
 	public void autoTabAppearsAndDisappearsWithRegistrySessions() throws Exception {
 		SessionRegistry registry = SessionRegistry.getInstance();
 		registry.processMessage(jwtMessage("{\"username\":\"alice\"}"));
@@ -272,6 +366,7 @@ public class ConfigurationPanelTest extends AbstractTest {
 		var alicePanel = panel.getAutoSessionPanelByName("alice");
 		assertNotNull(alicePanel);
 		assertTrue(alicePanel.isAutoManagedMode());
+		assertFalse(alicePanel.isEditable());
 		assertTrue(alicePanel.getHeadersToReplaceText().startsWith("Authorization: Bearer "));
 
 		// Auto session is reflected in the config

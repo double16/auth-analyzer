@@ -20,6 +20,8 @@ import javax.swing.JPanel;
 import javax.swing.JPopupMenu;
 import javax.swing.JSeparator;
 import javax.swing.UIManager;
+import javax.swing.event.DocumentEvent;
+import javax.swing.event.DocumentListener;
 import com.protect7.authanalyzer.entities.MatchAndReplace;
 import com.protect7.authanalyzer.entities.Token;
 import com.protect7.authanalyzer.gui.dialog.MatchAndReplaceDialog;
@@ -46,9 +48,15 @@ public class SessionPanel extends JPanel {
 	private final PlaceholderTextField restrictToScopeText = new PlaceholderTextField();
 	private final JButton addTokenButton;
 	private final JButton matchAndReplaceButton;
+	private final JButton revertToAutoButton = new JButton("Revert to auto");
 	private JPanel buttonPanel;
 	private final JPanel sessionPanel = new JPanel();
 	private boolean autoManagedMode = false;
+	private boolean manualOverride = false;
+	private boolean manuallyEditable = false;
+	private boolean suppressManualNotifications = false;
+	private Runnable manualChangeListener;
+	private Runnable revertToAutoListener;
 	private final StatusPanel statusPanel = new StatusPanel();
 	private final GridBagConstraints c = new GridBagConstraints();
 	private final ArrayList<TokenPanel> tokenPanels = new ArrayList<>();
@@ -145,11 +153,98 @@ public class SessionPanel extends JPanel {
 			}
 		});
 		buttonPanel.add(infoButton);
+		revertToAutoButton.addActionListener(e -> {
+			if (revertToAutoListener != null) {
+				revertToAutoListener.run();
+			}
+		});
+		buttonPanel.add(revertToAutoButton);
 		c.gridy++;
 		c.fill = GridBagConstraints.VERTICAL;
 		sessionPanel.add(buttonPanel, c);
 		c.insets = new Insets(0, 0, 0, 0);
 		add(sessionPanel);
+		DocumentListener manualDocumentListener = new DocumentListener() {
+			@Override
+			public void insertUpdate(DocumentEvent e) {
+				notifyManualChange();
+			}
+
+			@Override
+			public void removeUpdate(DocumentEvent e) {
+				notifyManualChange();
+			}
+
+			@Override
+			public void changedUpdate(DocumentEvent e) {
+				notifyManualChange();
+			}
+		};
+		headersToReplaceText.getDocument().addDocumentListener(manualDocumentListener);
+		headersToRemoveText.getDocument().addDocumentListener(manualDocumentListener);
+		restrictToScopeText.getDocument().addDocumentListener(manualDocumentListener);
+		removeHeaders.addActionListener(e -> notifyManualChange());
+		filterRequestsWithSameHeader.addActionListener(e -> notifyManualChange());
+		restrictToScope.addActionListener(e -> notifyManualChange());
+		testCors.addActionListener(e -> notifyManualChange());
+	}
+
+	private void notifyManualChange() {
+		if (!autoManagedMode || suppressManualNotifications || manualChangeListener == null) {
+			return;
+		}
+		manualChangeListener.run();
+	}
+
+	public void setManualChangeListener(Runnable manualChangeListener) {
+		this.manualChangeListener = manualChangeListener;
+	}
+
+	public void setRevertToAutoListener(Runnable revertToAutoListener) {
+		this.revertToAutoListener = revertToAutoListener;
+	}
+
+	public void setSuppressManualNotifications(boolean suppressManualNotifications) {
+		this.suppressManualNotifications = suppressManualNotifications;
+	}
+
+	public boolean isManualOverride() {
+		return manualOverride;
+	}
+
+	public void setManualOverride(boolean manualOverride) {
+		this.manualOverride = manualOverride;
+		setAutoManagedMode(autoManagedMode);
+	}
+
+	/**
+	 * Removes all token panels added to this session (used when restoring a saved
+	 * override).
+	 */
+	public void removeAllTokenPanels() {
+		for (TokenPanel tokenPanel : new ArrayList<>(tokenPanels)) {
+			sessionPanel.remove(tokenPanel);
+		}
+		tokenPanels.clear();
+		revalidate();
+	}
+
+	public JButton getRevertToAutoButton() {
+		return revertToAutoButton;
+	}
+
+	public boolean isEditable() {
+		return headersToReplaceText.isEditable() && headersToRemoveText.isEditable();
+	}
+
+	/**
+	 * Marks an auto-managed panel (the {@code unauth}/{@code invalid} tabs) as
+	 * editable before any manual edit, so the first keystroke or toggle can freeze
+	 * it. Per-session auto tabs keep {@code false} and stay read-only.
+	 */
+	public void setManuallyEditable(boolean manuallyEditable) {
+		this.manuallyEditable = manuallyEditable;
+		setAutoManagedMode(autoManagedMode);
 	}
 
 	private void updateGui() {
@@ -207,21 +302,30 @@ public class SessionPanel extends JPanel {
 			}
 			revalidate();
 			mainPanel.updateDividerLocation();
+			notifyManualChange();
 		});
 		mainPanel.updateDividerLocation();
+		notifyManualChange();
 		return tokenPanel;
 	}
 
 	public TokenPanel addToken(String name) {
+		boolean wasSuppressed = suppressManualNotifications;
+		suppressManualNotifications = true;
 		TokenPanel tokenPanel = addToken();
+		suppressManualNotifications = wasSuppressed;
 		tokenPanel.setTokenName(name);
 		// Set Token Extract Field Name as well
 		tokenPanel.setAutoExtractFieldName(name);
+		notifyManualChange();
 		return tokenPanel;
 	}
 
 	public TokenPanel addToken(Token token) {
+		boolean wasSuppressed = suppressManualNotifications;
+		suppressManualNotifications = true;
 		TokenPanel tokenPanel = addToken(token.getName());
+		suppressManualNotifications = wasSuppressed;
 		tokenPanel.setTokenLocationSet(token.getTokenLocationSet());
 		tokenPanel.setTokenLocationSet(token.getTokenLocationSet());
 		tokenPanel.setAutoExtractLocationSet(token.getAutoExtractLocationSet());
@@ -241,6 +345,7 @@ public class SessionPanel extends JPanel {
 		if (token.isPromptForInput()) {
 			tokenPanel.setPromptForInput();
 		}
+		notifyManualChange();
 		return tokenPanel;
 	}
 
@@ -350,6 +455,7 @@ public class SessionPanel extends JPanel {
 				? new ArrayList<>()
 				: new ArrayList<>(matchAndReplaceList);
 		updateMatchAndReplaceButtonText();
+		notifyManualChange();
 	}
 
 	public List<MatchAndReplace> getMatchAndReplaceList() {
@@ -379,7 +485,7 @@ public class SessionPanel extends JPanel {
 		headersToReplaceText.addMouseListener(new MouseAdapter() {
 			@Override
 			public void mouseReleased(MouseEvent event) {
-				if (autoManagedMode) {
+				if (autoManagedMode && !manualOverride) {
 					return;
 				}
 				if (event.getButton() == MouseEvent.BUTTON3 && headersToReplaceText.getSelectedText() != null
@@ -404,25 +510,37 @@ public class SessionPanel extends JPanel {
 
 	/**
 	 * Adjusts the panel so it behaves as an auto-managed session (created from the
-	 * registry, not by hand): the editable controls are disabled and the token
-	 * controls are hidden.
+	 * registry, not by hand): the controls are disabled and the token controls are
+	 * hidden, unless the panel is manually editable (the {@code unauth} and
+	 * {@code invalid} tabs), in which case every control is editable from the start
+	 * so the first user edit can freeze the tab. A manual override shows the revert
+	 * button.
 	 */
 	public void setAutoManagedMode(boolean autoManaged) {
 		autoManagedMode = autoManaged;
+		boolean editable = !autoManaged || manualOverride || manuallyEditable;
 		if (buttonPanel != null) {
-			buttonPanel.setVisible(!autoManaged);
+			buttonPanel.setVisible(editable);
 		}
-		headersToReplaceText.setEditable(!autoManaged);
-		headersToRemoveText.setEditable(!autoManaged);
-		removeHeaders.setEnabled(!autoManaged);
-		headersToReplaceText.setBackground(autoManaged
+		if (revertToAutoButton != null) {
+			revertToAutoButton.setVisible(autoManaged && manualOverride);
+		}
+		headersToReplaceText.setEditable(editable);
+		headersToRemoveText.setEditable(editable);
+		removeHeaders.setEnabled(editable);
+		filterRequestsWithSameHeader.setEnabled(editable);
+		restrictToScope.setEnabled(editable);
+		testCors.setEnabled(editable);
+		restrictToScopeText.setEditable(editable);
+		boolean autoAppearance = autoManaged && !manualOverride;
+		headersToReplaceText.setBackground(autoAppearance
 				? UIManager.getColor("TextArea.inactiveBackground")
 				: UIManager.getColor("TextArea.background"));
-		headersToRemoveText.setBackground(autoManaged
+		headersToRemoveText.setBackground(autoAppearance
 				? UIManager.getColor("TextArea.inactiveBackground")
 				: UIManager.getColor("TextArea.background"));
-		headersToReplaceText.setToolTipText(autoManaged
-				? "Auto-managed session - headers are kept in sync with the Sessions tab"
+		headersToReplaceText.setToolTipText(autoAppearance
+				? "Auto-managed session - headers are kept in sync with the Sessions tab. The first edit freezes this tab; use Revert to auto to resume sync."
 				: "<html>eg:<br>Cookie: session=06q7c9fj33rhb72f6qb60f52s6<br>Cookie: csrf=somevalue<br>AnyHeader: key=value<br><br>Cookie lines replace / add only the listed cookies and keep all other cookies.<br>A Cookie line with a bare name (without =) removes that cookie.</html>");
 		updateGui();
 	}

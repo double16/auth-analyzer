@@ -189,7 +189,7 @@ public class RequestModifHelper {
 	private static void adjustCsrfForAutoTab(List<String> headers, Session session) {
 		boolean unauth = AutoTabTitles.UNAUTH.equals(session.getName());
 		boolean invalid = AutoTabTitles.INVALID.equals(session.getName());
-		if (!unauth && !invalid) {
+		if ((!unauth && !invalid) || session.isManualOverride()) {
 			return;
 		}
 		List<String> fragments = SessionRegistry.getInstance().getProvider().csrfNameFragments();

@@ -319,6 +319,7 @@ public class ConfigurationPanel extends JPanel implements ThemeAware {
 				registry.setBaselineUsername(persistedBaseline);
 			}
 			refreshAutoTabs();
+			applyAutoTabOverrides(DataStorageProvider.loadAutoTabOverrides());
 			mainPanel.updateDividerLocation();
 		} catch (Exception e) {
 			AuthAnalyzerExtension.api.logging()
@@ -397,6 +398,9 @@ public class ConfigurationPanel extends JPanel implements ThemeAware {
 	private SessionPanel createAutoSessionPanel(String title) {
 		SessionPanel panel = new SessionPanel(title, mainPanel);
 		panel.setAutoManagedMode(true);
+		// unauth/invalid must be typeable before the first edit, otherwise the
+		// first keystroke that should freeze the tab can never happen.
+		panel.setManuallyEditable(isSpecialAutoTab(title));
 		if (AutoTabTitles.UNAUTH.equals(title)) {
 			panel.setHeadersToReplaceText("");
 			panel.setRemoveHeaders(true);
@@ -410,10 +414,106 @@ public class ConfigurationPanel extends JPanel implements ThemeAware {
 			panel.setHeadersToRemoveText("");
 			panel.setHeadersToReplaceText("");
 		}
+		// Register listeners only after the initial values are set so creation
+		// itself does not count as a user modification.
+		panel.setManualChangeListener(() -> onAutoTabManualEdit(title));
+		panel.setRevertToAutoListener(() -> revertAutoTab(title));
 		return panel;
 	}
 
+	private static boolean isSpecialAutoTab(String title) {
+		return AutoTabTitles.UNAUTH.equals(title) || AutoTabTitles.INVALID.equals(title);
+	}
+
+	private void onAutoTabManualEdit(String title) {
+		if (!isSpecialAutoTab(title)) {
+			return;
+		}
+		SessionPanel panel = autoSessionPanelMap.get(title);
+		if (panel == null || panel.isManualOverride()) {
+			return;
+		}
+		panel.setManualOverride(true);
+		syncAutoSessionObjects();
+	}
+
+	void revertAutoTab(String title) {
+		SessionPanel panel = autoSessionPanelMap.get(title);
+		if (panel == null || !isSpecialAutoTab(title) || !panel.isManualOverride()) {
+			return;
+		}
+		panel.setSuppressManualNotifications(true);
+		try {
+			panel.setManualOverride(false);
+			updateAutoSessionPanel(panel, title, registry.getSessions());
+		} finally {
+			panel.setSuppressManualNotifications(false);
+		}
+		syncAutoSessionObjects();
+	}
+
+	void applyAutoTabOverrides(List<JsonObject> overrides) {
+		if (overrides == null) {
+			return;
+		}
+		for (JsonObject override : overrides) {
+			try {
+				SessionSnapshot spec = parseSessionSnapshot(override, "autoTabOverrides entry");
+				SessionPanel panel = autoSessionPanelMap.get(spec.name());
+				if (panel == null || !isSpecialAutoTab(spec.name())) {
+					continue;
+				}
+				panel.setSuppressManualNotifications(true);
+				try {
+					panel.removeAllTokenPanels();
+					panel.setHeadersToReplaceText(spec.headersToReplace());
+					panel.setFilterRequestsWithSameHeader(spec.filterRequestsWithSameHeader());
+					if (spec.removeHeaders() != null) {
+						panel.setRemoveHeaders(spec.removeHeaders());
+					}
+					if (spec.headersToRemove() != null) {
+						panel.setHeadersToRemoveText(spec.headersToRemove());
+					}
+					if (spec.restrictToScope() != null) {
+						panel.setRestrictToScope(spec.restrictToScope());
+					}
+					if (spec.scopeUrl() != null) {
+						panel.setRestrictToScopeText(spec.scopeUrl());
+					}
+					if (spec.testCors() != null) {
+						panel.setTestCors(spec.testCors());
+					}
+					if (spec.matchAndReplaceList() != null) {
+						panel.setMatchAndReplaceList(spec.matchAndReplaceList());
+					}
+					for (TokenSnapshot tokenSpec : spec.tokens()) {
+						addTokenPanel(panel, tokenSpec);
+					}
+					panel.setManualOverride(true);
+				} finally {
+					panel.setSuppressManualNotifications(false);
+				}
+			} catch (Exception e) {
+				AuthAnalyzerExtension.api.logging()
+						.logToError("Could not restore saved auto tab override: " + e.getMessage());
+			}
+		}
+		syncAutoSessionObjects();
+	}
+
 	private void updateAutoSessionPanel(SessionPanel panel, String title, List<AuthMaterial> materials) {
+		if (isSpecialAutoTab(title) && panel.isManualOverride()) {
+			return;
+		}
+		panel.setSuppressManualNotifications(true);
+		try {
+			updateAutoSessionPanelContent(panel, title, materials);
+		} finally {
+			panel.setSuppressManualNotifications(false);
+		}
+	}
+
+	private void updateAutoSessionPanelContent(SessionPanel panel, String title, List<AuthMaterial> materials) {
 		if (AutoTabTitles.UNAUTH.equals(title)) {
 			panel.setHeadersToReplaceText("");
 			panel.setRemoveHeaders(true);
@@ -518,7 +618,8 @@ public class ConfigurationPanel extends JPanel implements ThemeAware {
 			if (existing == null) {
 				existing = new Session(title, panel.getHeadersToReplaceText(), panel.isRemoveHeaders(),
 						panel.getHeadersToRemoveText(), panel.isFilterRequestsWithSameHeader(),
-						panel.isRestrictToScope(), panel.getScopeUrl(), panel.isTestCors(), new ArrayList<>(),
+						panel.isRestrictToScope(), panel.getScopeUrl(), panel.isTestCors(),
+						panel.isManualOverride() ? tokensFromPanel(panel) : new ArrayList<>(),
 						panel.getMatchAndReplaceList(), panel.getStatusPanel());
 				structureChanged = true;
 			} else {
@@ -530,7 +631,13 @@ public class ConfigurationPanel extends JPanel implements ThemeAware {
 				existing.setScopeUrl(panel.getScopeUrl());
 				existing.setTestCors(panel.isTestCors());
 				existing.setMatchAndReplaceList(panel.getMatchAndReplaceList());
+				if (panel.isManualOverride()) {
+					syncManualTokens(existing, panel);
+				} else {
+					existing.setTokens(new ArrayList<>());
+				}
 			}
+			existing.setManualOverride(panel.isManualOverride());
 			// Keep the status panel summary in sync with the refreshed headers
 			// (same as the PwnFox auto-session path does)
 			existing.getStatusPanel().updateHeadersToReplace(existing);
@@ -576,6 +683,31 @@ public class ConfigurationPanel extends JPanel implements ThemeAware {
 			tokenList.add(token);
 		}
 		return tokenList;
+	}
+
+	/**
+	 * Rebuilds the session's tokens from a manual auto panel only when the set of
+	 * token names changed, preserving runtime values of existing tokens otherwise.
+	 */
+	private void syncManualTokens(Session existing, SessionPanel panel) {
+		List<String> panelNames = panel.getTokenPanelList().stream().map(TokenPanel::getTokenName).toList();
+		List<String> existingNames = existing.getTokens().stream().map(Token::getName).toList();
+		if (panelNames.equals(existingNames)) {
+			return;
+		}
+		ArrayList<Token> rebuilt = tokensFromPanel(panel);
+		for (Token newToken : rebuilt) {
+			for (Token oldToken : existing.getTokens()) {
+				if (newToken.getName().equals(oldToken.getName())) {
+					if (newToken.isAutoExtract() && oldToken.isAutoExtract()
+							|| newToken.isFromToString() && oldToken.isFromToString()) {
+						newToken.setValue(oldToken.getValue());
+						newToken.setRequestResponse(oldToken.getRequestResponse());
+					}
+				}
+			}
+		}
+		existing.setTokens(rebuilt);
 	}
 
 	void fireTableStructureChange() {
@@ -930,6 +1062,7 @@ public class ConfigurationPanel extends JPanel implements ThemeAware {
 				sessionPanel.setRunning();
 				sessionPanel.getStatusPanel().init(newSession);
 			}
+			newSession.setManualOverride(isSpecialAutoTab(sessionName) && sessionPanel.isManualOverride());
 		}
 	}
 
