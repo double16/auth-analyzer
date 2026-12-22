@@ -16,6 +16,7 @@
 - Add PwnFox container session support: auto create/update sessions from `X-PwnFox-Color` headers (or Burp highlight fallback) with configurable headers to take over.
 
 ## Fixes
+- Hide the baseline session's tab in the Analyzer compare view (both panes), keeping the `Original` tab; the baseline tab is shown again when another session becomes the baseline.
 - Fix duplicate request-table columns for auto session tabs (`unauth`, `invalid`, and discovered sessions) appearing after the first request once the analyzer was started: rebuilding session objects on start no longer leaves stale auto sessions behind that a later registry sync re-added as duplicates. Each auto tab now gets exactly one column.
 - Fix the refresh coordinator re-sending an already-rotated (single-use) refresh token when the failed request carried a stale one: it now retries once with the registry's current material without refreshing. An auth refresh that fails or returns unchanged material no longer triggers a CSRF refresh or retry.
 - Fix the `unauth` and `invalid` tabs being non-editable before the first edit (the header fields accepted a cursor but not keystrokes); they are now typeable from the start, and the first edit freezes them as intended.

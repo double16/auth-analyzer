@@ -69,7 +69,7 @@ public class CenterPanel extends JPanel implements ThemeAware {
 	private final CurrentConfig config = CurrentConfig.getCurrentConfig();
 	private final SessionRegistry registry = SessionRegistry.getInstance();
 	private final SessionRegistry.Listener baselineListener = () -> SwingUtilities
-			.invokeLater(() -> updateColumnWidths());
+			.invokeLater(this::applyBaselineChanges);
 	private ImageIcon loaderImageIcon = IconLoader.getIcon("loader.gif");
 	private final JButton filterButton;
 	private final JButton settingsButton;
@@ -674,6 +674,12 @@ public class CenterPanel extends JPanel implements ThemeAware {
 			labelText = text;
 		}
 		return new JLabel(labelText, JLabel.CENTER);
+	}
+
+	private void applyBaselineChanges() {
+		updateColumnWidths();
+		tabbedPanel1.applyBaselineVisibility();
+		tabbedPanel2.applyBaselineVisibility();
 	}
 
 	private void updateColumnWidths() {

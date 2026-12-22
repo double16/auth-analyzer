@@ -8,6 +8,7 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 import javax.swing.JLabel;
@@ -156,6 +157,25 @@ public class CenterPanelTest extends AbstractTest {
 		return -1;
 	}
 
+	private static RequestResponsePanel tabbedPanel(CenterPanel centerPanel, String fieldName) throws Exception {
+		return (RequestResponsePanel) getField(centerPanel, fieldName);
+	}
+
+	private static List<String> visibleTitles(RequestResponsePanel pane) {
+		List<String> titles = new ArrayList<>();
+		for (int i = 0; i < pane.getTabCount(); i++) {
+			titles.add(pane.getTitleAt(i));
+		}
+		return titles;
+	}
+
+	private static void pumpEdt() throws Exception {
+		SwingUtilities.invokeAndWait(() -> {
+		});
+		SwingUtilities.invokeAndWait(() -> {
+		});
+	}
+
 	@Test
 	public void disablingSessionKeepsAutoTabButHidesColumn() throws Exception {
 		mainPanel = new MainPanel();
@@ -241,6 +261,94 @@ public class CenterPanelTest extends AbstractTest {
 			assertTrue(table.getColumnModel().getColumn(findColumnByHeader(table, "alice")).getMaxWidth() > 0);
 			assertEquals(0, table.getColumnModel().getColumn(findColumnByHeader(table, "bob")).getMaxWidth());
 		} finally {
+			mainPanel.dispose();
+			AuthAnalyzerExtension.mainPanel = null;
+		}
+	}
+
+	@Test
+	public void baselineTabHiddenInBothPanesKeepingOriginal() throws Exception {
+		mainPanel = new MainPanel();
+		try {
+			SessionRegistry registry = SessionRegistry.getInstance();
+			registry.replaceAll(
+					java.util.List.of(new AuthMaterial("alice", "token-alice", null, null, java.time.Instant.now()),
+							new AuthMaterial("bob", "token-bob", null, null, java.time.Instant.now())));
+			pumpEdt();
+
+			CenterPanel centerPanel = mainPanel.getCenterPanel();
+			centerPanel.initCenterPanel();
+
+			// default baseline is the first session seen (alice): hidden in both
+			// panes, Original and bob remain
+			assertEquals(List.of("Original", "unauth", "invalid", "bob"),
+					visibleTitles(tabbedPanel(centerPanel, "tabbedPanel1")));
+			assertEquals(List.of("Original", "unauth", "invalid", "bob"),
+					visibleTitles(tabbedPanel(centerPanel, "tabbedPanel2")));
+			// the baseline pane is retained in the map, only its tab is hidden
+			assertTrue(sessionTabbedPaneMap(tabbedPanel(centerPanel, "tabbedPanel1")).containsKey("alice"));
+			assertTrue(sessionTabbedPaneMap(tabbedPanel(centerPanel, "tabbedPanel2")).containsKey("alice"));
+		} finally {
+			SessionRegistry.getInstance().clear();
+			mainPanel.dispose();
+			AuthAnalyzerExtension.mainPanel = null;
+		}
+	}
+
+	@Test
+	public void baselineTabVisibilityFollowsBaselineChanges() throws Exception {
+		mainPanel = new MainPanel();
+		try {
+			SessionRegistry registry = SessionRegistry.getInstance();
+			registry.replaceAll(
+					java.util.List.of(new AuthMaterial("alice", "token-alice", null, null, java.time.Instant.now()),
+							new AuthMaterial("bob", "token-bob", null, null, java.time.Instant.now()),
+							new AuthMaterial("carol", "token-carol", null, null, java.time.Instant.now())));
+			pumpEdt();
+
+			CenterPanel centerPanel = mainPanel.getCenterPanel();
+			centerPanel.initCenterPanel();
+			assertEquals(List.of("Original", "unauth", "invalid", "bob", "carol"),
+					visibleTitles(tabbedPanel(centerPanel, "tabbedPanel1")));
+			assertEquals(List.of("Original", "unauth", "invalid", "bob", "carol"),
+					visibleTitles(tabbedPanel(centerPanel, "tabbedPanel2")));
+
+			// selecting a non-baseline tab is preserved when an unrelated session
+			// becomes the baseline
+			RequestResponsePanel firstPane = tabbedPanel(centerPanel, "tabbedPanel1");
+			RequestResponsePanel secondPane = tabbedPanel(centerPanel, "tabbedPanel2");
+			SwingUtilities.invokeAndWait(() -> {
+				firstPane.setSelectedIndex(firstPane.indexOfTab("bob"));
+				secondPane.setSelectedIndex(secondPane.indexOfTab("bob"));
+			});
+			registry.setBaselineUsername("carol");
+			pumpEdt();
+			assertEquals(List.of("Original", "unauth", "invalid", "alice", "bob"),
+					visibleTitles(tabbedPanel(centerPanel, "tabbedPanel1")));
+			assertEquals(List.of("Original", "unauth", "invalid", "alice", "bob"),
+					visibleTitles(tabbedPanel(centerPanel, "tabbedPanel2")));
+			assertEquals("bob", tabbedPanel(centerPanel, "tabbedPanel1").getSelectedSession());
+			assertEquals("bob", tabbedPanel(centerPanel, "tabbedPanel2").getSelectedSession());
+
+			// when the selected tab becomes the baseline it falls back to Original
+			registry.setBaselineUsername("bob");
+			pumpEdt();
+			assertEquals(List.of("Original", "unauth", "invalid", "alice", "carol"),
+					visibleTitles(tabbedPanel(centerPanel, "tabbedPanel1")));
+			assertEquals(List.of("Original", "unauth", "invalid", "alice", "carol"),
+					visibleTitles(tabbedPanel(centerPanel, "tabbedPanel2")));
+			assertEquals("Original", tabbedPanel(centerPanel, "tabbedPanel1").getSelectedSession());
+			assertEquals("Original", tabbedPanel(centerPanel, "tabbedPanel2").getSelectedSession());
+
+			// clearing the registry removes the baseline, re-showing every tab
+			registry.clear();
+			pumpEdt();
+			assertEquals(List.of("Original", "unauth", "invalid", "alice", "bob", "carol"),
+					visibleTitles(tabbedPanel(centerPanel, "tabbedPanel1")));
+			assertEquals(List.of("Original", "unauth", "invalid", "alice", "bob", "carol"),
+					visibleTitles(tabbedPanel(centerPanel, "tabbedPanel2")));
+		} finally {
+			SessionRegistry.getInstance().clear();
 			mainPanel.dispose();
 			AuthAnalyzerExtension.mainPanel = null;
 		}

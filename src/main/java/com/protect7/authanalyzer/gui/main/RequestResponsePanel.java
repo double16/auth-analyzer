@@ -1,11 +1,14 @@
 package com.protect7.authanalyzer.gui.main;
 
 import java.awt.Component;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import javax.swing.JPanel;
 import javax.swing.JTabbedPane;
 
 import com.protect7.authanalyzer.entities.Session;
+import com.protect7.authanalyzer.auth.SessionRegistry;
 import com.protect7.authanalyzer.util.CurrentConfig;
 import burp.api.montoya.ui.editor.RawEditor;
 
@@ -14,6 +17,7 @@ public class RequestResponsePanel extends JTabbedPane {
 	private static final long serialVersionUID = 5940984512441844430L;
 	public final String TITLE_ORIGINAL = "Original";
 	private final HashMap<String, SessionTabbedPane> sessionTabbedPaneMap = new HashMap<>();
+	private final List<String> sessionOrder = new ArrayList<>();
 	private final CenterPanel centerPanel;
 	private final int paneId;
 	private int selectedIndex = 0;
@@ -36,6 +40,7 @@ public class RequestResponsePanel extends JTabbedPane {
 
 	public void init() {
 		removeAll();
+		sessionOrder.clear();
 		SessionTabbedPane originalSessionTabbedPane = new SessionTabbedPane(TITLE_ORIGINAL);
 		add(TITLE_ORIGINAL, originalSessionTabbedPane);
 		sessionTabbedPaneMap.put(TITLE_ORIGINAL, originalSessionTabbedPane);
@@ -43,9 +48,53 @@ public class RequestResponsePanel extends JTabbedPane {
 			SessionTabbedPane sessionTabbedPane = new SessionTabbedPane(session.getName());
 			add(session.getName(), sessionTabbedPane);
 			sessionTabbedPaneMap.put(session.getName(), sessionTabbedPane);
+			sessionOrder.add(session.getName());
 		}
 		if (paneId == 1 && getTabCount() > 1) {
 			setSelectedIndex(1);
+		}
+		applyBaselineVisibility();
+	}
+
+	/**
+	 * Hides the visible tab for the current baseline session (keeping the
+	 * {@code Original} tab), and re-shows a session's tab when it stops being the
+	 * baseline. The underlying {@link SessionTabbedPane} is retained in
+	 * {@link #sessionTabbedPaneMap} so message rendering is unaffected.
+	 */
+	public void applyBaselineVisibility() {
+		String selectedTitle = null;
+		if (getTabCount() > 0 && getSelectedIndex() >= 0) {
+			selectedTitle = getTitleAt(getSelectedIndex());
+		}
+		for (int i = getTabCount() - 1; i >= 0; i--) {
+			String title = getTitleAt(i);
+			if (!TITLE_ORIGINAL.equals(title) && SessionRegistry.getInstance().isBaseline(title)) {
+				removeTabAt(i);
+			}
+		}
+		int insertIndex = sessionTabbedPaneMap.containsKey(TITLE_ORIGINAL) ? 1 : 0;
+		for (String name : sessionOrder) {
+			if (!sessionTabbedPaneMap.containsKey(name) || SessionRegistry.getInstance().isBaseline(name)) {
+				continue;
+			}
+			if (indexOfTab(name) == -1) {
+				insertTab(name, null, sessionTabbedPaneMap.get(name), null, insertIndex);
+			}
+			insertIndex++;
+		}
+		if (selectedTitle != null) {
+			int selectedIndexToRestore = indexOfTab(selectedTitle);
+			if (selectedIndexToRestore >= 0) {
+				setSelectedIndex(selectedIndexToRestore);
+				return;
+			}
+		}
+		int originalIndex = indexOfTab(TITLE_ORIGINAL);
+		if (originalIndex >= 0) {
+			setSelectedIndex(originalIndex);
+		} else if (getTabCount() > 0) {
+			setSelectedIndex(0);
 		}
 	}
 
