@@ -105,7 +105,10 @@ public class SessionPanel extends JPanel {
 		sessionPanel.add(headerToRemoveLabel, c);
 		c.gridy++;
 		c.insets = new Insets(0, 0, 0, 0);
-		headersToRemoveText.setPlaceholder("Cookie:");
+		headersToRemoveText.setPlaceholder("Cookie: sessionCookie");
+		headersToRemoveText.setToolTipText(
+				"<html>eg:<br>Authorization:<br>Cookie: sessionCookie<br><br>A Cookie line with a named cookie (with or without =value) removes only that cookie and keeps all other cookies. A bare Cookie: line removes the whole Cookie header.</html>");
+		headersToRemoveText.putClientProperty("html.disable", null);
 		headersToRemoveText.setVisible(false);
 		sessionPanel.add(headersToRemoveText, c);
 		removeHeaders.addActionListener(e -> updateGui());

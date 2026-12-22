@@ -388,8 +388,8 @@ public class ConfigurationPanelTest extends AbstractTest {
 
 		var unauth = panel.getAutoSessionPanelByName("unauth");
 		assertNotNull(unauth);
-		assertEquals("Authorization:\nX-Custom-CSRF:", unauth.getHeadersToRemoveText());
-		assertEquals("Cookie: xsrf", unauth.getHeadersToReplaceText());
+		assertEquals("Authorization:\nX-Custom-CSRF:\nCookie: xsrf", unauth.getHeadersToRemoveText());
+		assertEquals("", unauth.getHeadersToReplaceText());
 
 		var invalid = panel.getAutoSessionPanelByName("invalid");
 		assertNotNull(invalid);
@@ -418,7 +418,8 @@ public class ConfigurationPanelTest extends AbstractTest {
 
 		var unauth = panel.getAutoSessionPanelByName("unauth");
 		assertNotNull(unauth);
-		assertEquals("Cookie: refreshToken", unauth.getHeadersToReplaceText());
+		assertEquals("Authorization:\nCookie: refreshToken", unauth.getHeadersToRemoveText());
+		assertEquals("", unauth.getHeadersToReplaceText());
 
 		var invalid = panel.getAutoSessionPanelByName("invalid");
 		assertNotNull(invalid);
@@ -453,8 +454,8 @@ public class ConfigurationPanelTest extends AbstractTest {
 		registry.processMessage(HttpRequestResponse.httpRequestResponse(request, response));
 		flushEvents();
 
-		assertEquals("X-Auth-Token:", unauth.getHeadersToRemoveText());
-		assertEquals("Cookie: sessionCookie", unauth.getHeadersToReplaceText());
+		assertEquals("X-Auth-Token:\nCookie: sessionCookie", unauth.getHeadersToRemoveText());
+		assertEquals("", unauth.getHeadersToReplaceText());
 		assertEquals("X-Auth-Token: X\nCookie: sessionCookie=X", invalid.getHeadersToReplaceText());
 	}
 

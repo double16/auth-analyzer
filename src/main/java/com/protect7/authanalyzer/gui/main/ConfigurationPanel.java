@@ -398,9 +398,9 @@ public class ConfigurationPanel extends JPanel implements ThemeAware {
 		SessionPanel panel = new SessionPanel(title, mainPanel);
 		panel.setAutoManagedMode(true);
 		if (AutoTabTitles.UNAUTH.equals(title)) {
-			panel.setHeadersToReplaceText(unauthCookieRemovals(List.of()));
+			panel.setHeadersToReplaceText("");
 			panel.setRemoveHeaders(true);
-			panel.setHeadersToRemoveText(authHeadersToRemove(List.of()));
+			panel.setHeadersToRemoveText(unauthHeadersToRemove(List.of()));
 		} else if (AutoTabTitles.INVALID.equals(title)) {
 			panel.setRemoveHeaders(false);
 			panel.setHeadersToRemoveText("");
@@ -415,9 +415,9 @@ public class ConfigurationPanel extends JPanel implements ThemeAware {
 
 	private void updateAutoSessionPanel(SessionPanel panel, String title, List<AuthMaterial> materials) {
 		if (AutoTabTitles.UNAUTH.equals(title)) {
-			panel.setHeadersToReplaceText(unauthCookieRemovals(materials));
+			panel.setHeadersToReplaceText("");
 			panel.setRemoveHeaders(true);
-			panel.setHeadersToRemoveText(authHeadersToRemove(materials));
+			panel.setHeadersToRemoveText(unauthHeadersToRemove(materials));
 		} else if (AutoTabTitles.INVALID.equals(title)) {
 			panel.setHeadersToReplaceText(invalidHeaders(materials));
 			panel.setRemoveHeaders(false);
@@ -437,14 +437,10 @@ public class ConfigurationPanel extends JPanel implements ThemeAware {
 		}
 	}
 
-	private String authHeadersToRemove(List<AuthMaterial> materials) {
-		return discoveredTokens(materials).stream().filter(token -> token.kind() == LocatedToken.Kind.HEADER)
-				.map(token -> token.name() + ":").collect(Collectors.joining("\n"));
-	}
-
-	private String unauthCookieRemovals(List<AuthMaterial> materials) {
-		return discoveredTokens(materials).stream().filter(token -> token.kind() == LocatedToken.Kind.COOKIE)
-				.map(token -> "Cookie: " + token.name()).collect(Collectors.joining("\n"));
+	private String unauthHeadersToRemove(List<AuthMaterial> materials) {
+		return discoveredTokens(materials).stream()
+				.map(token -> token.kind() == LocatedToken.Kind.COOKIE ? "Cookie: " + token.name() : token.name() + ":")
+				.collect(Collectors.joining("\n"));
 	}
 
 	private String invalidHeaders(List<AuthMaterial> materials) {

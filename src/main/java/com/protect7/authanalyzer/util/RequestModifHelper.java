@@ -54,12 +54,18 @@ public class RequestModifHelper {
 
 		if (session.isRemoveHeaders()) {
 			String[] headersToRemoveSplit = session.getHeadersToRemove().replace("\r", "").split("\n");
+			removeCookies(headers, headersToRemoveSplit);
 			Iterator<String> iterator = headers.iterator();
 			while (iterator.hasNext()) {
 				String header = iterator.next();
+				int colonIndex = header.indexOf(':');
+				if (colonIndex <= 0 || headerName(header).equalsIgnoreCase("Cookie")) {
+					continue;
+				}
 				for (String s : headersToRemoveSplit) {
 					String removeName = s.split(":", 2)[0].trim();
-					if (!removeName.isEmpty() && header.split(":", 2)[0].trim().equalsIgnoreCase(removeName)) {
+					if (!removeName.isEmpty() && !removeName.equalsIgnoreCase("Cookie")
+							&& headerName(header).equalsIgnoreCase(removeName)) {
 						iterator.remove();
 						break;
 					}
@@ -108,6 +114,68 @@ public class RequestModifHelper {
 		}
 		adjustCsrfForAutoTab(headers, session);
 		return headers;
+	}
+
+	/**
+	 * Applies {@code Cookie} lines from a Headers-to-Remove list. A bare
+	 * {@code Cookie:} line removes the whole {@code Cookie} header; a line naming
+	 * one or more cookies ({@code Cookie: name} or {@code Cookie: name=value},
+	 * semicolon-separated) removes only those cookies, preserving every other
+	 * cookie and dropping the header if none remain.
+	 */
+	private static void removeCookies(List<String> headers, String[] headersToRemoveSplit) {
+		boolean removeWholeCookieHeader = false;
+		Set<String> cookieNamesToRemove = new HashSet<>();
+		for (String line : headersToRemoveSplit) {
+			int colonIndex = line.indexOf(':');
+			if (colonIndex == -1 || !headerName(line).equalsIgnoreCase("Cookie")) {
+				continue;
+			}
+			String remainder = line.substring(colonIndex + 1).trim();
+			if (remainder.isEmpty()) {
+				removeWholeCookieHeader = true;
+				continue;
+			}
+			for (String part : remainder.split(";")) {
+				String name = part.split("=", 2)[0].trim();
+				if (!name.isEmpty()) {
+					cookieNamesToRemove.add(name.toLowerCase(Locale.ROOT));
+				}
+			}
+		}
+		if (removeWholeCookieHeader) {
+			headers.removeIf(header -> header.indexOf(':') > 0 && headerName(header).equalsIgnoreCase("Cookie"));
+			return;
+		}
+		if (cookieNamesToRemove.isEmpty()) {
+			return;
+		}
+		for (int i = 0; i < headers.size(); i++) {
+			String header = headers.get(i);
+			int colonIndex = header.indexOf(':');
+			if (colonIndex <= 0 || !headerName(header).equalsIgnoreCase("Cookie")) {
+				continue;
+			}
+			List<String> remaining = new ArrayList<>();
+			for (String part : header.substring(colonIndex + 1).split(";")) {
+				String segment = part.trim();
+				if (!segment.isEmpty()
+						&& !cookieNamesToRemove.contains(segment.split("=", 2)[0].trim().toLowerCase(Locale.ROOT))) {
+					remaining.add(segment);
+				}
+			}
+			if (remaining.isEmpty()) {
+				headers.remove(i);
+				i--;
+			} else {
+				headers.set(i, "Cookie: " + String.join("; ", remaining));
+			}
+		}
+	}
+
+	private static String headerName(String header) {
+		int colonIndex = header.indexOf(':');
+		return colonIndex == -1 ? header.trim() : header.substring(0, colonIndex).trim();
 	}
 
 	/**

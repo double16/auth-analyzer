@@ -1365,8 +1365,7 @@ public class RequestModifHelperTest extends AbstractTest {
 	public void unauthRemovesUnseenCsrfHeaderAndCookie() {
 		Session session = makeSession("unauth", new ArrayList<>(), new ArrayList<>());
 		session.setRemoveHeaders(true);
-		session.setHeadersToRemove("Authorization:");
-		session.setHeadersToReplace("Cookie: refreshToken");
+		session.setHeadersToRemove("Authorization:\nCookie: refreshToken");
 
 		List<String> lines = new ArrayList<>();
 		lines.add("GET / HTTP/1.1");
@@ -1378,6 +1377,70 @@ public class RequestModifHelperTest extends AbstractTest {
 		assertEquals(2, modified.size());
 		assertEquals("GET / HTTP/1.1", modified.get(0));
 		assertEquals("Cookie: session=keep; theme=dark", modified.get(1));
+	}
+
+	@Test
+	public void headersToRemoveRemovesOnlyNamedCookies() {
+		Session session = makeSession("s", new ArrayList<>(), new ArrayList<>());
+		session.setRemoveHeaders(true);
+		session.setHeadersToRemove("X-Auth:\nCookie: SessionCookie\nCookie: csrfCookie=ignored");
+
+		List<String> lines = new ArrayList<>();
+		lines.add("GET / HTTP/1.1");
+		lines.add("X-Auth: token");
+		lines.add("cookie: sessionCookie=abc; theme=dark; csrfCookie=xyz");
+
+		List<String> modified = RequestModifHelper.getModifiedHeaders(lines, session);
+		assertEquals(2, modified.size());
+		assertEquals("GET / HTTP/1.1", modified.get(0));
+		assertEquals("Cookie: theme=dark", modified.get(1));
+	}
+
+	@Test
+	public void headersToRemoveSemicolonCookieListRemovesOnlyNamedCookies() {
+		Session session = makeSession("s", new ArrayList<>(), new ArrayList<>());
+		session.setRemoveHeaders(true);
+		session.setHeadersToRemove("Cookie: a; b");
+
+		List<String> lines = new ArrayList<>();
+		lines.add("GET / HTTP/1.1");
+		lines.add("Cookie: a=1; keep=yes; b=2");
+
+		List<String> modified = RequestModifHelper.getModifiedHeaders(lines, session);
+		assertEquals(2, modified.size());
+		assertEquals("Cookie: keep=yes", modified.get(1));
+	}
+
+	@Test
+	public void headersToRemoveRemovingAllNamedCookiesDropsCookieHeader() {
+		Session session = makeSession("s", new ArrayList<>(), new ArrayList<>());
+		session.setRemoveHeaders(true);
+		session.setHeadersToRemove("Cookie: a\nCookie: b");
+
+		List<String> lines = new ArrayList<>();
+		lines.add("GET / HTTP/1.1");
+		lines.add("Cookie: a=1; b=2");
+
+		List<String> modified = RequestModifHelper.getModifiedHeaders(lines, session);
+		assertEquals(1, modified.size());
+		assertEquals("GET / HTTP/1.1", modified.get(0));
+	}
+
+	@Test
+	public void headersToRemoveBareCookieLineRemovesWholeCookieHeader() {
+		Session session = makeSession("s", new ArrayList<>(), new ArrayList<>());
+		session.setRemoveHeaders(true);
+		session.setHeadersToRemove("Cookie:");
+
+		List<String> lines = new ArrayList<>();
+		lines.add("GET / HTTP/1.1");
+		lines.add("X-Other: keep");
+		lines.add("Cookie: a=1; b=2");
+
+		List<String> modified = RequestModifHelper.getModifiedHeaders(lines, session);
+		assertEquals(2, modified.size());
+		assertEquals("GET / HTTP/1.1", modified.get(0));
+		assertEquals("X-Other: keep", modified.get(1));
 	}
 
 	@Test

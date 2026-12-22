@@ -14,6 +14,7 @@
 - Add PwnFox container session support: auto create/update sessions from `X-PwnFox-Color` headers (or Burp highlight fallback) with configurable headers to take over.
 
 ## Fixes
+- Cookies discovered for the auto-managed `unauth` tab are now listed under “Header(s) to Remove” instead of “Header(s) to Replace”, and `Cookie: <name>` lines in “Headers to Remove” now remove only the named cookie(s) (preserving unrelated cookies); a bare `Cookie:` line still removes the whole `Cookie` header.
 - Fix header replacement/removal matching case-sensitively (e.g. a lowercase `authorization:` request header was duplicated instead of replaced) and `getModifiedHeaders` mutating its caller's header list.
 - Fix JSON token replacement/removal dropping earlier modifications when a token appeared more than once in a JSON body (nested and duplicate keys are now all updated).
 - Fix out-of-range persisted integer settings (thread count, similar-status deviation, delay) crashing the settings dialog, the analyzer thread pool, and the similar-status calculation; values are now clamped to their defined ranges.
