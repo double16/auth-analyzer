@@ -44,6 +44,11 @@ public class StubMontoyaApi implements MontoyaApi {
 	public burp.api.montoya.ui.editor.HttpResponseEditor lastHttpResponseEditor;
 	/** All registrations created by the stub, keyed by label. */
 	public final Map<String, StubRegistration> registrations = new LinkedHashMap<>();
+	/**
+	 * Labels whose Registration.deregister() throws, to exercise unload error
+	 * handling.
+	 */
+	public final Set<String> deregisterThrowingLabels = new HashSet<>();
 
 	/** Registration whose deregistration state is observable from tests. */
 	public static class StubRegistration implements Registration {
@@ -61,7 +66,15 @@ public class StubMontoyaApi implements MontoyaApi {
 	}
 
 	private StubRegistration register(String label) {
-		StubRegistration registration = new StubRegistration();
+		StubRegistration registration = new StubRegistration() {
+			@Override
+			public void deregister() {
+				if (deregisterThrowingLabels.contains(label)) {
+					throw new RuntimeException("deregister boom for " + label);
+				}
+				super.deregister();
+			}
+		};
 		registrations.put(label, registration);
 		return registration;
 	}
