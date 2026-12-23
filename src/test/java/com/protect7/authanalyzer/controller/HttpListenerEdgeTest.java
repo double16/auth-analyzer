@@ -458,4 +458,49 @@ public class HttpListenerEdgeTest extends AbstractTest {
 		assertSame(request, action.request());
 	}
 
+	@Test
+	public void proxyRequestToBeSentContinuesRefreshEndpointsEvenWhenDroppingOriginal() {
+		registry.setProvider(new AuthFlowProvider() {
+			@Override
+			public String name() {
+				return "stub";
+			}
+
+			@Override
+			public AuthMaterialConfig config() {
+				return AuthMaterialConfig.defaults();
+			}
+
+			@Override
+			public List<String> csrfNameFragments() {
+				return List.of("CSRF");
+			}
+
+			@Override
+			public Optional<AuthMaterial> extractSession(HttpRequestResponse message) {
+				return Optional.empty();
+			}
+
+			@Override
+			public List<String> refreshPaths() {
+				return List.of("/api/auth/refresh", "/api/auth/csrf");
+			}
+		});
+		config.setRunning(true);
+		config.setDropOriginal(true);
+		try {
+			InterceptedRequest refresh = delegating(InterceptedRequest.class,
+					rawRequest("POST /api/auth/refresh HTTP/1.1", ""), null);
+			var refreshAction = listener.handleRequestToBeSent(refresh);
+			assertEquals(MessageToBeSentAction.CONTINUE, refreshAction.action());
+			assertSame(refresh, refreshAction.request());
+
+			InterceptedRequest csrf = delegating(InterceptedRequest.class,
+					rawRequest("GET /API/AUTH/CSRF?next=/home HTTP/1.1", ""), null);
+			assertEquals(MessageToBeSentAction.CONTINUE, listener.handleRequestToBeSent(csrf).action());
+		} finally {
+			config.setRunning(false);
+		}
+	}
+
 }

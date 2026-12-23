@@ -19,6 +19,7 @@ import com.protect7.authanalyzer.entities.Session;
 import com.protect7.authanalyzer.entities.Token;
 import com.protect7.authanalyzer.entities.TokenPriority;
 import com.protect7.authanalyzer.auth.AuthRefreshCoordinator;
+import com.protect7.authanalyzer.auth.RefreshEndpointMatcher;
 import com.protect7.authanalyzer.auth.SessionRegistry;
 import com.protect7.authanalyzer.util.BypassConstants;
 import com.protect7.authanalyzer.util.CurrentConfig;
@@ -56,6 +57,8 @@ public class RequestController {
 			HttpRequest originalRequest = originalRequestResponse.request();
 			HttpResponse originalResponse = originalRequestResponse.response();
 			List<String> originalHeaderLines = toHeaderLines(originalRequest);
+			boolean refreshEndpoint = RefreshEndpointMatcher
+					.isRefreshEndpoint(SessionRegistry.getInstance().getProvider(), originalRequest);
 			for (Session session : CurrentConfig.getCurrentConfig().getSessions()) {
 				boolean isFiltered = false;
 				if (!session.getStatusPanel().isRunning()) {
@@ -87,6 +90,14 @@ public class RequestController {
 					// already ran as that user, so replaying it would be redundant.
 					AnalyzerRequestResponse analyzerRequestResponse = new AnalyzerRequestResponse(null,
 							BypassConstants.NA, "Baseline session.", -1, -1);
+					session.putRequestResponse(mapId, analyzerRequestResponse);
+					session.getStatusPanel().incrementAmountOfFitleredRequests();
+					isFiltered = true;
+				} else if (refreshEndpoint) {
+					// Repeating a token/CSRF refresh could consume or rotate the
+					// refresh material, breaking authentication.
+					AnalyzerRequestResponse analyzerRequestResponse = new AnalyzerRequestResponse(null,
+							BypassConstants.NA, "Refresh endpoint.", -1, -1);
 					session.putRequestResponse(mapId, analyzerRequestResponse);
 					session.getStatusPanel().incrementAmountOfFitleredRequests();
 					isFiltered = true;

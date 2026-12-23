@@ -10,12 +10,16 @@ import java.util.ArrayList;
 import java.util.List;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
+import java.util.Optional;
 
 import burp.AuthAnalyzerExtension;
 import burp.api.montoya.http.HttpService;
 import burp.api.montoya.http.message.HttpRequestResponse;
 import burp.api.montoya.http.message.requests.HttpRequest;
 import burp.api.montoya.http.message.responses.HttpResponse;
+import com.protect7.authanalyzer.auth.AuthFlowProvider;
+import com.protect7.authanalyzer.auth.AuthMaterial;
+import com.protect7.authanalyzer.auth.AuthMaterialConfig;
 import com.protect7.authanalyzer.entities.AnalyzerRequestResponse;
 import com.protect7.authanalyzer.entities.Session;
 import com.protect7.authanalyzer.auth.SessionRegistry;
@@ -77,6 +81,43 @@ public class RequestControllerTest extends AbstractTest {
 
 	private static void registerSession(String username) {
 		SessionRegistry.getInstance().processMessage(messageWith(jwt("{\"username\":\"" + username + "\"}")));
+	}
+
+	private static HttpRequestResponse messageWithPath(String path) {
+		HttpService service = HttpService.httpService("example.com", 443, true);
+		HttpRequest request = HttpRequest.httpRequest(service,
+				"GET " + path + " HTTP/1.1\r\nHost: example.com\r\nAuthorization: Bearer token\r\n\r\n");
+		HttpResponse response = HttpResponse.httpResponse("HTTP/1.1 200 OK\r\nContent-Type: text/html\r\n\r\nOK");
+		return HttpRequestResponse.httpRequestResponse(request, response);
+	}
+
+	private static void installRefreshPathsProvider() {
+		SessionRegistry.getInstance().setProvider(new AuthFlowProvider() {
+			@Override
+			public String name() {
+				return "stub";
+			}
+
+			@Override
+			public AuthMaterialConfig config() {
+				return AuthMaterialConfig.defaults();
+			}
+
+			@Override
+			public List<String> csrfNameFragments() {
+				return List.of("CSRF");
+			}
+
+			@Override
+			public Optional<AuthMaterial> extractSession(HttpRequestResponse message) {
+				return Optional.empty();
+			}
+
+			@Override
+			public List<String> refreshPaths() {
+				return List.of("/api/auth/refresh", "/api/auth/csrf");
+			}
+		});
 	}
 
 	@Test
@@ -156,5 +197,42 @@ public class RequestControllerTest extends AbstractTest {
 		List<AnalyzerRequestResponse> otherResults = resultsFor(other);
 		assertEquals(1, otherResults.size());
 		assertEquals(BypassConstants.SAME, otherResults.get(0).status());
+	}
+
+	@Test
+	public void refreshAndCsrfRefreshEndpointsAreNotReplayed() {
+		installRefreshPathsProvider();
+		Session session = makeSession("dave");
+		config.addSession(session);
+		api.sendRequestResponses.add(messageWithPath("/api/auth/refresh"));
+		api.sendRequestResponses.add(messageWithPath("/api/auth/csrf"));
+
+		new RequestController().analyze(messageWithPath("/api/auth/refresh"));
+		new RequestController().analyze(messageWithPath("/API/AUTH/CSRF?next=/home"));
+
+		// the stub responses were never consumed: no request was sent
+		assertEquals(2, api.sendRequestResponses.size());
+
+		List<AnalyzerRequestResponse> results = resultsFor(session);
+		assertEquals(2, results.size());
+		for (AnalyzerRequestResponse result : results) {
+			assertEquals(BypassConstants.NA, result.status());
+			assertEquals("Refresh endpoint.", result.infoText());
+		}
+	}
+
+	@Test
+	public void nonRefreshPathIsStillReplayedWhenRefreshPathsKnown() {
+		installRefreshPathsProvider();
+		Session session = makeSession("erin");
+		config.addSession(session);
+		api.sendRequestResponses.add(messageWithPath("/protected"));
+
+		new RequestController().analyze(messageWithPath("/protected"));
+
+		assertTrue(api.sendRequestResponses.isEmpty());
+		List<AnalyzerRequestResponse> results = resultsFor(session);
+		assertEquals(1, results.size());
+		assertEquals(BypassConstants.SAME, results.get(0).status());
 	}
 }

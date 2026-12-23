@@ -274,6 +274,8 @@ For instance, we don’t want to process a static JavaScript file because it is 
 *	Exclude Paths (specified Paths can be excluded)
 *	Exclude Queries / Params (specified Queries / Params can be excluded) 
 
+Requests to the active auth flow's known token-refresh and CSRF-refresh endpoints are never repeated by the Analyzer: repeating them could consume or rotate refresh material and break authentication. Such requests are reported as filtered (`Refresh endpoint.`) instead of being replayed.
+
 ## PwnFox Container Sessions
 If you browse an application with several roles at the same time by using [PwnFox](https://github.com/yeswehack/PwnFox) Firefox containers, the Auth Analyzer can keep the sessions up to date on its own. Enable `Auto Create / Update Sessions per PwnFox Container (X-PwnFox-Color)` in the settings.
 

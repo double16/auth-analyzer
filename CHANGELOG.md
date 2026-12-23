@@ -22,6 +22,7 @@
 - Add PwnFox container session support: auto create/update sessions from `X-PwnFox-Color` headers (or Burp highlight fallback) with configurable headers to take over.
 
 ## Fixes
+- Fix the Analyzer repeating token-refresh and CSRF-refresh endpoints, which could consume or rotate refresh material and break authentication: known refresh endpoints are now reported as filtered instead of being replayed.
 - Fix CSRF header and cookie values being cleared from a session when a later request carries auth material but no CSRF token: absent CSRF values are now retained until a present value replaces them.
 - Fix SIMILAR bypass detection inflating the allowed content-length deviation: `100 / deviation` truncated the divisor first, so a 51% deviation acted as 100% (and 34% as 50%) in both the bypass analysis and the table signal column. The range is now `length * deviation / 100`.
 - Fix Analyzer session tabs only responding to clicks on part of the label: the click handler now covers the whole tab (panel, label, and `AUTO` badge) and selects on press, while the `X` delete button still only deletes and double-click still renames.

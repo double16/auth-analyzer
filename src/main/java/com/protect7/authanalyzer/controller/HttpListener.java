@@ -16,6 +16,7 @@ import burp.api.montoya.proxy.http.ProxyRequestReceivedAction;
 import burp.AuthAnalyzerExtension;
 import com.protect7.authanalyzer.auth.AffectedToolSettings;
 import com.protect7.authanalyzer.auth.AuthRefreshCoordinator;
+import com.protect7.authanalyzer.auth.RefreshEndpointMatcher;
 import com.protect7.authanalyzer.auth.SessionKeeperRewriter;
 import com.protect7.authanalyzer.auth.SessionRegistry;
 import com.protect7.authanalyzer.filter.RequestFilter;
@@ -94,7 +95,10 @@ public class HttpListener implements HttpHandler, ProxyRequestHandler {
 
 	@Override
 	public ProxyRequestToBeSentAction handleRequestToBeSent(InterceptedRequest request) {
-		if (config.isRunning() && config.isDropOriginal()) {
+		// Refresh endpoints are never replayed by the Analyzer (see
+		// RequestController), so the original must not be dropped either.
+		if (config.isRunning() && config.isDropOriginal()
+				&& !RefreshEndpointMatcher.isRefreshEndpoint(registry.getProvider(), request)) {
 			HttpRequestResponse message = HttpRequestResponse.httpRequestResponse(request, null);
 			if (!isFiltered(ToolType.PROXY, message)) {
 				config.performAuthAnalyzerRequest(message);

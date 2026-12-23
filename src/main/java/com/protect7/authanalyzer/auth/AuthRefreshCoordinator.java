@@ -1,6 +1,5 @@
 package com.protect7.authanalyzer.auth;
 
-import java.util.Locale;
 import java.util.Optional;
 import java.util.function.Supplier;
 
@@ -61,7 +60,7 @@ public class AuthRefreshCoordinator {
 			return original;
 		}
 		if (provider == null || !provider.supportsRefresh() || !provider.isUnauthorized(message)
-				|| isRefreshEndpoint(provider, message.request())) {
+				|| RefreshEndpointMatcher.isRefreshEndpoint(provider, message.request())) {
 			return original;
 		}
 		Optional<AuthMaterial> current = resolveCurrent(provider, message);
@@ -173,18 +172,4 @@ public class AuthRefreshCoordinator {
 		return Optional.empty();
 	}
 
-	private static boolean isRefreshEndpoint(AuthFlowProvider provider, HttpRequest request) {
-		try {
-			String path = request.pathWithoutQuery();
-			for (String refreshPath : provider.refreshPaths()) {
-				if (refreshPath != null && path != null
-						&& path.toLowerCase(Locale.ROOT).equals(refreshPath.toLowerCase(Locale.ROOT))) {
-					return true;
-				}
-			}
-		} catch (Exception ignored) {
-			// Unknown path: not treated as a refresh endpoint.
-		}
-		return false;
-	}
 }

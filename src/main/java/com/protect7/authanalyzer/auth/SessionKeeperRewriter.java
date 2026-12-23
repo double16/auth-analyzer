@@ -1,6 +1,5 @@
 package com.protect7.authanalyzer.auth;
 
-import java.util.Locale;
 import java.util.Optional;
 
 import burp.api.montoya.http.message.HttpRequestResponse;
@@ -21,7 +20,7 @@ public final class SessionKeeperRewriter {
 		}
 		try {
 			AuthFlowProvider provider = registry.getProvider();
-			if (provider == null || isRefreshEndpoint(provider, request)) {
+			if (provider == null || RefreshEndpointMatcher.isRefreshEndpoint(provider, request)) {
 				return request;
 			}
 			Optional<AuthMaterial> material = resolveMaterial(registry, provider, request);
@@ -55,18 +54,4 @@ public final class SessionKeeperRewriter {
 		}
 	}
 
-	private static boolean isRefreshEndpoint(AuthFlowProvider provider, HttpRequest request) {
-		try {
-			String path = request.pathWithoutQuery();
-			for (String refreshPath : provider.refreshPaths()) {
-				if (refreshPath != null && path != null
-						&& path.toLowerCase(Locale.ROOT).equals(refreshPath.toLowerCase(Locale.ROOT))) {
-					return true;
-				}
-			}
-		} catch (Exception ignored) {
-			// Unknown path: not treated as a refresh endpoint.
-		}
-		return false;
-	}
 }
