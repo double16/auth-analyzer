@@ -271,11 +271,14 @@ public class ConfigurationPanelTest extends AbstractTest {
 		assertFalse(unauth.isManualOverride());
 		// Typeable before any edit, but not yet frozen
 		assertTrue(unauth.isEditable());
+		assertTrue(unauth.getRevertToAutoButton().isVisible());
+		assertFalse(unauth.getRevertToAutoButton().isEnabled());
 
 		unauth.setHeadersToReplaceText("X-Custom: 1");
 		assertTrue(unauth.isManualOverride());
 		assertTrue(unauth.isEditable());
 		assertTrue(unauth.getRevertToAutoButton().isVisible());
+		assertTrue(unauth.getRevertToAutoButton().isEnabled());
 		assertTrue(config.getSessionByName("unauth").isManualOverride());
 
 		registry.processMessage(jwtMessage("{\"username\":\"alice\"}"));
@@ -326,7 +329,38 @@ public class ConfigurationPanelTest extends AbstractTest {
 		assertTrue(unauth.isEditable());
 		assertEquals("", unauth.getHeadersToReplaceText());
 		assertTrue(unauth.getHeadersToRemoveText().contains("Authorization:"));
+		assertTrue(unauth.getRevertToAutoButton().isVisible());
+		assertFalse(unauth.getRevertToAutoButton().isEnabled());
 		assertFalse(config.getSessionByName("unauth").isManualOverride());
+	}
+
+	@Test
+	public void revertToAutoButtonAlwaysShownButDisabledUnlessFrozen() throws Exception {
+		// Custom (non-auto) tab: shown but disabled, other buttons remain enabled
+		var custom = panel.getSessionPanelByName("user1");
+		assertNotNull(custom);
+		assertTrue(custom.getRevertToAutoButton().isVisible());
+		assertFalse(custom.getRevertToAutoButton().isEnabled());
+		assertTrue(custom.getAddTokenButton().isEnabled());
+		assertTrue(custom.getMatchAndReplaceButton().isEnabled());
+
+		// Unfrozen special auto tabs: shown but disabled
+		for (String name : List.of("unauth", "invalid")) {
+			var auto = panel.getAutoSessionPanelByName(name);
+			assertNotNull(auto);
+			assertTrue(auto.getRevertToAutoButton().isVisible());
+			assertFalse(auto.getRevertToAutoButton().isEnabled());
+		}
+
+		// Per-session auto tab: shown but disabled, and read-only buttons disabled
+		SessionRegistry.getInstance().processMessage(jwtMessage("{\"username\":\"alice\"}"));
+		flushEvents();
+		var alice = panel.getAutoSessionPanelByName("alice");
+		assertNotNull(alice);
+		assertTrue(alice.getRevertToAutoButton().isVisible());
+		assertFalse(alice.getRevertToAutoButton().isEnabled());
+		assertFalse(alice.getAddTokenButton().isEnabled());
+		assertFalse(alice.getMatchAndReplaceButton().isEnabled());
 	}
 
 	@Test

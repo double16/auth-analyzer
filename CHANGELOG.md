@@ -20,6 +20,7 @@
 - Add PwnFox container session support: auto create/update sessions from `X-PwnFox-Color` headers (or Burp highlight fallback) with configurable headers to take over.
 
 ## Fixes
+- Always show the **Revert to auto** button on Analyzer session tabs, but keep it disabled on custom (non-auto) tabs and on unfrozen auto tabs; it becomes enabled only after a manual edit freezes an `unauth`/`invalid` tab.
 - Sweep the remaining HTML-based UI text outside the Sessions tab: bold headings in the token settings, info, and status panels now use plain bold text, status-panel values use wrapping plain-text areas, and tooltips, filter hints, the prompt-for-input dialog, and the table-filtered indicator no longer use `<html>` markup that Burp's look and feel renders literally.
 - Fix Sessions-tab headings (Sessions, Related requests/responses, Request, Response) rendering as literal `<html><strong>…</strong></html>` text under Burp's look and feel: headings now use plain text with a bold font instead of HTML markup.
 - Remove the Jython login username/password settings and the script `login_credentials()` / `credentials_json` login fallback: refresh functions now use only the current refresh token / existing cookies, and fresh tokens are harvested from traffic after the user re-authenticates in the Burp browser.

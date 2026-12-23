@@ -48,6 +48,7 @@ public class SessionPanel extends JPanel {
 	private final PlaceholderTextField restrictToScopeText = new PlaceholderTextField();
 	private final JButton addTokenButton;
 	private final JButton matchAndReplaceButton;
+	private final JButton infoButton;
 	private final JButton revertToAutoButton = new JButton("Revert to auto");
 	private JPanel buttonPanel;
 	private final JPanel sessionPanel = new JPanel();
@@ -141,7 +142,7 @@ public class SessionPanel extends JPanel {
 		matchAndReplaceButton = new JButton("Match and Replace");
 		matchAndReplaceButton.addActionListener(e -> new MatchAndReplaceDialog(this));
 		buttonPanel.add(matchAndReplaceButton);
-		JButton infoButton = new JButton("?");
+		infoButton = new JButton("?");
 		infoButton.addActionListener(e -> {
 
 			try {
@@ -157,6 +158,7 @@ public class SessionPanel extends JPanel {
 			}
 		});
 		buttonPanel.add(revertToAutoButton);
+		revertToAutoButton.setEnabled(false);
 		c.gridy++;
 		c.fill = GridBagConstraints.VERTICAL;
 		sessionPanel.add(buttonPanel, c);
@@ -229,6 +231,14 @@ public class SessionPanel extends JPanel {
 
 	public JButton getRevertToAutoButton() {
 		return revertToAutoButton;
+	}
+
+	public JButton getAddTokenButton() {
+		return addTokenButton;
+	}
+
+	public JButton getMatchAndReplaceButton() {
+		return matchAndReplaceButton;
 	}
 
 	public boolean isEditable() {
@@ -508,20 +518,24 @@ public class SessionPanel extends JPanel {
 
 	/**
 	 * Adjusts the panel so it behaves as an auto-managed session (created from the
-	 * registry, not by hand): the controls are disabled and the token controls are
-	 * hidden, unless the panel is manually editable (the {@code unauth} and
-	 * {@code invalid} tabs), in which case every control is editable from the start
-	 * so the first user edit can freeze the tab. A manual override shows the revert
-	 * button.
+	 * registry, not by hand): the controls are disabled, unless the panel is
+	 * manually editable (the {@code unauth} and {@code invalid} tabs), in which
+	 * case every control is editable from the start so the first user edit can
+	 * freeze the tab. The **Revert to auto** button is always shown, but enabled
+	 * only for a frozen auto tab (a manual override).
 	 */
 	public void setAutoManagedMode(boolean autoManaged) {
 		autoManagedMode = autoManaged;
 		boolean editable = !autoManaged || manualOverride || manuallyEditable;
 		if (buttonPanel != null) {
-			buttonPanel.setVisible(editable);
+			buttonPanel.setVisible(true);
+			addTokenButton.setEnabled(editable);
+			matchAndReplaceButton.setEnabled(editable);
+			infoButton.setEnabled(editable);
 		}
 		if (revertToAutoButton != null) {
-			revertToAutoButton.setVisible(autoManaged && manualOverride);
+			revertToAutoButton.setVisible(true);
+			revertToAutoButton.setEnabled(autoManaged && manualOverride);
 		}
 		headersToReplaceText.setEditable(editable);
 		headersToRemoveText.setEditable(editable);
