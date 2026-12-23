@@ -7,6 +7,8 @@ import javax.swing.JSplitPane;
 import javax.swing.JTabbedPane;
 import javax.swing.border.EmptyBorder;
 
+import com.protect7.authanalyzer.auth.ManualRefreshService;
+import com.protect7.authanalyzer.auth.SessionRegistry;
 import com.protect7.authanalyzer.controller.ContextMenuController;
 
 import burp.AuthAnalyzerExtension;
@@ -22,6 +24,7 @@ public class MainPanel extends JPanel {
 	private final SettingsPanel settingsPanel;
 	private final JTabbedPane outerPane;
 	private final Registration contextMenuRegistration;
+	private final ManualRefreshService manualRefreshService;
 
 	public MainPanel() {
 		setLayout(new BorderLayout(10, 10));
@@ -45,8 +48,9 @@ public class MainPanel extends JPanel {
 		outerPane.setSelectedIndex(1);
 		add(outerPane, BorderLayout.CENTER);
 
+		manualRefreshService = new ManualRefreshService(SessionRegistry.getInstance());
 		contextMenuRegistration = AuthAnalyzerExtension.api.userInterface()
-				.registerContextMenuItemsProvider(new ContextMenuController(configurationPanel));
+				.registerContextMenuItemsProvider(new ContextMenuController(configurationPanel, manualRefreshService));
 		configurationPanel.loadAutoStoredData();
 	}
 
@@ -87,6 +91,7 @@ public class MainPanel extends JPanel {
 
 	/** Releases resources held by this panel (registry listeners). */
 	public void dispose() {
+		manualRefreshService.close();
 		sessionsPanel.dispose();
 		centerPanel.dispose();
 		configurationPanel.dispose();

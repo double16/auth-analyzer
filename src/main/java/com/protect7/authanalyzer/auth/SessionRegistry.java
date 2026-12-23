@@ -559,16 +559,21 @@ public class SessionRegistry {
 	}
 
 	private static String hostKey(HttpRequestResponse message) {
+		return hostKeyOf(message).orElse(null);
+	}
+
+	/** Host identity (host + port + TLS) of a message, empty when unavailable. */
+	public static Optional<String> hostKeyOf(HttpRequestResponse message) {
 		try {
-			HttpRequest request = message.request();
+			HttpRequest request = message == null ? null : message.request();
 			String host = request == null || request.httpService() == null ? null : request.httpService().host();
 			if (host == null || host.isBlank()) {
-				return null;
+				return Optional.empty();
 			}
-			return host.trim().toLowerCase() + ":" + request.httpService().port() + ":"
-					+ request.httpService().secure();
+			return Optional.of(host.trim().toLowerCase() + ":" + request.httpService().port() + ":"
+					+ request.httpService().secure());
 		} catch (Exception e) {
-			return null;
+			return Optional.empty();
 		}
 	}
 

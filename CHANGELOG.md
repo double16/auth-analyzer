@@ -1,4 +1,5 @@
 ## Features
+- Add a context-menu action (JWT flow only) that uses a selected request as the token/CSRF refresh template for all existing sessions on the same host, port and TLS setting and refreshes them immediately.
 - Refresh expired JWTs automatically for enabled keep-session tools by replaying the refresh request previously discovered from proxy traffic, instead of requiring a browser refresh and login.
 - Share discovered token-refresh and CSRF-refresh requests across sessions with equivalent auth-material shape (same token locations and presence) on the same host, port and TLS setting: a new discovery fills in missing entries on equivalent sessions, and a newly seen session inherits existing entries. Existing entries are never overwritten.
 - Move the Analyzer tab's Settings pop-up to a dedicated **Settings** tab (Sessions, Analyzer, Settings). Edits are staged until **Save** is pressed; **Revert** restores the last saved values. Settings already edited on the Sessions tab (username claim, Jython auth flow file, keep-session tools) stay there and are not duplicated.

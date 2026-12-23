@@ -3,6 +3,7 @@ package com.protect7.authanalyzer.controller;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import burp.AuthAnalyzerExtension;
@@ -13,6 +14,10 @@ import burp.api.montoya.http.message.requests.HttpRequest;
 import burp.api.montoya.http.message.responses.HttpResponse;
 import burp.api.montoya.ui.contextmenu.ContextMenuEvent;
 import burp.api.montoya.ui.contextmenu.MessageEditorHttpRequestResponse;
+import com.protect7.authanalyzer.auth.AuthMaterial;
+import com.protect7.authanalyzer.auth.LocatedToken;
+import com.protect7.authanalyzer.auth.ManualRefreshService;
+import com.protect7.authanalyzer.auth.SessionRegistry;
 import com.protect7.authanalyzer.gui.entity.SessionPanel;
 import com.protect7.authanalyzer.gui.entity.TokenPanel;
 import com.protect7.authanalyzer.gui.main.ConfigurationPanel;
@@ -371,5 +376,46 @@ public class ContextMenuControllerTest extends AbstractTest {
 		assertEquals("z".repeat(60), to.invoke(controller, "TOKEN" + "z".repeat(70), 5));
 		assertEquals("abc;", to.invoke(controller, "abc;" + "z".repeat(70), 0));
 		assertEquals("line1", to.invoke(controller, "line1\n" + "line2".repeat(20), 0));
+	}
+
+	@Test
+	public void refreshMenuHiddenWithoutMatchingSession() {
+		HttpRequestResponse msg = message("POST /api/auth/refresh HTTP/1.1\r\nHost: example.com\r\n\r\n",
+				"HTTP/1.1 200 OK\r\n\r\n{}");
+		JMenu top = topMenu(controller.provideMenuItems(event(List.of(msg), null)));
+		assertNull(findItem(top.getMenuComponents(), "Refresh Token"));
+	}
+
+	@Test
+	public void refreshMenuShownForMatchingJwtSessionAndClickCapturesTemplate() {
+		SessionRegistry registry = SessionRegistry.getInstance();
+		registry.updateMaterial(new AuthMaterial("alice", LocatedToken.header("Authorization", "old-auth", true),
+				LocatedToken.cookie("refreshToken", "r1"), LocatedToken.header("X-CSRF-Token", "old-csrf", false), null,
+				null, null, null, null, null, "example.com:443:true"));
+		ContextMenuController refreshController = new ContextMenuController(panel,
+				new ManualRefreshService(registry, Runnable::run));
+		HttpRequestResponse msg = message("POST /api/auth/refresh HTTP/1.1\r\nHost: example.com\r\n\r\n",
+				"HTTP/1.1 200 OK\r\n\r\n{}");
+		JMenu top = topMenu(refreshController.provideMenuItems(event(List.of(msg), null)));
+		assertNotNull(findItem(top.getMenuComponents(), "Refresh Sessions for example.com:443 (TLS)"));
+		assertNotNull(findItem(top.getMenuComponents(), "Refresh CSRF Token"));
+		assertNotNull(findItem(top.getMenuComponents(), "Refresh Token and CSRF Token"));
+		click(top, "Refresh Token");
+		AuthMaterial stored = registry.get("alice").get();
+		assertEquals("/api/auth/refresh", stored.getTokenRefreshPath().orElse(null));
+		assertFalse(stored.getCsrfRefreshPath().isPresent());
+	}
+
+	@Test
+	public void refreshMenuHiddenForOtherHost() {
+		SessionRegistry registry = SessionRegistry.getInstance();
+		registry.updateMaterial(new AuthMaterial("alice", LocatedToken.header("Authorization", "old-auth", true), null,
+				null, null, null, null, null, null, null, "other.com:443:true"));
+		ContextMenuController refreshController = new ContextMenuController(panel,
+				new ManualRefreshService(registry, Runnable::run));
+		HttpRequestResponse msg = message("POST /api/auth/refresh HTTP/1.1\r\nHost: example.com\r\n\r\n",
+				"HTTP/1.1 200 OK\r\n\r\n{}");
+		JMenu top = topMenu(refreshController.provideMenuItems(event(List.of(msg), null)));
+		assertNull(findItem(top.getMenuComponents(), "Refresh Token"));
 	}
 }
