@@ -37,10 +37,11 @@ There are other existing Burp Extensions doing basically similar stuff. However,
 
 ## GUI Overview
 
-The main window is split into two tabs:
+The main window is split into three tabs:
 
 * **Sessions** — shows the auth sessions extracted from live proxy traffic and lets you configure the auth flow (see [Session Management](#session-management)).
 * **Analyzer** — the original Auth Analyzer view: session tabs, parameters, filters and bypass analysis (see the sections below).
+* **Settings** — global analyzer settings (thread count, request delay, status-similar thresholds, pattern lists, PwnFox options). Edits are staged until you press **Save**; **Revert** restores the last saved values. Settings edited inline on the Sessions tab (auth flow, username claim, Jython file, keep-session tools) are not repeated here.
 
 In the Analyzer tab:
 

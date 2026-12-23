@@ -50,7 +50,6 @@ import com.protect7.authanalyzer.filter.PathFilter;
 import com.protect7.authanalyzer.filter.QueryFilter;
 import com.protect7.authanalyzer.filter.RequestFilter;
 import com.protect7.authanalyzer.filter.StatusCodeFilter;
-import com.protect7.authanalyzer.gui.dialog.SettingsDialog;
 import com.protect7.authanalyzer.gui.entity.SessionPanel;
 import com.protect7.authanalyzer.gui.entity.TokenPanel;
 import com.protect7.authanalyzer.gui.util.HintCheckBox;
@@ -234,9 +233,6 @@ public class ConfigurationPanel extends JPanel implements ThemeAware {
 		dropOriginalButton.addActionListener(e -> dropOriginalButtonPressed());
 		dropOriginalButton.setEnabled(false);
 
-		JButton settingsButton = new JButton("Settings");
-		settingsButton.addActionListener(e -> new SettingsDialog(this));
-
 		setLayout(new GridBagLayout());
 		JPanel startStopButtonPanel = new JPanel();
 		startStopButtonPanel.setLayout(new GridBagLayout());
@@ -255,8 +251,6 @@ public class ConfigurationPanel extends JPanel implements ThemeAware {
 		startStopButtonPanel.add(dropOriginalButton, c1);
 		c1.gridy = 3;
 		startStopButtonPanel.add(new JLabel(" "), c1);
-		c1.gridy = 4;
-		startStopButtonPanel.add(settingsButton, c1);
 
 		GridBagConstraints c = new GridBagConstraints();
 		c.gridx = 0;

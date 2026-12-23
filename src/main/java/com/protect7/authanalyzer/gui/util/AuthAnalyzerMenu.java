@@ -4,7 +4,6 @@ import javax.swing.JMenu;
 import javax.swing.JMenuItem;
 
 import com.protect7.authanalyzer.gui.dialog.InfoDialog;
-import com.protect7.authanalyzer.gui.dialog.SettingsDialog;
 
 import burp.AuthAnalyzerExtension;
 
@@ -22,7 +21,7 @@ public class AuthAnalyzerMenu extends JMenu {
 		add(importSetupMenuItem);
 		addSeparator();
 		JMenuItem settingsMenuItem = new JMenuItem("Settings");
-		settingsMenuItem.addActionListener(e -> new SettingsDialog(settingsMenuItem));
+		settingsMenuItem.addActionListener(e -> AuthAnalyzerExtension.mainPanel.selectSettingsTab());
 		add(settingsMenuItem);
 		addSeparator();
 		JMenuItem aboutMenuItem = new JMenuItem("About");

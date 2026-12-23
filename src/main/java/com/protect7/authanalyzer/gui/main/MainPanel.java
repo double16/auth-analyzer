@@ -19,12 +19,15 @@ public class MainPanel extends JPanel {
 	private final JSplitPane splitPane;
 	private final CenterPanel centerPanel;
 	private final SessionsPanel sessionsPanel;
+	private final SettingsPanel settingsPanel;
+	private final JTabbedPane outerPane;
 	private final Registration contextMenuRegistration;
 
 	public MainPanel() {
 		setLayout(new BorderLayout(10, 10));
 		setBorder(new EmptyBorder(5, 5, 5, 5));
 		sessionsPanel = new SessionsPanel();
+		settingsPanel = new SettingsPanel();
 		configurationPanel = new ConfigurationPanel(this);
 		centerPanel = new CenterPanel(this);
 		JScrollPane scrollPane = new JScrollPane(configurationPanel);
@@ -35,9 +38,10 @@ public class MainPanel extends JPanel {
 		JPanel analyzerPanel = new JPanel(new BorderLayout());
 		analyzerPanel.add(splitPane, BorderLayout.CENTER);
 
-		JTabbedPane outerPane = new JTabbedPane(JTabbedPane.TOP);
+		outerPane = new JTabbedPane(JTabbedPane.TOP);
 		outerPane.addTab("Sessions", sessionsPanel);
 		outerPane.addTab("Analyzer", analyzerPanel);
+		outerPane.addTab("Settings", settingsPanel);
 		outerPane.setSelectedIndex(1);
 		add(outerPane, BorderLayout.CENTER);
 
@@ -67,6 +71,14 @@ public class MainPanel extends JPanel {
 
 	public SessionsPanel getSessionsPanel() {
 		return sessionsPanel;
+	}
+
+	public SettingsPanel getSettingsPanel() {
+		return settingsPanel;
+	}
+
+	public void selectSettingsTab() {
+		outerPane.setSelectedComponent(settingsPanel);
 	}
 
 	public Registration getContextMenuRegistration() {
