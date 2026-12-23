@@ -175,6 +175,22 @@ public class RequestTableModelTest extends AbstractTest {
 	}
 
 	@Test
+	public void signalLengthRangeIsPercentNotDivisor() {
+		config.setDerivationForSimilarStatus(51);
+		try {
+			original = buildOriginal(1, "GET", "/path", 200, "a".repeat(1000));
+			config.addSession(makeSession("sess"));
+			Session installed = config.getSessionByName("sess");
+			installResponse(installed, BypassConstants.DIFFERENT, 201, "b".repeat(480));
+			addRow();
+
+			assertEquals("DIFFERENT (none)", model.getValueAt(0, 5));
+		} finally {
+			config.setDerivationForSimilarStatus(5);
+		}
+	}
+
+	@Test
 	public void signalNAWhenStatusIsNA() {
 		Session session = makeSession("sess");
 		config.addSession(session);

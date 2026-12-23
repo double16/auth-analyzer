@@ -20,6 +20,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
 
 public class SessionRegistryTest extends AbstractTest {
@@ -140,6 +141,35 @@ public class SessionRegistryTest extends AbstractTest {
 
 	private void fireListener(AtomicInteger count) {
 		// count incremented by the listener below
+	}
+
+	@Test
+	public void pendingCsrfHeaderFillsCookieOnlySessionAndRecordsCapture() {
+		String token = jwt("{\"username\":\"alice\"}");
+		registry.processMessage(buildMessageWithResponse("GET /protected HTTP/1.1",
+				"Authorization: Bearer " + token + "\r\nCookie: refreshToken=refresh-1; csrfToken=old-cookie",
+				"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n{}"));
+		AuthMaterial before = registry.get("alice").get();
+		assertEquals("old-cookie", before.getCsrfCookieToken().map(LocatedToken::value).orElse(null));
+		assertFalse(before.getCsrfHeaderToken().isPresent());
+
+		// A request carrying only the refresh token gets a new CSRF header issued;
+		// with no auth token this is held as a pending update.
+		registry.processMessage(buildMessageWithResponse("GET /refresh-csrf HTTP/1.1", "Cookie: refreshToken=refresh-1",
+				"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nX-CSRF-Token: new-header\r\n\r\n{}"));
+		assertEquals("old-cookie", registry.get("alice").get().getCsrfToken().orElse(null));
+
+		// The next request carrying that refresh token (and only the old CSRF
+		// cookie) picks the pending header up.
+		registry.processMessage(buildMessageWithResponse("GET /protected HTTP/1.1",
+				"Authorization: Bearer " + token + "\r\nCookie: refreshToken=refresh-1; csrfToken=old-cookie",
+				"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n{}"));
+
+		AuthMaterial after = registry.get("alice").get();
+		assertEquals("new-header", after.getCsrfHeaderToken().map(LocatedToken::value).orElse(null));
+		assertEquals("old-cookie", after.getCsrfCookieToken().map(LocatedToken::value).orElse(null));
+		assertEquals("/refresh-csrf", after.getCsrfRefreshPath().orElse(null));
+		assertTrue(after.getCsrfRefreshRequest().isPresent());
 	}
 
 	@Test
@@ -679,6 +709,67 @@ public class SessionRegistryTest extends AbstractTest {
 		registry.setProvider(provider);
 
 		assertEquals(1, notifications.get());
+	}
+
+	@Test
+	public void closeProviderClosesCurrentProviderAndSwallowsErrors() {
+		boolean[] closed = {false};
+		registry.setProvider(new AuthFlowProvider() {
+			@Override
+			public String name() {
+				return "Closing";
+			}
+
+			@Override
+			public AuthMaterialConfig config() {
+				return AuthMaterialConfig.defaults();
+			}
+
+			@Override
+			public List<String> csrfNameFragments() {
+				return List.of("CSRF");
+			}
+
+			@Override
+			public Optional<AuthMaterial> extractSession(HttpRequestResponse message) {
+				return Optional.empty();
+			}
+
+			@Override
+			public void close() {
+				closed[0] = true;
+			}
+		});
+		registry.closeProvider();
+		assertTrue(closed[0]);
+
+		registry.setProvider(new AuthFlowProvider() {
+			@Override
+			public String name() {
+				return "Throwing";
+			}
+
+			@Override
+			public AuthMaterialConfig config() {
+				return AuthMaterialConfig.defaults();
+			}
+
+			@Override
+			public List<String> csrfNameFragments() {
+				return List.of("CSRF");
+			}
+
+			@Override
+			public Optional<AuthMaterial> extractSession(HttpRequestResponse message) {
+				return Optional.empty();
+			}
+
+			@Override
+			public void close() {
+				throw new RuntimeException("close boom");
+			}
+		});
+		registry.closeProvider();
 	}
 
 	@Test

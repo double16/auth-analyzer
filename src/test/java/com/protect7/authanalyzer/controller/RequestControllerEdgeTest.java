@@ -294,6 +294,24 @@ public class RequestControllerEdgeTest extends AbstractTest {
 	}
 
 	@Test
+	public void analyzeResponseSimilarRangeIsPercentNotDivisor() {
+		RequestController controller = new RequestController();
+		config.setDerivationForSimilarStatus(51);
+		try {
+			HttpResponse original = HttpResponse.httpResponse("HTTP/1.1 200 OK\r\n\r\n" + "a".repeat(1000));
+			// 52% shorter: outside a 51% range (510), though the old 100/51 divisor
+			// computed a 100% range and wrongly reported SIMILAR.
+			assertEquals(BypassConstants.DIFFERENT, controller.analyzeResponse(original,
+					HttpResponse.httpResponse("HTTP/1.1 200 OK\r\n\r\n" + "b".repeat(480))));
+			// 50% shorter: inside the 51% range.
+			assertEquals(BypassConstants.SIMILAR, controller.analyzeResponse(original,
+					HttpResponse.httpResponse("HTTP/1.1 200 OK\r\n\r\n" + "b".repeat(500))));
+		} finally {
+			config.setDerivationForSimilarStatus(5);
+		}
+	}
+
+	@Test
 	public void scopeMatchesExactPathEmptyPathAndScheme() {
 		Session exact = session("exact", "Authorization: Bearer X");
 		exact.setRestrictToScope(true);

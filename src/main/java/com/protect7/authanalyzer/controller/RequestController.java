@@ -241,9 +241,9 @@ public class RequestController {
 		}
 		if (originalResponse.statusCode() == sessionResponse.statusCode()
 				|| !CurrentConfig.getCurrentConfig().isRespectResponseCodeForSimilarStatus()) {
-			int range = originalResponseBody.length
-					/ (100 / CurrentConfig.getCurrentConfig().getDerivationForSimilarStatus());
-			int difference = originalResponseBody.length - sessionResponseBody.length;
+			long range = CurrentConfig.similarLengthRange(originalResponseBody.length,
+					CurrentConfig.getCurrentConfig().getDerivationForSimilarStatus());
+			long difference = (long) originalResponseBody.length - sessionResponseBody.length;
 			// Check if difference is in range
 			if (difference <= range && difference >= -range) {
 				return BypassConstants.SIMILAR;

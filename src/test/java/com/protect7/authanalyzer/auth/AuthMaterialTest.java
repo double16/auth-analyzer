@@ -86,6 +86,30 @@ public class AuthMaterialTest extends AbstractTest {
 	}
 
 	@Test
+	public void mergeDropsRefreshRequestWhenRefreshPathChanges() {
+		HttpRequest oldRequest = HttpRequest.httpRequest(HttpService.httpService("example.com", 443, true),
+				"GET /old HTTP/1.1\r\nHost: example.com\r\n\r\n");
+		AuthMaterial base = new AuthMaterial("alice", "old-auth", "old-csrf", "old-refresh", Instant.now(), "/old",
+				oldRequest, "/old-csrf", oldRequest);
+		AuthMaterial update = new AuthMaterial("alice", "new-auth", "new-csrf", "new-refresh", Instant.now());
+
+		AuthMaterial changed = AuthMaterial.merge(base, update, "/new", "/new-csrf");
+		assertEquals("/new", changed.getTokenRefreshPath().orElse(null));
+		assertFalse(changed.getTokenRefreshRequest().isPresent());
+		assertEquals("/new-csrf", changed.getCsrfRefreshPath().orElse(null));
+		assertFalse(changed.getCsrfRefreshRequest().isPresent());
+
+		AuthMaterial samePath = AuthMaterial.merge(base, update, "/old", "/old-csrf");
+		assertTrue(samePath.getTokenRefreshRequest().isPresent());
+		assertEquals(oldRequest, samePath.getTokenRefreshRequest().get());
+		assertTrue(samePath.getCsrfRefreshRequest().isPresent());
+
+		AuthMaterial noPath = AuthMaterial.merge(base, update, null, null);
+		assertEquals("/old", noPath.getTokenRefreshPath().orElse(null));
+		assertTrue(noPath.getTokenRefreshRequest().isPresent());
+	}
+
+	@Test
 	public void legacyConstructorMapsLocations() {
 		AuthMaterial material = new AuthMaterial("alice", "token", "csrf", "refresh", Instant.now());
 		assertEquals("Authorization", material.getAuthLocatedToken().name());

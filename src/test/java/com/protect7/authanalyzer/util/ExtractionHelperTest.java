@@ -301,6 +301,46 @@ public class ExtractionHelperTest extends AbstractTest {
 	}
 
 	@Test
+	public void extractTokensFromMessagesMatchesUppercaseStaticPatterns() {
+		Setting.setValue(Setting.Item.AUTOSET_PARAM_STATIC_PATTERNS, "CSRF");
+		Setting.setValue(Setting.Item.AUTOSET_PARAM_DYNAMIC_PATTERNS, "");
+		HttpRequest request = requestFromRaw("GET /?csrfToken=abc123 HTTP/1.1\r\n\r\n");
+		HttpRequestResponse message = HttpRequestResponse.httpRequestResponse(request,
+				responseFromRaw("HTTP/1.1 200 OK\r\nContent-Type: text/html\r\n\r\nbody"));
+
+		ArrayList<Token> tokens = ExtractionHelper.extractTokensFromMessages(new HttpRequestResponse[]{message});
+
+		boolean found = false;
+		for (Token token : tokens) {
+			if ("csrfToken".equals(token.getName())) {
+				found = true;
+				assertEquals("abc123", token.getValue());
+			}
+		}
+		assertTrue("expected csrfToken from an uppercase pattern", found);
+	}
+
+	@Test
+	public void extractTokensFromMessagesMatchesUppercaseJsonPatterns() {
+		Setting.setValue(Setting.Item.AUTOSET_PARAM_STATIC_PATTERNS, "TOKEN");
+		Setting.setValue(Setting.Item.AUTOSET_PARAM_DYNAMIC_PATTERNS, "");
+		HttpRequest request = requestFromRaw("GET / HTTP/1.1\r\n\r\n");
+		HttpRequestResponse message = HttpRequestResponse.httpRequestResponse(request, responseFromRaw(
+				"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n{\"myToken\":\"json-value\"}"));
+
+		ArrayList<Token> tokens = ExtractionHelper.extractTokensFromMessages(new HttpRequestResponse[]{message});
+
+		boolean found = false;
+		for (Token token : tokens) {
+			if ("myToken".equals(token.getName())) {
+				found = true;
+				assertTrue(token.isAutoExtract());
+			}
+		}
+		assertTrue("expected myToken from an uppercase JSON pattern", found);
+	}
+
+	@Test
 	public void extractTokensFromMessagesCreatesStaticUrlAndCookieTokens() {
 		HttpRequest request = requestFromRaw("GET /?csrf=tokenvalue HTTP/1.1\r\nCookie: session=abc\r\n\r\n");
 		HttpRequestResponse message = HttpRequestResponse.httpRequestResponse(request, responseFromRaw(

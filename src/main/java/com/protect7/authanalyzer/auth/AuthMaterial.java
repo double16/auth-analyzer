@@ -215,14 +215,24 @@ public class AuthMaterial {
 		if (base == null || update == null) {
 			throw new IllegalArgumentException("Base and update must not be null");
 		}
+		// A captured request belongs to the path it was captured from: supplying
+		// a different path without a new request must not leave the stale
+		// request paired with the new path.
+		HttpRequest tokenRefreshRequest = tokenRefreshPath != null
+				&& !tokenRefreshPath.equals(base.getTokenRefreshPath().orElse(null))
+						? null
+						: base.getTokenRefreshRequest().orElse(null);
+		HttpRequest csrfRefreshRequest = csrfRefreshPath != null
+				&& !csrfRefreshPath.equals(base.getCsrfRefreshPath().orElse(null))
+						? null
+						: base.getCsrfRefreshRequest().orElse(null);
 		return new AuthMaterial(update.getUsername(), update.getAuthLocatedToken(),
 				update.getRefreshLocatedToken().orElse(base.getRefreshLocatedToken().orElse(null)),
 				update.getCsrfHeaderToken().orElse(base.getCsrfHeaderToken().orElse(null)),
 				update.getCsrfCookieToken().orElse(base.getCsrfCookieToken().orElse(null)), null,
 				tokenRefreshPath != null ? tokenRefreshPath : base.getTokenRefreshPath().orElse(null),
-				base.getTokenRefreshRequest().orElse(null),
-				csrfRefreshPath != null ? csrfRefreshPath : base.getCsrfRefreshPath().orElse(null),
-				base.getCsrfRefreshRequest().orElse(null), update.getHostKey().orElse(base.getHostKey().orElse(null)));
+				tokenRefreshRequest, csrfRefreshPath != null ? csrfRefreshPath : base.getCsrfRefreshPath().orElse(null),
+				csrfRefreshRequest, update.getHostKey().orElse(base.getHostKey().orElse(null)));
 	}
 
 	public boolean isSameUser(AuthMaterial other) {

@@ -80,6 +80,21 @@ public class SessionRegistry {
 		return provider;
 	}
 
+	/**
+	 * Closes the current flow (releasing e.g. a Jython interpreter); errors are
+	 * swallowed.
+	 */
+	public void closeProvider() {
+		AuthFlowProvider current = provider;
+		if (current != null) {
+			try {
+				current.close();
+			} catch (Exception ignored) {
+				// Closing on unload must never break shutdown.
+			}
+		}
+	}
+
 	/** History of exchanges shown under the sessions table. */
 	public ExchangeHistory getHistory() {
 		return history;
@@ -208,8 +223,13 @@ public class SessionRegistry {
 		boolean pendingFilledCsrf = false;
 		if (pending != null && (fresh.getRefreshToken().isEmpty() || fresh.getCsrfHeaderToken().isEmpty()
 				|| fresh.getCsrfCookieToken().isEmpty())) {
-			pendingFilledCsrf = fresh.getCsrfHeaderToken().isEmpty() && fresh.getCsrfCookieToken().isEmpty()
-					&& (pending.csrfHeader() != null || pending.csrfCookie() != null);
+			// The pending update only counts as a CSRF refresh when it supplies
+			// the effective CSRF value: a header fill always does, a cookie fill
+			// only when no header was already present (header wins over cookie).
+			boolean filledHeader = fresh.getCsrfHeaderToken().isEmpty() && pending.csrfHeader() != null;
+			boolean filledCookieOnly = fresh.getCsrfHeaderToken().isEmpty() && fresh.getCsrfCookieToken().isEmpty()
+					&& pending.csrfCookie() != null;
+			pendingFilledCsrf = filledHeader || filledCookieOnly;
 			LocatedToken refresh = fresh.getRefreshLocatedToken().orElse(pending.refreshToken());
 			LocatedToken csrfHeader = fresh.getCsrfHeaderToken().orElse(pending.csrfHeader());
 			LocatedToken csrfCookie = fresh.getCsrfCookieToken().orElse(pending.csrfCookie());

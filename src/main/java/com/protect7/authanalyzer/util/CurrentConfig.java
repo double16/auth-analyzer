@@ -212,4 +212,19 @@ public class CurrentConfig {
 		// (100 / deviation) can never divide by zero.
 		this.deviationForSimilarStatus = Math.max(1, Math.min(100, derivationForSimilarStatus));
 	}
+
+	/**
+	 * Length range (in bytes) considered "similar" for a response of
+	 * {@code originalLength} at {@code deviationPercent} percent. Computed as
+	 * {@code originalLength * deviationPercent / 100}; the previous
+	 * {@code originalLength / (100 / deviationPercent)} form truncated the divisor
+	 * first, inflating the range badly above 33% (e.g. 51% became a 100% range).
+	 */
+	public static long similarLengthRange(int originalLength, int deviationPercent) {
+		if (originalLength <= 0) {
+			return 0;
+		}
+		int clamped = Math.max(1, Math.min(100, deviationPercent));
+		return (long) originalLength * clamped / 100;
+	}
 }

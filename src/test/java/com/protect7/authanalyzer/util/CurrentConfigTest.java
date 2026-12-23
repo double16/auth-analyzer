@@ -274,6 +274,17 @@ public class CurrentConfigTest extends AbstractTest {
 	}
 
 	@Test
+	public void similarLengthRangeUsesPercentDirectly() {
+		assertEquals(510L, CurrentConfig.similarLengthRange(1000, 51));
+		assertEquals(340L, CurrentConfig.similarLengthRange(1000, 34));
+		assertEquals(990L, CurrentConfig.similarLengthRange(1000, 99));
+		assertEquals(5L, CurrentConfig.similarLengthRange(100, 5));
+		assertEquals(1L, CurrentConfig.similarLengthRange(20, 5));
+		assertEquals(0L, CurrentConfig.similarLengthRange(0, 50));
+		assertEquals(30_000_000L, CurrentConfig.similarLengthRange(30_000_000, 100));
+	}
+
+	@Test
 	public void setRunningTrueTwiceShutsDownPreviousExecutor() {
 		CurrentConfig config = CurrentConfig.getCurrentConfig();
 		config.setRunning(true);

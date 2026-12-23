@@ -96,8 +96,8 @@ public class RequestTableModel extends AbstractTableModel {
 		int originalLength = original.getResponseContentLength();
 		int sessionLength = response.responseContentLength();
 		if (originalLength >= 0 && sessionLength >= 0) {
-			int range = originalLength / (100 / config.getDerivationForSimilarStatus());
-			if (Math.abs(originalLength - sessionLength) <= range) {
+			long range = CurrentConfig.similarLengthRange(originalLength, config.getDerivationForSimilarStatus());
+			if (Math.abs((long) originalLength - sessionLength) <= range) {
 				return "length";
 			}
 		}

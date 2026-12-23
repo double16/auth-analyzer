@@ -10,6 +10,7 @@ import javax.swing.SwingUtilities;
 import javax.swing.UIManager;
 
 import com.protect7.authanalyzer.auth.AffectedToolSettings;
+import com.protect7.authanalyzer.auth.SessionRegistry;
 import com.protect7.authanalyzer.auth.SessionKeeperAction;
 import com.protect7.authanalyzer.controller.HttpListener;
 import com.protect7.authanalyzer.gui.util.AuthAnalyzerMenu;
@@ -74,6 +75,7 @@ public class AuthAnalyzerExtension implements BurpExtension {
 		}
 		// Release background resources: shut down the analyzer thread pool
 		CurrentConfig.getCurrentConfig().setRunning(false);
+		SessionRegistry.getInstance().closeProvider();
 		try {
 			mainPanel.getConfigurationPanel().createSessionObjects(false);
 			DataStorageProvider.saveSetup();

@@ -9,6 +9,7 @@ import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Locale;
 
 import com.google.gson.Strictness;
 import org.jsoup.Jsoup;
@@ -225,13 +226,13 @@ public class ExtractionHelper {
 					boolean process = false;
 					boolean isDynamic = false;
 					for (String pattern : staticPatterns) {
-						if (param.name().toLowerCase().contains(pattern)) {
+						if (matchesPattern(param.name(), pattern)) {
 							process = true;
 							break;
 						}
 					}
 					for (String pattern : dynamicPatterns) {
-						if (param.name().toLowerCase().contains(pattern)) {
+						if (matchesPattern(param.name(), pattern)) {
 							isDynamic = true;
 							break;
 						}
@@ -315,7 +316,7 @@ public class ExtractionHelper {
 				if (entry.getValue().isJsonPrimitive()) {
 					String[] staticPatterns = Setting.getValueAsArray(Setting.Item.AUTOSET_PARAM_STATIC_PATTERNS);
 					for (String pattern : staticPatterns) {
-						if (entry.getKey().toLowerCase().contains(pattern)) {
+						if (matchesPattern(entry.getKey(), pattern)) {
 							Token token = new TokenBuilder().setName(entry.getKey())
 									.setTokenLocationSet(EnumSet.of(TokenLocation.JSON))
 									.setAutoExtractLocationSet(EnumSet.of(AutoExtractLocation.JSON))
@@ -332,5 +333,11 @@ public class ExtractionHelper {
 				createTokensFromJson(arrayJsonEl, tokenMap);
 			}
 		}
+	}
+
+	/** Case-insensitive substring match; null and empty patterns never match. */
+	private static boolean matchesPattern(String name, String pattern) {
+		return name != null && pattern != null && !pattern.isEmpty()
+				&& name.toLowerCase(Locale.ROOT).contains(pattern.toLowerCase(Locale.ROOT));
 	}
 }
