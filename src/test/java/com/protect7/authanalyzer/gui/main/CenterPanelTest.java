@@ -29,6 +29,7 @@ import burp.api.montoya.http.message.requests.HttpRequest;
 import burp.api.montoya.http.message.responses.HttpResponse;
 
 import com.protect7.authanalyzer.auth.AuthMaterial;
+import com.protect7.authanalyzer.auth.LocatedToken;
 import com.protect7.authanalyzer.auth.SessionRegistry;
 import com.protect7.authanalyzer.entities.OriginalRequestResponse;
 import com.protect7.authanalyzer.entities.Session;
@@ -52,6 +53,10 @@ public class CenterPanelTest extends AbstractTest {
 
 	@After
 	public void tearDown() {
+		if (mainPanel != null) {
+			mainPanel.dispose();
+			mainPanel = null;
+		}
 		config.clearSessionList();
 		config.getRequestFilterList().clear();
 	}
@@ -352,6 +357,20 @@ public class CenterPanelTest extends AbstractTest {
 			mainPanel.dispose();
 			AuthAnalyzerExtension.mainPanel = null;
 		}
+	}
+
+	@Test
+	public void disposedMainPanelDoesNotRebuildConfigSessionsOnRegistryChange() throws Exception {
+		MainPanel panel = new MainPanel();
+		panel.dispose();
+		pumpEdt();
+		config.clearSessionList();
+		// A still-registered panel would schedule refreshAutoTabs() on the EDT
+		// here and rebuild CurrentConfig sessions from its auto tabs.
+		SessionRegistry.getInstance().updateMaterial(
+				new AuthMaterial("alice", LocatedToken.header("Authorization", "alice", true), null, null, null, null));
+		pumpEdt();
+		assertTrue(config.getSessions().isEmpty());
 	}
 
 }

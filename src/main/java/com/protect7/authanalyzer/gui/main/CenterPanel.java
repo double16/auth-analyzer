@@ -68,8 +68,12 @@ public class CenterPanel extends JPanel implements ThemeAware {
 	private final String TABLE_SETTINGS = "TABLE_SETTINGS";
 	private final CurrentConfig config = CurrentConfig.getCurrentConfig();
 	private final SessionRegistry registry = SessionRegistry.getInstance();
-	private final SessionRegistry.Listener baselineListener = () -> SwingUtilities
-			.invokeLater(this::applyBaselineChanges);
+	private boolean disposed = false;
+	private final SessionRegistry.Listener baselineListener = () -> {
+		if (!disposed) {
+			SwingUtilities.invokeLater(this::applyBaselineChanges);
+		}
+	};
 	private ImageIcon loaderImageIcon = IconLoader.getIcon("loader.gif");
 	private final JButton filterButton;
 	private final JButton settingsButton;
@@ -264,6 +268,7 @@ public class CenterPanel extends JPanel implements ThemeAware {
 
 	/** Unregisters from the registry so no stale callbacks fire. */
 	public void dispose() {
+		disposed = true;
 		registry.removeListener(baselineListener);
 	}
 
@@ -676,6 +681,9 @@ public class CenterPanel extends JPanel implements ThemeAware {
 	}
 
 	private void applyBaselineChanges() {
+		if (disposed) {
+			return;
+		}
 		updateColumnWidths();
 		tabbedPanel1.applyBaselineVisibility();
 		tabbedPanel2.applyBaselineVisibility();

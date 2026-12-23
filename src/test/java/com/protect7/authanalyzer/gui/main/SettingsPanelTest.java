@@ -185,14 +185,18 @@ public class SettingsPanelTest extends AbstractTest {
 	@Test
 	public void mainPanelHasSessionsAnalyzerSettingsTabsInOrder() {
 		MainPanel mainPanel = new MainPanel();
-		assertTrue(mainPanel.getComponent(0) instanceof JTabbedPane);
-		JTabbedPane outerPane = (JTabbedPane) mainPanel.getComponent(0);
-		assertEquals(3, outerPane.getTabCount());
-		assertEquals("Sessions", outerPane.getTitleAt(0));
-		assertEquals("Analyzer", outerPane.getTitleAt(1));
-		assertEquals("Settings", outerPane.getTitleAt(2));
-		assertEquals(1, outerPane.getSelectedIndex());
-		assertSame(mainPanel.getSettingsPanel(), outerPane.getComponentAt(2));
+		try {
+			assertTrue(mainPanel.getComponent(0) instanceof JTabbedPane);
+			JTabbedPane outerPane = (JTabbedPane) mainPanel.getComponent(0);
+			assertEquals(3, outerPane.getTabCount());
+			assertEquals("Sessions", outerPane.getTitleAt(0));
+			assertEquals("Analyzer", outerPane.getTitleAt(1));
+			assertEquals("Settings", outerPane.getTitleAt(2));
+			assertEquals(1, outerPane.getSelectedIndex());
+			assertSame(mainPanel.getSettingsPanel(), outerPane.getComponentAt(2));
+		} finally {
+			mainPanel.dispose();
+		}
 	}
 
 	@Test
