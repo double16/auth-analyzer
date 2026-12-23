@@ -97,16 +97,17 @@ public class DataStorageProviderTest extends AbstractTest {
 	}
 
 	@Test
-	public void saveSetupPersistsCurrentSetupIntoSiteMap() {
+	public void saveSetupPersistsCurrentSetupIntoExtensionData() {
 		CurrentConfig config = CurrentConfig.getCurrentConfig();
 		config.addSession(makeSession("session-1"));
 
 		DataStorageProvider.saveSetup();
 
 		StubMontoyaApi api = (StubMontoyaApi) AuthAnalyzerExtension.api;
-		assertEquals(1, api.siteMapEntries.size());
-		assertTrue(api.siteMapEntries.getFirst().request().url()
-				.startsWith("https://authanalyzer.storage.local/settings"));
+		assertEquals(1, api.extensionDataMap.size());
+		assertNotNull(api.extensionDataMap.get("setup"));
+		assertTrue(api.extensionDataMap.get("setup").contains("\"name\":\"session-1\""));
+		assertTrue(api.siteMapEntries.isEmpty());
 	}
 
 	@Test
@@ -133,7 +134,39 @@ public class DataStorageProviderTest extends AbstractTest {
 		DataStorageProvider.saveSetup();
 
 		StubMontoyaApi api = (StubMontoyaApi) AuthAnalyzerExtension.api;
+		assertEquals(1, api.extensionDataMap.size());
+		assertTrue(api.extensionDataMap.get("setup").contains("\"name\":\"session-2\""));
+		assertTrue(api.siteMapEntries.isEmpty());
+	}
+
+	@Test
+	public void saveSetupFallsBackToSiteMapWhenExtensionDataUnavailable() {
+		((StubMontoyaApi) AuthAnalyzerExtension.api).extensionDataUnavailable = true;
+		CurrentConfig config = CurrentConfig.getCurrentConfig();
+		config.addSession(makeSession("session-1"));
+
+		DataStorageProvider.saveSetup();
+
+		StubMontoyaApi api = (StubMontoyaApi) AuthAnalyzerExtension.api;
+		assertTrue(api.extensionDataMap.isEmpty());
 		assertEquals(1, api.siteMapEntries.size());
+		assertTrue(api.siteMapEntries.getFirst().request().url()
+				.startsWith("https://authanalyzer.storage.local/settings"));
+
+		String loaded = DataStorageProvider.loadSetup();
+		assertNotNull(loaded);
+		assertTrue(loaded.contains("\"name\":\"session-1\""));
+	}
+
+	@Test
+	public void loadSetupIgnoresLegacySiteMapEntryWhenExtensionDataAvailable() {
+		// A stale legacy entry must not be read once extensionData() works.
+		HttpRequest request = HttpRequest.httpRequestFromUrl("https://authanalyzer.storage.local/settings");
+		HttpResponse response = HttpResponse.httpResponse(
+				"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n{\"sessions\":[{\"name\":\"legacy\"}]}");
+		AuthAnalyzerExtension.api.siteMap().add(HttpRequestResponse.httpRequestResponse(request, response));
+
+		assertNull(DataStorageProvider.loadSetup());
 	}
 
 	@Test
@@ -213,6 +246,7 @@ public class DataStorageProviderTest extends AbstractTest {
 
 	@Test
 	public void loadSetupSkipsMessagesWithUnreadableBody() {
+		((StubMontoyaApi) AuthAnalyzerExtension.api).extensionDataUnavailable = true;
 		HttpRequest request = HttpRequest.httpRequestFromUrl("https://authanalyzer.storage.local/settings-2");
 		ByteArray throwingBody = (ByteArray) java.lang.reflect.Proxy.newProxyInstance(
 				DataStorageProviderTest.class.getClassLoader(), new Class<?>[]{ByteArray.class},
@@ -248,6 +282,7 @@ public class DataStorageProviderTest extends AbstractTest {
 
 	@Test
 	public void loadSetupIgnoresMessagesWithNonSettingsUrl() {
+		((StubMontoyaApi) AuthAnalyzerExtension.api).extensionDataUnavailable = true;
 		HttpRequest request = HttpRequest.httpRequestFromUrl("https://example.com/settings-other");
 		HttpResponse response = HttpResponse
 				.httpResponse("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n{\"other\":true}");
@@ -391,6 +426,7 @@ public class DataStorageProviderTest extends AbstractTest {
 				+ "{\"username\":\"\",\"authToken\":\"token-no-user\"}," + "{\"username\":\"mallory\"},"
 				+ "{\"authToken\":\"token-no-user\"}" + "]}";
 
+		((StubMontoyaApi) AuthAnalyzerExtension.api).extensionDataUnavailable = true;
 		HttpRequest request = HttpRequest.httpRequestFromUrl("https://authanalyzer.storage.local/settings");
 		HttpResponse response = HttpResponse
 				.httpResponse("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n" + raw);
@@ -579,6 +615,7 @@ public class DataStorageProviderTest extends AbstractTest {
 	}
 
 	private void addRawSettingsBody(String body) {
+		((StubMontoyaApi) AuthAnalyzerExtension.api).extensionDataUnavailable = true;
 		HttpRequest request = HttpRequest.httpRequestFromUrl("https://authanalyzer.storage.local/settings");
 		HttpResponse response = HttpResponse
 				.httpResponse("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n" + body);

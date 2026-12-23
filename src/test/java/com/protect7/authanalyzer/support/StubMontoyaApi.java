@@ -1,8 +1,12 @@
 package com.protect7.authanalyzer.support;
 
 import java.io.PrintStream;
+import java.lang.reflect.InvocationHandler;
+import java.lang.reflect.Method;
+import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -13,6 +17,7 @@ import burp.api.montoya.extension.Extension;
 import burp.api.montoya.http.Http;
 import burp.api.montoya.logging.Logging;
 import burp.api.montoya.persistence.Persistence;
+import burp.api.montoya.persistence.PersistedObject;
 import burp.api.montoya.persistence.Preferences;
 import burp.api.montoya.sitemap.SiteMap;
 import burp.api.montoya.scope.Scope;
@@ -28,6 +33,8 @@ import burp.api.montoya.http.message.requests.HttpRequest;
 public class StubMontoyaApi implements MontoyaApi {
 
 	public final Map<String, String> preferencesMap = new HashMap<>();
+	public final Map<String, String> extensionDataMap = new HashMap<>();
+	public boolean extensionDataUnavailable;
 	public final List<String> logOutput = new ArrayList<>();
 	public final List<String> logError = new ArrayList<>();
 	public final List<HttpRequestResponse> siteMapEntries = new ArrayList<>();
@@ -179,7 +186,37 @@ public class StubMontoyaApi implements MontoyaApi {
 
 			@Override
 			public burp.api.montoya.persistence.PersistedObject extensionData() {
-				throw new UnsupportedOperationException();
+				if (extensionDataUnavailable) {
+					throw new UnsupportedOperationException("extensionData unavailable");
+				}
+				InvocationHandler handler = (proxy, method, args) -> {
+					switch (method.getName()) {
+						case "getString" :
+							return extensionDataMap.get(args[0]);
+						case "setString" :
+							if (args[1] == null) {
+								extensionDataMap.remove(args[0]);
+							} else {
+								extensionDataMap.put((String) args[0], (String) args[1]);
+							}
+							return null;
+						case "deleteString" :
+							extensionDataMap.remove(args[0]);
+							return null;
+						case "stringKeys" :
+							return new HashSet<>(extensionDataMap.keySet());
+						case "toString" :
+							return "StubPersistedObject";
+						case "hashCode" :
+							return System.identityHashCode(proxy);
+						case "equals" :
+							return proxy == args[0];
+						default :
+							throw new UnsupportedOperationException(method.getName());
+					}
+				};
+				return (PersistedObject) Proxy.newProxyInstance(PersistedObject.class.getClassLoader(),
+						new Class<?>[]{PersistedObject.class}, handler);
 			}
 		};
 	}

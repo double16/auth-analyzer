@@ -18,6 +18,7 @@ import burp.api.montoya.http.HttpService;
 import burp.api.montoya.http.message.HttpRequestResponse;
 import burp.api.montoya.http.message.requests.HttpRequest;
 import burp.api.montoya.http.message.responses.HttpResponse;
+import burp.api.montoya.persistence.PersistedObject;
 
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -27,6 +28,7 @@ import java.util.Set;
 
 public class DataStorageProvider {
 
+	private static final String SETUP_KEY = "setup";
 	private static final String SITEMAP_HOST = "authanalyzer.storage.local";
 	private static final String SETTINGS_PATH = "/settings";
 	private static final HttpService HTTPSERVICE = HttpService.httpService(SITEMAP_HOST, 443, true);
@@ -129,11 +131,20 @@ public class DataStorageProvider {
 	}
 
 	public static void saveSetup() {
+		PersistedObject extensionData = extensionDataOrNull();
+		if (extensionData != null) {
+			extensionData.setString(SETUP_KEY, getSetupAsJsonString());
+			return;
+		}
 		HttpRequestResponse message = getSettingsMessage();
 		AuthAnalyzerExtension.api.siteMap().add(message);
 	}
 
 	public static String loadSetup() {
+		PersistedObject extensionData = extensionDataOrNull();
+		if (extensionData != null) {
+			return extensionData.getString(SETUP_KEY);
+		}
 		String prefix = PREFIX;
 		String lastBody = null;
 		for (HttpRequestResponse message : AuthAnalyzerExtension.api.siteMap().requestResponses()) {
@@ -147,6 +158,19 @@ public class DataStorageProvider {
 			}
 		}
 		return lastBody;
+	}
+
+	/**
+	 * The project-scoped extension data store, or {@code null} when it is
+	 * unavailable (e.g. Burp Community Edition, where {@code PersistedObject} is
+	 * Professional-only). Callers fall back to the legacy sitemap entry.
+	 */
+	private static PersistedObject extensionDataOrNull() {
+		try {
+			return AuthAnalyzerExtension.api.persistence().extensionData();
+		} catch (RuntimeException e) {
+			return null;
+		}
 	}
 
 	/** Loads the auth sessions persisted alongside the saved setup. */
