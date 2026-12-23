@@ -31,13 +31,13 @@ Material: `{"username", "auth_token", "refresh_token"|null, "csrf_header"|null,
 - `extract_response_update(request_json, response_json)` → `{"refresh_token",
   "csrf_header", "csrf_cookie", "source_path", "auth_token"|null}` or `None`
   (no username needed; `"auth_token"` is optional and omitted by older scripts).
-- `refresh_auth_token(request_json, response_json, current_json,
-  credentials_json)` → new material or `None`. Use the current refresh token /
-  existing cookies first; fall back to login only from `credentials_json`
-  (never hardcode credentials).
-- `refresh_csrf_token(request_json, response_json, current_json,
-  credentials_json)` → material with updated CSRF (keep auth/refresh from
-  `current_json`) or `None`.
+- `refresh_auth_token(request_json, response_json, current_json)` → new
+  material or `None`. Use the current refresh token / existing cookies only.
+  There is no login fallback: when refresh is impossible, the user
+  re-authenticates in the Burp browser and fresh tokens are harvested from
+  the resulting traffic via `extract_session` / `extract_response_update`.
+- `refresh_csrf_token(request_json, response_json, current_json)` → material
+  with updated CSRF (keep auth/refresh from `current_json`) or `None`.
 - `is_unauthorized(request_json, response_json)` → JSON boolean. Authoritative:
   the host refreshes only when this returns `true` (fallback when the script
   is absent or errors: `401`/`403`). The script may inspect the full
@@ -45,8 +45,6 @@ Material: `{"username", "auth_token", "refresh_token"|null, "csrf_header"|null,
   the request has an `exp` at or before now.
 - `refresh_paths()` → JSON array of refresh endpoint paths (auth first, CSRF
   second). These are never rewritten or retried.
-- `login_credentials()` (optional) → `{"username", "password"}` or `None`.
-  Host-supplied persisted credentials override these.
 
 In a refresh result, `refresh_token` is optional: include it when the refresh
 response rotates the refresh token (single-use tokens), omit it or return

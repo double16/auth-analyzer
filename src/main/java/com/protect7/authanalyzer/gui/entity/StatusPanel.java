@@ -3,14 +3,17 @@ package com.protect7.authanalyzer.gui.entity;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.Insets;
+import java.awt.Font;
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.Map;
+import javax.swing.BorderFactory;
 import javax.swing.JButton;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.ImageIcon;
+import javax.swing.JTextArea;
 import javax.swing.SwingUtilities;
 import com.protect7.authanalyzer.entities.MatchAndReplace;
 import com.protect7.authanalyzer.entities.Session;
@@ -23,13 +26,13 @@ import com.protect7.authanalyzer.gui.util.IconLoader;
 
 public class StatusPanel extends JPanel implements ThemeAware {
 
-	private final JLabel headerLabel = new JLabel("<html><strong>Header(s) to Replace</strong></html>");
-	private final JLabel headerToReplaceValue = new JLabel("");
-	private final JLabel headerRemoveLabel = new JLabel("<html><strong>Header(s) to Remove</strong></html>");
-	private final JLabel headerToRemoveValue = new JLabel("");
+	private final JLabel headerLabel = boldLabel("Header(s) to Replace");
+	private final JTextArea headerToReplaceValue = plainTextArea();
+	private final JLabel headerRemoveLabel = boldLabel("Header(s) to Remove");
+	private final JTextArea headerToRemoveValue = plainTextArea();
 	private final JLabel amountOfFilteredRequestsLabel = new JLabel("");
 	private volatile boolean running = true;
-	private final HashMap<String, JLabel> tokenLabelMap = new HashMap<>();
+	private final HashMap<String, JTextArea> tokenLabelMap = new HashMap<>();
 	private final HashMap<String, Token> tokenMap = new HashMap<>();
 	private final HashMap<String, JButton> refreshButtonMap = new HashMap<>();
 	private final HashMap<String, JButton> eraseButtonMap = new HashMap<>();
@@ -53,7 +56,6 @@ public class StatusPanel extends JPanel implements ThemeAware {
 		c.gridx = 0;
 		c.anchor = GridBagConstraints.WEST;
 		c.insets = new Insets(10, 0, 0, 0);
-		headerLabel.putClientProperty("html.disable", null);
 		add(headerLabel, c);
 
 		c.gridx = 1;
@@ -83,18 +85,15 @@ public class StatusPanel extends JPanel implements ThemeAware {
 		c.gridx = 0;
 		c.gridy++;
 		c.insets = new Insets(5, 0, 0, 0);
-		headerToReplaceValue.putClientProperty("html.disable", null);
 		add(headerToReplaceValue, c);
 		updateHeadersToReplace(session);
 
 		if (session.isRemoveHeaders()) {
 			c.gridy++;
 			c.insets = new Insets(10, 0, 0, 0);
-			headerRemoveLabel.putClientProperty("html.disable", null);
 			add(headerRemoveLabel, c);
 			c.insets = new Insets(5, 0, 0, 0);
 			c.gridy++;
-			headerToRemoveValue.putClientProperty("html.disable", null);
 			add(headerToRemoveValue, c);
 			if (session.getHeadersToRemove().isEmpty()) {
 				headerToRemoveValue.setText("No Headers specified");
@@ -107,8 +106,7 @@ public class StatusPanel extends JPanel implements ThemeAware {
 		c.gridy++;
 		c.fill = GridBagConstraints.HORIZONTAL;
 		if (session.getTokens().isEmpty()) {
-			JLabel dummyLabel = new JLabel("<html><p style='width:490px'>&nbsp;</p></html>");
-			dummyLabel.putClientProperty("html.disable", null);
+			JLabel dummyLabel = new JLabel(" ");
 			c.gridwidth = 2;
 			c.gridx = 0;
 			add(dummyLabel, c);
@@ -117,8 +115,8 @@ public class StatusPanel extends JPanel implements ThemeAware {
 			c.gridwidth = 2;
 			c.gridx = 0;
 			c.anchor = GridBagConstraints.WEST;
-			JLabel tokenLabel = new JLabel(getTokenText(token));
-			tokenLabel.putClientProperty("html.disable", null);
+			JTextArea tokenLabel = plainTextArea();
+			tokenLabel.setText(getTokenText(token));
 			tokenLabelMap.put(token.getName(), tokenLabel);
 			tokenMap.put(token.getName(), token);
 			add(tokenLabel, c);
@@ -158,12 +156,10 @@ public class StatusPanel extends JPanel implements ThemeAware {
 		if (!session.getMatchAndReplaceList().isEmpty()) {
 			c.gridwidth = 2;
 			c.gridx = 0;
-			JLabel matchLabel = new JLabel("<html><strong>Match:</strong></html>");
-			matchLabel.putClientProperty("html.disable", null);
+			JLabel matchLabel = boldLabel("Match:");
 			add(matchLabel, c);
 			c.gridx = 1;
-			JLabel replaceLabel = new JLabel("<html><strong>Replace:</strong></html>");
-			replaceLabel.putClientProperty("html.disable", null);
+			JLabel replaceLabel = boldLabel("Replace:");
 			add(replaceLabel, c);
 			c.gridy++;
 			c.insets = new Insets(5, 0, 0, 0);
@@ -194,8 +190,7 @@ public class StatusPanel extends JPanel implements ThemeAware {
 			tokenInfo = "Static Value";
 		}
 		if (token.isFromToString()) {
-			tokenInfo = "Extract value from[" + token.getGrepFromString().replace("<", "&lt;") + "] to ["
-					+ token.getGrepToString().replace("<", "&lt;") + "]";
+			tokenInfo = "Extract value from[" + token.getGrepFromString() + "] to [" + token.getGrepToString() + "]";
 		}
 		if (token.isPromptForInput()) {
 			tokenInfo = "Prompt for Input";
@@ -210,29 +205,21 @@ public class StatusPanel extends JPanel implements ThemeAware {
 				tokenInfo += " - Last extracted at " + timestap;
 			}
 		}
-		String tokenValue = "<span>Value: <code>null</code></span>";
-		if (token.getValue() != null) {
+		String tokenValue;
+		if (token.isRemove()) {
+			tokenValue = "Value: [Remove Parameter]";
+		} else if (token.getValue() != null) {
 			String value;
 			if (token.getValue().length() > 80) {
 				value = token.getValue().substring(0, 80) + "...";
 			} else {
 				value = token.getValue();
 			}
-			if (token.isFromToString() || token.isAutoExtract()) {
-				tokenValue = "Value: <code style='color:" + ThemeHelper.getHtmlStatusColor("green") + "'>"
-						+ value.replace("<", "&lt;") + "</code>";
-			} else {
-				tokenValue = "Value: <code style='color:" + ThemeHelper.getHtmlStatusColor("blue") + "'>"
-						+ value.replace("<", "&lt;") + "</code>";
-			}
+			tokenValue = "Value: " + value;
+		} else {
+			tokenValue = "Value: null";
 		}
-		if (token.isRemove()) {
-			tokenValue = "Value: <code style='color:" + ThemeHelper.getHtmlStatusColor("red")
-					+ "'>[Remove Parameter]</code>";
-		}
-		return "<html><p style='width:500px'><strong>" + token.getName().replace("<", "&lt;").replace("\n", "<br>")
-				+ "</strong> (" + tokenInfo + ")</p> <p style='width:500px'>" + tokenValue.replace("\n", "<br>")
-				+ "</p></html>";
+		return token.getName() + " (" + tokenInfo + ")\n" + tokenValue;
 	}
 
 	// Refreshes the displayed "Header(s) to Replace" of a running session (e.g.
@@ -253,29 +240,44 @@ public class StatusPanel extends JPanel implements ThemeAware {
 			headerToReplaceValue.setVisible(false);
 		} else {
 			headerToReplaceValue.setText(format(session.getHeadersToReplace(), session));
-			headerLabel.setText("<html><p><strong>Header(s) to Replace</strong></html>");
-			headerLabel.putClientProperty("html.disable", null);
+			headerLabel.setText("Header(s) to Replace");
 			headerToReplaceValue.setVisible(true);
 		}
 		revalidate();
 		repaint();
 	}
 
-	private String format(String text, Session session) {
-		StringBuilder htmlString = new StringBuilder("<html><p style='width:600px'>");
+	private static String format(String text, Session session) {
+		StringBuilder plainText = new StringBuilder();
 		for (String line : text.split("\n")) {
+			if (plainText.length() > 0) {
+				plainText.append("\n");
+			}
 			int maxLength = 100;
 			if (line.length() > maxLength) {
-				htmlString.append(line, 0, maxLength).append("...");
+				plainText.append(line, 0, maxLength).append("...");
 			} else {
-				htmlString.append(line);
+				plainText.append(line);
 			}
-			htmlString.append("<br>");
 		}
-		htmlString.append("</p></html>");
-		// String htmlString = "<html><p style='width:600px'>"+text.replace("<",
-		// "&lt;").replace("\n", "<br>")+"</p></html>";
-		return htmlString.toString();
+		return plainText.toString();
+	}
+
+	private static JLabel boldLabel(String text) {
+		JLabel label = new JLabel(text);
+		label.setFont(label.getFont().deriveFont(Font.BOLD));
+		return label;
+	}
+
+	private static JTextArea plainTextArea() {
+		JTextArea area = new JTextArea();
+		area.setEditable(false);
+		area.setLineWrap(true);
+		area.setWrapStyleWord(true);
+		area.setOpaque(false);
+		area.setBorder(BorderFactory.createEmptyBorder());
+		area.setColumns(60);
+		return area;
 	}
 
 	private String formatMatchAndReplaceText(String text) {
@@ -304,11 +306,10 @@ public class StatusPanel extends JPanel implements ThemeAware {
 
 	public void updateTokenStatus(Token token) {
 		Runnable update = () -> {
-			JLabel tokenLabel = tokenLabelMap.get(token.getName());
+			JTextArea tokenLabel = tokenLabelMap.get(token.getName());
 			if (tokenLabel == null) {
 				return;
 			}
-			tokenLabel.putClientProperty("html.disable", null);
 			tokenLabel.setText(getTokenText(token));
 			GenericHelper.uiUpdateAnimation(tokenLabel, ThemeHelper.getStatusForegroundColor("green"));
 			if (token.getValue() != null) {
@@ -341,7 +342,7 @@ public class StatusPanel extends JPanel implements ThemeAware {
 			button.setIcon(eraseIcon);
 		}
 		for (Map.Entry<String, Token> entry : tokenMap.entrySet()) {
-			JLabel tokenLabel = tokenLabelMap.get(entry.getKey());
+			JTextArea tokenLabel = tokenLabelMap.get(entry.getKey());
 			if (tokenLabel != null) {
 				tokenLabel.setText(getTokenText(entry.getValue()));
 			}

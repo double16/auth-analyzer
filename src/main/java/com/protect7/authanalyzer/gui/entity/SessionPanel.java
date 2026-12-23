@@ -85,8 +85,7 @@ public class SessionPanel extends JPanel {
 		c.gridy++;
 		sessionPanel.add(headersToReplaceText, c);
 		headersToReplaceText.setToolTipText(
-				"<html>eg:<br>Cookie: session=06q7c9fj33rhb72f6qb60f52s6<br>Cookie: csrf=somevalue<br>AnyHeader: key=value<br><br>Cookie lines replace / add only the listed cookies and keep all other cookies.<br>A Cookie line with a bare name (without =) removes that cookie.</html>");
-		headersToReplaceText.putClientProperty("html.disable", null);
+				"eg:\nCookie: session=06q7c9fj33rhb72f6qb60f52s6\nCookie: csrf=somevalue\nAnyHeader: key=value\n\nCookie lines replace / add only the listed cookies and keep all other cookies.\nA Cookie line with a bare name (without =) removes that cookie.");
 		removeHeaders = new HintCheckBox("Remove Header(s)", false, "The defined Headers will be removed");
 		c.gridwidth = 1;
 		c.insets = new Insets(5, 0, 0, 20);
@@ -115,8 +114,7 @@ public class SessionPanel extends JPanel {
 		c.insets = new Insets(0, 0, 0, 0);
 		headersToRemoveText.setPlaceholder("Cookie: sessionCookie");
 		headersToRemoveText.setToolTipText(
-				"<html>eg:<br>Authorization:<br>Cookie: sessionCookie<br><br>A Cookie line with a named cookie (with or without =value) removes only that cookie and keeps all other cookies. A bare Cookie: line removes the whole Cookie header.</html>");
-		headersToRemoveText.putClientProperty("html.disable", null);
+				"eg:\nAuthorization:\nCookie: sessionCookie\n\nA Cookie line with a named cookie (with or without =value) removes only that cookie and keeps all other cookies. A bare Cookie: line removes the whole Cookie header.");
 		headersToRemoveText.setVisible(false);
 		sessionPanel.add(headersToRemoveText, c);
 		removeHeaders.addActionListener(e -> updateGui());
@@ -541,7 +539,7 @@ public class SessionPanel extends JPanel {
 				: UIManager.getColor("TextArea.background"));
 		headersToReplaceText.setToolTipText(autoAppearance
 				? "Auto-managed session - headers are kept in sync with the Sessions tab. The first edit freezes this tab; use Revert to auto to resume sync."
-				: "<html>eg:<br>Cookie: session=06q7c9fj33rhb72f6qb60f52s6<br>Cookie: csrf=somevalue<br>AnyHeader: key=value<br><br>Cookie lines replace / add only the listed cookies and keep all other cookies.<br>A Cookie line with a bare name (without =) removes that cookie.</html>");
+				: "eg:\nCookie: session=06q7c9fj33rhb72f6qb60f52s6\nCookie: csrf=somevalue\nAnyHeader: key=value\n\nCookie lines replace / add only the listed cookies and keep all other cookies.\nA Cookie line with a bare name (without =) removes that cookie.");
 		updateGui();
 	}
 

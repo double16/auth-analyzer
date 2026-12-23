@@ -14,7 +14,6 @@ import org.junit.Test;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Map;
 
 public class JythonAuthFlowProviderTest extends AbstractTest {
 
@@ -63,11 +62,16 @@ public class JythonAuthFlowProviderTest extends AbstractTest {
 	}
 
 	@Test
-	public void persistedCredentialsOverrideScriptCredentials() throws Exception {
-		JythonAuthFlowProvider provider = new JythonAuthFlowProvider(script(), new FakeAuthScriptEngine(), null,
-				() -> Map.of("username", "persisted-user", "password", "persisted-pass"));
-		assertEquals("persisted-user", provider.loginCredentials().get("username"));
-		assertEquals("persisted-pass", provider.loginCredentials().get("password"));
+	public void refreshPassesOnlyRequestResponseAndCurrentMaterial() throws Exception {
+		FakeAuthScriptEngine engine = new FakeAuthScriptEngine();
+		JythonAuthFlowProvider provider = new JythonAuthFlowProvider(script(), engine);
+		var session = provider.extractSession(message());
+		assertTrue(session.isPresent());
+		assertTrue(provider.refreshAuthToken(message(), session.get()).isPresent());
+		assertEquals(3, engine.lastArguments.get("refresh_auth_token").length);
+		assertTrue(provider.refreshCsrfToken(message(), session.get()).isPresent());
+		assertEquals(3, engine.lastArguments.get("refresh_csrf_token").length);
+		assertFalse(engine.lastArguments.containsKey("login_credentials"));
 	}
 
 	@Test

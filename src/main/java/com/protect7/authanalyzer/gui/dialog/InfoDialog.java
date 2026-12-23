@@ -2,6 +2,7 @@ package com.protect7.authanalyzer.gui.dialog;
 
 import java.awt.Component;
 import java.awt.Desktop;
+import java.awt.Font;
 import java.awt.GridLayout;
 import java.net.URI;
 import javax.swing.JButton;
@@ -24,8 +25,8 @@ public class InfoDialog extends JDialog {
 		dialogPanel.setBorder(new EmptyBorder(10, 50, 30, 50));
 		dialogPanel.setLayout(new GridLayout(0, 1, 10, 10));
 
-		JLabel title = new JLabel("<html><strong>Auth Analyzer</strong></html>");
-		title.putClientProperty("html.disable", null);
+		JLabel title = new JLabel(Globals.EXTENSION_NAME);
+		title.setFont(title.getFont().deriveFont(Font.BOLD));
 		add(title);
 		add(new JLabel("Version: " + Globals.VERSION));
 		add(new JLabel("Developed by: Simon Reinhart"));

@@ -3,6 +3,7 @@ package com.protect7.authanalyzer.util;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.assertThrows;
 
 import org.junit.Before;
 import org.junit.Test;
@@ -167,6 +168,15 @@ public class SettingTest extends AbstractTest {
 		((StubMontoyaApi) AuthAnalyzerExtension.api).preferencesMap.put(Setting.Item.DELAY_BETWEEN_REQUESTS.toString(),
 				"-5");
 		assertEquals(0, Setting.getValueAsInteger(Setting.Item.DELAY_BETWEEN_REQUESTS));
+	}
+
+	@Test
+	public void noJythonLoginCredentialSettings() {
+		for (Setting.Item item : Setting.Item.values()) {
+			assertFalse("Jython login credentials must not be host settings: " + item,
+					item.name().contains("JYTHON_LOGIN"));
+		}
+		assertThrows(IllegalArgumentException.class, () -> Setting.Item.valueOf("JYTHON_LOGIN_USERNAME"));
 	}
 
 }

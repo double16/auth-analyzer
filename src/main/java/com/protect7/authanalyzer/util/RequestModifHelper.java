@@ -13,8 +13,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.regex.Pattern;
 
-import javax.swing.JLabel;
 import javax.swing.JOptionPane;
+import javax.swing.JTextArea;
 
 import com.google.gson.*;
 import com.google.gson.stream.JsonReader;
@@ -554,10 +554,10 @@ public class RequestModifHelper {
 				}
 				if (paramLocation != null) {
 					if (token.isPromptForInput()) {
-						JLabel message = new JLabel("<html><strong>" + Globals.EXTENSION_NAME + "</strong><br>"
-								+ "Enter Parameter Value<br>Session: " + session.getName() + "<br>Parameter Name: "
-								+ token.getName() + "<br>" + "Parameter Location: " + paramLocation + "<br></html>");
-						message.putClientProperty("html.disable", null);
+						JTextArea message = new JTextArea(Globals.EXTENSION_NAME + "\nEnter Parameter Value\nSession: "
+								+ session.getName() + "\nParameter Name: " + token.getName() + "\nParameter Location: "
+								+ paramLocation);
+						message.setEditable(false);
 						String paramValue = showInputDialogOnEDT(session.getStatusPanel(), message);
 						token.setValue(paramValue);
 						session.getStatusPanel().updateTokenStatus(token);
@@ -689,7 +689,7 @@ public class RequestModifHelper {
 		return HttpRequest.httpRequest(request.httpService(), ByteArray.byteArray(messageBytes));
 	}
 
-	private static String showInputDialogOnEDT(Component parent, JLabel message) {
+	private static String showInputDialogOnEDT(Component parent, Component message) {
 		if (java.awt.EventQueue.isDispatchThread()) {
 			return JOptionPane.showInputDialog(parent, message);
 		}

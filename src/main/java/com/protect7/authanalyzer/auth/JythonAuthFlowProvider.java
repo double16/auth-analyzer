@@ -3,11 +3,8 @@ package com.protect7.authanalyzer.auth;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
-import java.util.function.Supplier;
 
 import burp.api.montoya.http.message.HttpRequestResponse;
 import com.google.gson.JsonElement;
@@ -23,18 +20,16 @@ import com.google.gson.JsonObject;
 public class JythonAuthFlowProvider implements AuthFlowProvider {
 
 	private final AuthScriptEngine engine;
-	private final Supplier<Map<String, String>> persistedCredentials;
 	private final AuthMaterialConfig config;
 	private final List<String> csrfFragments;
 	private final List<String> refreshPaths;
 	private volatile String flowName;
 
 	public JythonAuthFlowProvider(Path file, AuthScriptEngine engine) {
-		this(file, engine, null, Map::of);
+		this(file, engine, null);
 	}
 
-	public JythonAuthFlowProvider(Path file, AuthScriptEngine engine, HttpSender sender,
-			Supplier<Map<String, String>> persistedCredentials) {
+	public JythonAuthFlowProvider(Path file, AuthScriptEngine engine, HttpSender sender) {
 		if (file == null) {
 			throw new IllegalArgumentException("Jython file must not be null");
 		}
@@ -46,7 +41,6 @@ public class JythonAuthFlowProvider implements AuthFlowProvider {
 					"Jython runtime is not available in this Burp install; falling back to the JWT flow");
 		}
 		this.engine = engine;
-		this.persistedCredentials = persistedCredentials == null ? Map::of : persistedCredentials;
 		this.engine.load(file, sender);
 		String configJson = engine.callJson("get_config");
 		JsonObject configObject = JythonMessageCodec.parseObject(configJson);
@@ -191,8 +185,7 @@ public class JythonAuthFlowProvider implements AuthFlowProvider {
 		RefreshSendContext.set(current.getUsername(), kind);
 		try {
 			String result = engine.callJson(function, JythonMessageCodec.requestJson(failed.request()),
-					JythonMessageCodec.responseJson(failed.response()), JythonMessageCodec.materialJson(current),
-					credentialsJson());
+					JythonMessageCodec.responseJson(failed.response()), JythonMessageCodec.materialJson(current));
 			return JythonMessageCodec.parseMaterial(result);
 		} catch (Exception e) {
 			return Optional.empty();
@@ -204,29 +197,6 @@ public class JythonAuthFlowProvider implements AuthFlowProvider {
 	@Override
 	public List<String> refreshPaths() {
 		return refreshPaths;
-	}
-
-	@Override
-	public Map<String, String> loginCredentials() {
-		Map<String, String> merged = new LinkedHashMap<>();
-		try {
-			merged.putAll(JythonMessageCodec.parseCredentials(engine.callJson("login_credentials")));
-		} catch (Exception ignored) {
-			// Persisted credentials below are the fallback.
-		}
-		try {
-			Map<String, String> persisted = persistedCredentials.get();
-			if (persisted != null) {
-				merged.putAll(persisted);
-			}
-		} catch (Exception ignored) {
-			// No persisted credentials available.
-		}
-		return merged;
-	}
-
-	private String credentialsJson() {
-		return new com.google.gson.Gson().toJson(loginCredentials());
 	}
 
 	@Override

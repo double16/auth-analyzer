@@ -55,6 +55,7 @@
   - Do not block Burp UI/listener threads; offload heavy or IO work to bounded executors with backpressure and timeouts.
   - Update Swing UI only on the EDT using `SwingUtilities.invokeLater` (or `invokeAndWait` when required).
   - Swing component creation: plain Swing components (`JPanel`, `JCheckBox`, `JButton`, `JTable`, ...) may be created eagerly in field declarations. Window-like components (`JDialog`, `JFrame`, `JWindow`, or anything requiring a `GraphicsConfiguration`) must be created lazily at first use — never in a field declaration or constructor — so classes remain constructible headless (unit tests, CI).
+  - Bold UI text: use a bold font (`label.setFont(label.getFont().deriveFont(Font.BOLD))`), never HTML markup (`<html><strong>...</strong></html>`) in a `JLabel` — Burp's look and feel renders such markup literally even when the `html.disable` client property is cleared. For multiline plain text, use a line-wrapping `JTextArea` instead of a `JLabel` (`\n` does not wrap in `JLabel`); use `JEditorPane` with content type `text/html` only for genuine rich-text views (e.g. the diff view).
   - Keep hot-path code allocation-light; avoid copying large request/response bodies unnecessarily. Use streams/byte arrays and process incrementally where possible.
   - Batch outbound network calls to avoid degrading Burp performance.
 

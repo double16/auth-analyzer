@@ -33,12 +33,9 @@ public class JythonMessageCodecTest extends AbstractTest {
 	}
 
 	@Test
-	public void responseJsonAndCredentialParsing() {
+	public void responseJsonParsing() {
 		HttpResponse response = HttpResponse.httpResponse("HTTP/1.1 401 Unauthorized\r\nX-CSRF-Token: c1\r\n\r\nnope");
 		assertTrue(JythonMessageCodec.responseJson(response).contains("\"status\":401"));
-		assertEquals("script-user", JythonMessageCodec
-				.parseCredentials("{\"username\":\"script-user\",\"password\":\"p\"}").get("username"));
-		assertTrue(JythonMessageCodec.parseCredentials(null).isEmpty());
 	}
 
 	@Test

@@ -2,9 +2,7 @@ package com.protect7.authanalyzer.auth;
 
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 
 import burp.api.montoya.core.ByteArray;
@@ -188,21 +186,6 @@ public final class JythonMessageCodec {
 		} catch (Exception e) {
 			return Optional.empty();
 		}
-	}
-
-	public static Map<String, String> parseCredentials(String json) {
-		JsonObject obj = parseObject(json);
-		Map<String, String> credentials = new LinkedHashMap<>();
-		if (obj == null) {
-			return credentials;
-		}
-		for (String key : new String[]{"username", "password"}) {
-			String value = stringValue(obj, key);
-			if (value != null) {
-				credentials.put(key, value);
-			}
-		}
-		return credentials;
 	}
 
 	public static List<String> parseStringArray(String json) {

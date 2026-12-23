@@ -563,22 +563,23 @@ public class SessionsPanelTest extends AbstractTest {
 	}
 
 	@Test
-	public void htmlHeadingsReEnableHtmlRendering() {
-		int[] htmlLabels = {0};
-		collectHtmlLabels(panel, htmlLabels);
-		assertTrue("expected HTML headings in the panel", htmlLabels[0] >= 3);
+	public void headingsArePlainBoldText() {
+		int[] boldHeadings = {0};
+		collectHeadingLabels(panel, boldHeadings);
+		assertTrue("expected bold plain-text headings in the panel", boldHeadings[0] >= 4);
 	}
 
-	private static void collectHtmlLabels(java.awt.Container container, int[] count) {
+	private static void collectHeadingLabels(java.awt.Container container, int[] count) {
 		for (java.awt.Component component : container.getComponents()) {
-			if (component instanceof javax.swing.JLabel label && label.getText() != null
-					&& label.getText().startsWith("<html>")) {
-				assertEquals("HTML label must clear html.disable: " + label.getText(), null,
-						label.getClientProperty("html.disable"));
-				count[0]++;
+			if (component instanceof javax.swing.JLabel label && label.getText() != null) {
+				assertFalse("heading must not use HTML markup: " + label.getText(),
+						label.getText().startsWith("<html>"));
+				if (label.getFont() != null && label.getFont().isBold()) {
+					count[0]++;
+				}
 			}
 			if (component instanceof java.awt.Container child) {
-				collectHtmlLabels(child, count);
+				collectHeadingLabels(child, count);
 			}
 		}
 	}

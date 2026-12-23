@@ -37,7 +37,6 @@ public class FakeAuthScriptEngine implements AuthScriptEngine {
 						+ "\"refresh_token\":null,"
 						+ "\"csrf_header\":{\"kind\":\"HEADER\",\"name\":\"X-CSRF-Token\",\"value\":\"new-csrf\",\"bearer_expected\":false},"
 						+ "\"csrf_cookie\":{\"kind\":\"COOKIE\",\"name\":\"csrfToken\",\"value\":\"new-csrf-cookie\"}}");
-		responses.put("login_credentials", "{\"username\":\"script-user\",\"password\":\"script-pass\"}");
 		responses.put("is_unauthorized", "true");
 	}
 

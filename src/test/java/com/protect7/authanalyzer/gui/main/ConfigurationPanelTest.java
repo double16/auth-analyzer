@@ -496,7 +496,7 @@ public class ConfigurationPanelTest extends AbstractTest {
 		assertNotNull(autoPanel);
 		Field field = StatusPanel.class.getDeclaredField("headerToReplaceValue");
 		field.setAccessible(true);
-		return ((JLabel) field.get(autoPanel.getStatusPanel())).getText();
+		return ((javax.swing.JTextArea) field.get(autoPanel.getStatusPanel())).getText();
 	}
 
 	@Test

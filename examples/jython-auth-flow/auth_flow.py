@@ -10,8 +10,9 @@
 #   refresh cookie returns {"token": <new JWT>} and Set-Cookie: refreshToken=...
 # - CSRF: X-CSRF-Token header + csrfToken cookie; GET /api/auth/csrf returns
 #   {"csrfToken": ...} and Set-Cookie: csrfToken=... (response wins).
-# - Login fallback (only when refresh fails/absent): POST /api/auth/login with
-#   JSON {"username": ..., "password": ...} from credentials; returns {"token": ...}.
+# - No login fallback: when the refresh token is absent or rejected, the user
+#   re-authenticates in the Burp browser and fresh tokens are harvested from
+#   the resulting traffic.
 
 import base64
 import json
@@ -180,10 +181,6 @@ def is_unauthorized(request_json, response_json):
         return _json(False)
 
 
-def login_credentials():
-    return None
-
-
 def extract_session(request_json, response_json):
     request = _load(request_json)
     response = _load(response_json)
@@ -255,7 +252,7 @@ def _base_request(request, method, path):
     }
 
 
-def refresh_auth_token(request_json, response_json, current_json, credentials_json):
+def refresh_auth_token(request_json, response_json, current_json):
     request = _load(request_json)
     current = _load(current_json)
     if not request or not current:
@@ -279,26 +276,10 @@ def refresh_auth_token(request_json, response_json, current_json, credentials_js
                 if "refreshToken" in set_cookies:
                     result["refresh_token"] = _cookie_token("refreshToken", set_cookies["refreshToken"])
                 return _json(result)
-    credentials = _load(credentials_json) or {}
-    if credentials.get("username") and credentials.get("password"):
-        login = _base_request(request, "POST", "/api/auth/login")
-        login["headers"].append(["Content-Type", "application/json"])
-        login["body"] = _json({"username": credentials["username"], "password": credentials["password"]})
-        login_response = _send(login)
-        if login_response and (login_response.get("status") or 0) in range(200, 300):
-            body = _load(login_response.get("body"))
-            if isinstance(body, dict) and body.get("token"):
-                username = _jwt_username(body["token"]) or credentials["username"]
-                return _json({
-                    "username": username,
-                    "auth_token": _header_token("Authorization", body["token"], True),
-                    "csrf_header": None,
-                    "csrf_cookie": None,
-                })
     return None
 
 
-def refresh_csrf_token(request_json, response_json, current_json, credentials_json):
+def refresh_csrf_token(request_json, response_json, current_json):
     request = _load(request_json)
     current = _load(current_json)
     if not request or not current:

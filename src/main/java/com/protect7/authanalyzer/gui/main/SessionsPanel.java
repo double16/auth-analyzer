@@ -4,6 +4,7 @@ import java.awt.BorderLayout;
 import java.awt.FlowLayout;
 import java.awt.Color;
 import java.awt.Component;
+import java.awt.Font;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.GridBagConstraints;
@@ -13,10 +14,8 @@ import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.Map;
-import java.util.function.Supplier;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
@@ -127,11 +126,8 @@ public class SessionsPanel extends JPanel implements ThemeAware {
 		// registry already extracts with the right flow on startup.
 		installProvider();
 
-		JLabel titleLabel = new JLabel("<html><strong>Sessions</strong></html>");
-		titleLabel.putClientProperty("html.disable", null);
-
 		JPanel headerPanel = new JPanel(new BorderLayout());
-		headerPanel.add(titleLabel, BorderLayout.NORTH);
+		headerPanel.add(boldLabel("Sessions"), BorderLayout.NORTH);
 		JLabel subtitle = new JLabel(
 				"Extracted from live traffic. Auto Analyzer tabs are derived from these sessions.");
 		headerPanel.add(subtitle, BorderLayout.SOUTH);
@@ -315,13 +311,13 @@ public class SessionsPanel extends JPanel implements ThemeAware {
 	}
 
 	/**
-	 * Bold heading label. Burp's look and feel disables HTML by default, so the
-	 * {@code html.disable} client property must be cleared for the markup to render
-	 * instead of showing as raw text (same as the other headings here).
+	 * Bold heading label. Plain text with a bold font, not HTML markup: Burp's look
+	 * and feel renders {@code <html>} headings literally even when the
+	 * {@code html.disable} client property is cleared.
 	 */
 	private static JLabel boldLabel(String text) {
-		JLabel label = new JLabel("<html><strong>" + text + "</strong></html>");
-		label.putClientProperty("html.disable", null);
+		JLabel label = new JLabel(text);
+		label.setFont(label.getFont().deriveFont(Font.BOLD));
 		return label;
 	}
 
@@ -634,18 +630,6 @@ public class SessionsPanel extends JPanel implements ThemeAware {
 			return;
 		}
 		try {
-			Supplier<Map<String, String>> persisted = () -> {
-				Map<String, String> credentials = new HashMap<>();
-				String username = Setting.getValueAsString(Setting.Item.JYTHON_LOGIN_USERNAME);
-				String password = Setting.getValueAsString(Setting.Item.JYTHON_LOGIN_PASSWORD);
-				if (username != null && !username.isBlank()) {
-					credentials.put("username", username);
-				}
-				if (password != null && !password.isBlank()) {
-					credentials.put("password", password);
-				}
-				return credentials;
-			};
 			HttpSender sender = AuthAnalyzerExtension.api == null
 					? null
 					: new MontoyaHttpSender(AuthAnalyzerExtension.api, sent -> {
@@ -661,7 +645,7 @@ public class SessionsPanel extends JPanel implements ThemeAware {
 																+ " for " + context.username() + ".",
 														sent));
 					});
-			registry.setProvider(new JythonAuthFlowProvider(path, new ReflectedJythonEngine(), sender, persisted));
+			registry.setProvider(new JythonAuthFlowProvider(path, new ReflectedJythonEngine(), sender));
 		} catch (Exception e) {
 			showJythonError("Could not load Jython flow (" + e.getMessage() + "). Falling back to the JWT flow.");
 			installJwtProvider();

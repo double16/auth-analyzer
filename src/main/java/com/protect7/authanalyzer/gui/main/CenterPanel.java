@@ -135,7 +135,6 @@ public class CenterPanel extends JPanel implements ThemeAware {
 		settingsButton.addActionListener(e -> showTableSettingsDialog(tableControlPanel));
 		tableControlPanel.add(settingsButton);
 		topPanel.add(tableControlPanel, BorderLayout.NORTH);
-		tableFilterInfoLabel.putClientProperty("html.disable", null);
 		topPanel.add(tableFilterInfoLabel, BorderLayout.CENTER);
 		pendingRequestsLabel.setForeground(ThemeHelper.getPendingRequestsColor());
 		pendingRequestsLabel.setVisible(false);
@@ -511,9 +510,9 @@ public class CenterPanel extends JPanel implements ThemeAware {
 
 	private void updateTableFilterInfo() {
 		if (table.getRowCount() < tableModel.getRowCount()) {
-			String text = "<html><h3 style='color:" + ThemeHelper.getHtmlStatusColor("red") + ";'>Table Filtered: "
-					+ table.getRowCount() + "/" + tableModel.getRowCount() + " Entries Visible...</h3></html>";
-			tableFilterInfoLabel.setText(text);
+			tableFilterInfoLabel.setText(
+					"Table Filtered: " + table.getRowCount() + "/" + tableModel.getRowCount() + " Entries Visible...");
+			tableFilterInfoLabel.setForeground(ThemeHelper.getStatusForegroundColor("red"));
 			tableFilterInfoLabel.setVisible(true);
 		} else {
 			tableFilterInfoLabel.setVisible(false);

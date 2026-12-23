@@ -116,19 +116,11 @@ public class Setting {
 																												"",
 																												Type.STRING,
 																												"Path to the Jython auth flow file used by the Jython flow",
-																												null), JYTHON_LOGIN_USERNAME(
-																														"",
-																														Type.STRING,
-																														"Username for Jython login-based auth refresh (never logged)",
-																														null), JYTHON_LOGIN_PASSWORD(
-																																"",
-																																Type.STRING,
-																																"Password for Jython login-based auth refresh (never logged)",
-																																null), SESSION_KEEPER_TOOLS(
-																																		"REPEATER",
-																																		Type.ARRAY,
-																																		"Tools the session keeper rewrites / refresh-retries for",
-																																		null);
+																												null), SESSION_KEEPER_TOOLS(
+																														"REPEATER",
+																														Type.ARRAY,
+																														"Tools the session keeper rewrites / refresh-retries for",
+																														null);
 
 		private final String defaultValue;
 		private final Type type;

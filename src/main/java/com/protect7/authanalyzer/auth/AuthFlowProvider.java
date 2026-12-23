@@ -1,7 +1,6 @@
 package com.protect7.authanalyzer.auth;
 
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 
 import burp.api.montoya.http.message.HttpRequestResponse;
@@ -84,14 +83,6 @@ public interface AuthFlowProvider {
 	 */
 	default List<String> refreshPaths() {
 		return List.of();
-	}
-
-	/**
-	 * Login credentials supplied by the flow itself (e.g. from the Jython file);
-	 * never logged.
-	 */
-	default Map<String, String> loginCredentials() {
-		return Map.of();
 	}
 
 	/**

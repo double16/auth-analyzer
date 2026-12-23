@@ -25,7 +25,6 @@ public abstract class RequestFilter {
 
 	public void registerOnOffButton(HintCheckBox button) {
 		onOffButton = button;
-		onOffButton.putClientProperty("html.disable", null);
 		onOffButton.setHint(getInfoText());
 	}
 
@@ -82,8 +81,7 @@ public abstract class RequestFilter {
 	public String getInfoText() {
 		if (onOffButton != null) {
 			if (hasStringLiterals()) {
-				return "<html>" + getDescription() + "<br><strong><em>"
-						+ GenericHelper.getArrayAsString(getFilterStringLiterals()) + "</em></strong></html>";
+				return getDescription() + " - " + GenericHelper.getArrayAsString(getFilterStringLiterals());
 			} else {
 				return getDescription();
 			}

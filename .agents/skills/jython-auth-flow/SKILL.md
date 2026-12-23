@@ -25,15 +25,15 @@ description: Generate an Auth Analyzer Jython auth-flow file from Burp XML or pl
    token (three base64url segments) and the username claim; CSRF header and/or
    cookie (name contains `CSRF`/`XSRF`, or a JSON key); refresh token source;
    auth-refresh endpoint (2xx response re-issues auth/refresh material);
-   CSRF endpoint; login endpoint only if a refresh-without-refresh-token
-   fallback is evident. Keep a short checklist of anything not evidenced.
+   CSRF endpoint. Keep a short checklist of anything not evidenced. There is
+   no login fallback: fresh credentials come from the user re-authenticating
+   in the Burp browser and the resulting traffic being harvested.
 3. Write the Jython file in Python 2.7 style implementing the contract in
    `references/contract.md`: `get_config`, `extract_session`,
    `extract_response_update`, `refresh_auth_token`, `refresh_csrf_token`,
-   `is_unauthorized`, `refresh_paths`, and `login_credentials` (optional,
-   normally returning `None`). Refresh functions must use
-   `auth_send_request(...)` (guarded), prefer the current refresh token, and
-   fall back to login only from the `credentials_json` argument.
+   `is_unauthorized`, and `refresh_paths`. Refresh functions must use
+   `auth_send_request(...)` (guarded) and use the current refresh token /
+   existing cookies only.
 4. Validate: run the parser against the generated example's fixtures;
    check the file parses (Python 3 `ast.parse` after replacing
    `basestring` with `str` is a syntax smoke test only — the runtime is
