@@ -29,7 +29,8 @@ public class InfoDialog extends JDialog {
 		title.setFont(title.getFont().deriveFont(Font.BOLD));
 		add(title);
 		add(new JLabel("Version: " + Globals.VERSION));
-		add(new JLabel("Developed by: Simon Reinhart"));
+		add(new JLabel("Created by: Simon Reinhart"));
+		add(new JLabel("Improved by: Patrick Double"));
 		add(new JSeparator());
 
 		JButton helpButton = new JButton("Help");

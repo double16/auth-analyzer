@@ -54,7 +54,7 @@ public class AuthAnalyzerExtension implements BurpExtension {
 		api.extension().registerUnloadingHandler(this::extensionUnloaded);
 		api.logging().logToOutput(Globals.EXTENSION_NAME + " successfully started");
 		api.logging().logToOutput("Version " + Globals.VERSION);
-		api.logging().logToOutput("Created by Simon Reinhart");
+		api.logging().logToOutput("Created by Simon Reinhart, Improved by Patrick Double");
 	}
 
 	public void extensionUnloaded() {

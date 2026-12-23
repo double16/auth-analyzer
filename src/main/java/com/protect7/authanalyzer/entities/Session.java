@@ -13,8 +13,6 @@ import com.protect7.authanalyzer.gui.entity.StatusPanel;
 
 /**
  * This Entity holds a session.
- *
- * @author Simon Reinhart
  */
 public class Session {
 
