@@ -21,10 +21,6 @@
 
 ## Fixes
 - Fix SIMILAR bypass detection inflating the allowed content-length deviation: `100 / deviation` truncated the divisor first, so a 51% deviation acted as 100% (and 34% as 50%) in both the bypass analysis and the table signal column. The range is now `length * deviation / 100`.
-- Fix auto-set parameter patterns only matching when typed in lowercase: pattern matching against request parameters and JSON keys now lowercases both sides (and ignores empty patterns), so e.g. a `CSRF` pattern matches `csrfToken`.
-- Fix a pending CSRF refresh issued by a refresh-token-only response being lost when the next request already carried a CSRF cookie: the pending header now counts as a CSRF refresh and its source request is recorded, instead of only counting when no CSRF token was present at all.
-- Fix `AuthMaterial.merge` keeping a refresh request captured from a previous endpoint paired with a newly supplied refresh path (the request is now dropped when the path changes, kept when it is unchanged or unspecified).
-- Fix extension unloading never closing the active auth flow, leaking e.g. a Jython interpreter; `SessionRegistry.closeProvider()` now closes it during unload.
 - Fix Analyzer session tabs only responding to clicks on part of the label: the click handler now covers the whole tab (panel, label, and `AUTO` badge) and selects on press, while the `X` delete button still only deletes and double-click still renames.
 - `Cookie:` lines in `Header(s) to Replace` now replace or add only the listed cookies and preserve every other cookie in the request (previously a `Cookie:` line replaced the entire `Cookie` header). A bare cookie name (no `=`) removes that cookie; one or more cookies can be set per line; auto-managed sessions (PwnFox containers) get the same merge behavior.
 - Fix the extension tab highlight restoring the previous foreground color as the tab background (now restores both background and foreground) after the animation ends.
