@@ -41,10 +41,12 @@ public class AuthAnalyzerExtension implements BurpExtension {
 			}
 		};
 		UIManager.addPropertyChangeListener(themeChangeListener);
+		// Restore persisted session-keeper tool selection before any UI is
+		// built, so the Sessions tab checkboxes reflect the saved choice.
+		AffectedToolSettings.load();
 		mainPanel = new MainPanel();
 		api.userInterface().registerSuiteTab(Globals.EXTENSION_NAME, mainPanel);
 		menuRegistration = api.userInterface().menuBar().registerMenu(new AuthAnalyzerMenu(Globals.EXTENSION_NAME));
-		AffectedToolSettings.load();
 		HttpListener httpListener = new HttpListener();
 		httpHandlerRegistration = api.http().registerHttpHandler(httpListener);
 		proxyRequestHandlerRegistration = api.proxy().registerRequestHandler(httpListener);

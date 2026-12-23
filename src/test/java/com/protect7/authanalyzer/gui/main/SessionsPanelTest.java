@@ -525,6 +525,40 @@ public class SessionsPanelTest extends AbstractTest {
 	}
 
 	@Test
+	public void keeperCheckBoxesRestorePersistedSelectionWithoutExplicitLoad() {
+		// Regression test: the panel must load the persisted selection itself,
+		// as production startup previously built the UI before calling load().
+		((StubMontoyaApi) AuthAnalyzerExtension.api).preferencesMap.put("SESSION_KEEPER_TOOLS", "PROXY,SCANNER");
+		SessionsPanel keeperPanel = new SessionsPanel(registry);
+		try {
+			assertTrue(keeperPanel.toolCheckBox(ToolType.PROXY).isSelected());
+			assertFalse(keeperPanel.toolCheckBox(ToolType.REPEATER).isSelected());
+			assertTrue(keeperPanel.toolCheckBox(ToolType.SCANNER).isSelected());
+			assertFalse(keeperPanel.toolCheckBox(ToolType.INTRUDER).isSelected());
+			assertFalse(keeperPanel.toolCheckBox(ToolType.SEQUENCER).isSelected());
+		} finally {
+			keeperPanel.dispose();
+			((StubMontoyaApi) AuthAnalyzerExtension.api).preferencesMap.remove("SESSION_KEEPER_TOOLS");
+			AffectedToolSettings.load();
+		}
+	}
+
+	@Test
+	public void keeperCheckBoxesRestorePersistedEmptySelection() {
+		((StubMontoyaApi) AuthAnalyzerExtension.api).preferencesMap.put("SESSION_KEEPER_TOOLS", "");
+		SessionsPanel keeperPanel = new SessionsPanel(registry);
+		try {
+			for (ToolType tool : AffectedToolSettings.TOOLS) {
+				assertFalse("Expected " + tool + " to be unchecked", keeperPanel.toolCheckBox(tool).isSelected());
+			}
+		} finally {
+			keeperPanel.dispose();
+			((StubMontoyaApi) AuthAnalyzerExtension.api).preferencesMap.remove("SESSION_KEEPER_TOOLS");
+			AffectedToolSettings.load();
+		}
+	}
+
+	@Test
 	public void historyTableShowsProvidedMaterialExchanges() throws Exception {
 		registry.processMessage(messageWith(jwt("{\"username\":\"alice\"}")));
 		registry.processMessage(messageWith(jwt("{\"username\":\"alice\",\"x\":2}")));

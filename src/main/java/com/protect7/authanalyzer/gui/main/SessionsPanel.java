@@ -125,6 +125,9 @@ public class SessionsPanel extends JPanel implements ThemeAware {
 		// Restore the configured claim before any UI is wired up, so the
 		// registry already extracts with the right flow on startup.
 		installProvider();
+		// Restore the persisted session-keeper tool selection before the
+		// checkboxes below are built, so they reflect the saved choice.
+		AffectedToolSettings.load();
 
 		JPanel headerPanel = new JPanel(new BorderLayout());
 		headerPanel.add(boldLabel("Sessions"), BorderLayout.NORTH);
