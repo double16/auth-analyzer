@@ -161,4 +161,39 @@ public class AuthMaterialTest extends AbstractTest {
 		assertEquals("csrf-value", material.getCsrfToken().orElse(null));
 		assertEquals("refresh-value", material.getRefreshToken().orElse(null));
 	}
+
+	@Test
+	public void hasSameShapeIgnoresValuesAndUsername() {
+		AuthMaterial alice = new AuthMaterial("alice", "token-a", "csrf-a", "refresh-a", Instant.now());
+		AuthMaterial bob = new AuthMaterial("bob", "token-b", "csrf-b", "refresh-b", Instant.now().plusSeconds(60));
+		assertTrue(alice.hasSameShape(bob));
+		assertTrue(alice.hasSameShape(alice));
+		assertFalse(alice.hasSameShape(null));
+	}
+
+	@Test
+	public void hasSameShapeDistinguishesLocationBearerAndPresence() {
+		AuthMaterial reference = new AuthMaterial("alice", "token", "csrf", "refresh", Instant.now());
+		assertFalse(reference.hasSameShape(new AuthMaterial("alice", LocatedToken.header("Authorization", "t", false),
+				null, null, null, Instant.now())));
+		assertFalse(reference.hasSameShape(new AuthMaterial("alice", "token", null, "refresh", Instant.now())));
+		assertFalse(reference.hasSameShape(new AuthMaterial("alice", "token", "csrf", null, Instant.now())));
+		assertFalse(reference.hasSameShape(new AuthMaterial("alice", LocatedToken.header("Authorization", "t", true),
+				LocatedToken.cookie("other", "r"), LocatedToken.header("X-CSRF-Token", "c", false), null,
+				Instant.now())));
+	}
+
+	@Test
+	public void hostKeyAndRefreshCaptureCopyPreserveOtherFields() {
+		AuthMaterial material = new AuthMaterial("alice", LocatedToken.header("Authorization", "t", true), null,
+				LocatedToken.header("X-CSRF-Token", "c", false), null, Instant.now(), null, null, null, null,
+				"example.com:443:true");
+		assertEquals("example.com:443:true", material.getHostKey().orElse(null));
+		AuthMaterial copied = material.withRefreshCaptures("/refresh", null, "/csrf-refresh", null);
+		assertEquals("/refresh", copied.getTokenRefreshPath().orElse(null));
+		assertEquals("/csrf-refresh", copied.getCsrfRefreshPath().orElse(null));
+		assertEquals("example.com:443:true", copied.getHostKey().orElse(null));
+		assertEquals("t", copied.getAuthToken());
+		assertTrue(new AuthMaterial("alice", "t", null, null, null).getHostKey().isEmpty());
+	}
 }

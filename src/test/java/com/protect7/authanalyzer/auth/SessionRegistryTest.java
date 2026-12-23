@@ -93,6 +93,51 @@ public class SessionRegistryTest extends AbstractTest {
 				"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n{\"token\":\"" + responseToken + "\"}");
 	}
 
+	private static HttpRequestResponse buildMessageOn(HttpService service, String token, String csrfHeaderValue,
+			String path) {
+		String requestHeaders = "GET " + path + " HTTP/1.1\r\nHost: " + service.host() + "\r\nAuthorization: Bearer "
+				+ token + "\r\n";
+		if (csrfHeaderValue != null) {
+			requestHeaders += "X-CSRF-Token: " + csrfHeaderValue + "\r\n";
+		}
+		return HttpRequestResponse.httpRequestResponse(HttpRequest.httpRequest(service, requestHeaders + "\r\n"),
+				HttpResponse.httpResponse("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n{}"));
+	}
+
+	private static HttpRequestResponse buildMessageWithResponseAuthOn(HttpService service, String requestToken,
+			String responseToken, String path) {
+		return HttpRequestResponse.httpRequestResponse(
+				HttpRequest.httpRequest(service,
+						"GET " + path + " HTTP/1.1\r\nHost: " + service.host() + "\r\nAuthorization: Bearer "
+								+ requestToken + "\r\n\r\n"),
+				HttpResponse.httpResponse("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n{\"token\":\""
+						+ responseToken + "\"}"));
+	}
+
+	private static HttpRequestResponse buildMessageWithResponseCsrfHeaderOn(HttpService service, String token,
+			String csrf, String path) {
+		return HttpRequestResponse.httpRequestResponse(
+				HttpRequest.httpRequest(service,
+						"GET " + path + " HTTP/1.1\r\nHost: " + service.host() + "\r\nAuthorization: Bearer " + token
+								+ "\r\n\r\n"),
+				HttpResponse.httpResponse(
+						"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nX-CSRF-Token: " + csrf + "\r\n\r\n{}"));
+	}
+
+	private static HttpRequestResponse buildMessageWithResponseAuthCarryingCsrf(String requestToken, String requestCsrf,
+			String responseToken, String path) {
+		return buildMessageWithResponse("GET " + path + " HTTP/1.1",
+				"Authorization: Bearer " + requestToken + "\r\nX-CSRF-Token: " + requestCsrf,
+				"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n{\"token\":\"" + responseToken + "\"}");
+	}
+
+	private static HttpRequestResponse buildMessageWithResponseCsrfHeaderCarryingCsrf(String token, String requestCsrf,
+			String responseCsrf, String path) {
+		return buildMessageWithResponse("GET " + path + " HTTP/1.1",
+				"Authorization: Bearer " + token + "\r\nX-CSRF-Token: " + requestCsrf,
+				"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nX-CSRF-Token: " + responseCsrf + "\r\n\r\n{}");
+	}
+
 	private void fireListener(AtomicInteger count) {
 		// count incremented by the listener below
 	}
@@ -400,6 +445,152 @@ public class SessionRegistryTest extends AbstractTest {
 		assertFalse(material.getCsrfToken().isPresent());
 		assertFalse(material.getCsrfRefreshPath().isPresent());
 		assertFalse(material.getCsrfRefreshRequest().isPresent());
+	}
+
+	@Test
+	public void tokenRefreshCapturePropagatesToEquivalentSessionOnSameHost() {
+		String alice1 = jwt("{\"username\":\"alice\"}");
+		String alice2 = jwt("{\"username\":\"alice\",\"x\":2}");
+		String bob = jwt("{\"username\":\"bob\"}");
+		registry.processMessage(buildMessage(alice1, "csrf-1", "/login"));
+		registry.processMessage(buildMessage(bob, "csrf-1", "/login"));
+		registry.processMessage(buildMessageWithResponseAuthCarryingCsrf(alice1, "csrf-1", alice2, "/refresh"));
+
+		AuthMaterial peer = registry.get("bob").orElse(null);
+		assertTrue(peer != null);
+		assertEquals("/refresh", peer.getTokenRefreshPath().orElse(null));
+		assertTrue(peer.getTokenRefreshRequest().isPresent());
+		assertEquals(bob, peer.getAuthToken());
+		assertEquals("example.com:443:true", peer.getHostKey().orElse(null));
+	}
+
+	@Test
+	public void csrfRefreshCapturePropagatesToEquivalentSessionOnSameHost() {
+		String alice = jwt("{\"username\":\"alice\"}");
+		String bob = jwt("{\"username\":\"bob\"}");
+		registry.processMessage(buildMessage(alice, "csrf-1", "/login"));
+		registry.processMessage(buildMessage(bob, "csrf-1", "/login"));
+		registry.processMessage(buildMessageWithResponseCsrfHeader(alice, "csrf-2", "/csrf-refresh"));
+
+		assertEquals("/csrf-refresh", registry.get("bob").orElseThrow().getCsrfRefreshPath().orElse(null));
+		assertEquals("csrf-1", registry.get("bob").orElseThrow().getCsrfToken().orElse(null));
+	}
+
+	@Test
+	public void refreshCaptureDoesNotPropagateAcrossPortTlsOrShape() {
+		String alice1 = jwt("{\"username\":\"alice\"}");
+		String alice2 = jwt("{\"username\":\"alice\",\"x\":2}");
+		registry.processMessage(buildMessage(alice1, "csrf-1", "/login"));
+		registry.processMessage(buildMessageOn(HttpService.httpService("example.com", 8443, true),
+				jwt("{\"username\":\"carol\"}"), "csrf-1", "/login"));
+		registry.processMessage(buildMessageOn(HttpService.httpService("example.com", 443, false),
+				jwt("{\"username\":\"dave\"}"), "csrf-1", "/login"));
+		registry.processMessage(buildMessageOn(HttpService.httpService("other.com", 443, true),
+				jwt("{\"username\":\"erin\"}"), "csrf-1", "/login"));
+		registry.processMessage(
+				buildMessageWithRefreshCookie(jwt("{\"username\":\"frank\"}"), jwt("{\"id\":\"r1\"}"), "/login"));
+		registry.processMessage(buildMessageWithResponseAuthCarryingCsrf(alice1, "csrf-1", alice2, "/refresh"));
+
+		for (String username : List.of("carol", "dave", "erin", "frank")) {
+			assertFalse(username + " must not inherit",
+					registry.get(username).orElseThrow().getTokenRefreshPath().isPresent());
+		}
+	}
+
+	@Test
+	public void refreshCapturePropagationDoesNotOverwriteExistingPeerCapture() {
+		String alice1 = jwt("{\"username\":\"alice\"}");
+		String alice2 = jwt("{\"username\":\"alice\",\"x\":2}");
+		String bob1 = jwt("{\"username\":\"bob\"}");
+		String bob2 = jwt("{\"username\":\"bob\",\"x\":2}");
+		registry.processMessage(buildMessage(alice1, "csrf-1", "/login"));
+		registry.processMessage(buildMessage(bob1, "csrf-1", "/login"));
+		registry.processMessage(buildMessageWithResponseAuthCarryingCsrf(alice1, "csrf-1", alice2, "/alice-refresh"));
+		registry.processMessage(buildMessageWithResponseAuthCarryingCsrf(bob1, "csrf-1", bob2, "/bob-refresh"));
+
+		assertEquals("/alice-refresh", registry.get("alice").orElseThrow().getTokenRefreshPath().orElse(null));
+		assertEquals("/bob-refresh", registry.get("bob").orElseThrow().getTokenRefreshPath().orElse(null));
+	}
+
+	@Test
+	public void newEquivalentSessionInheritsExistingRefreshCaptures() {
+		String alice1 = jwt("{\"username\":\"alice\"}");
+		String alice2 = jwt("{\"username\":\"alice\",\"x\":2}");
+		registry.processMessage(buildMessage(alice1, "csrf-1", "/login"));
+		registry.processMessage(
+				buildMessageWithResponseCsrfHeaderCarryingCsrf(alice1, "csrf-1", "csrf-2", "/csrf-refresh"));
+		registry.processMessage(buildMessageWithResponseAuthCarryingCsrf(alice1, "csrf-2", alice2, "/refresh"));
+		registry.processMessage(buildMessage(jwt("{\"username\":\"bob\"}"), "csrf-1", "/login"));
+
+		AuthMaterial bob = registry.get("bob").orElseThrow();
+		assertEquals("/refresh", bob.getTokenRefreshPath().orElse(null));
+		assertEquals("/csrf-refresh", bob.getCsrfRefreshPath().orElse(null));
+	}
+
+	@Test
+	public void newSessionDoesNotInheritAcrossHostOrShape() {
+		String alice1 = jwt("{\"username\":\"alice\"}");
+		String alice2 = jwt("{\"username\":\"alice\",\"x\":2}");
+		registry.processMessage(buildMessage(alice1, "csrf-1", "/login"));
+		registry.processMessage(buildMessageWithResponseAuthCarryingCsrf(alice1, "csrf-1", alice2, "/refresh"));
+		registry.processMessage(buildMessageOn(HttpService.httpService("example.com", 8443, true),
+				jwt("{\"username\":\"carol\"}"), "csrf-1", "/login"));
+		registry.processMessage(
+				buildMessageWithRefreshCookie(jwt("{\"username\":\"frank\"}"), jwt("{\"id\":\"r1\"}"), "/login"));
+
+		assertFalse(registry.get("carol").orElseThrow().getTokenRefreshPath().isPresent());
+		assertFalse(registry.get("frank").orElseThrow().getTokenRefreshPath().isPresent());
+	}
+
+	@Test
+	public void newSessionInheritsTokenOnlyCapture() {
+		String alice1 = jwt("{\"username\":\"alice\"}");
+		String alice2 = jwt("{\"username\":\"alice\",\"x\":2}");
+		registry.processMessage(buildMessage(alice1, "csrf-1", "/login"));
+		registry.processMessage(buildMessageWithResponseAuthCarryingCsrf(alice1, "csrf-1", alice2, "/refresh"));
+		registry.processMessage(buildMessage(jwt("{\"username\":\"bob\"}"), "csrf-1", "/login"));
+
+		AuthMaterial bob = registry.get("bob").orElseThrow();
+		assertEquals("/refresh", bob.getTokenRefreshPath().orElse(null));
+		assertFalse(bob.getCsrfRefreshPath().isPresent());
+	}
+
+	@Test
+	public void newSessionInheritsCsrfOnlyCapture() {
+		String alice = jwt("{\"username\":\"alice\"}");
+		registry.processMessage(buildMessage(alice, "csrf-1", "/login"));
+		registry.processMessage(
+				buildMessageWithResponseCsrfHeaderCarryingCsrf(alice, "csrf-1", "csrf-2", "/csrf-refresh"));
+		registry.processMessage(buildMessage(jwt("{\"username\":\"bob\"}"), "csrf-1", "/login"));
+
+		AuthMaterial bob = registry.get("bob").orElseThrow();
+		assertFalse(bob.getTokenRefreshPath().isPresent());
+		assertEquals("/csrf-refresh", bob.getCsrfRefreshPath().orElse(null));
+	}
+
+	@Test
+	public void csrfPropagationDoesNotOverwriteExistingPeerCapture() {
+		String alice = jwt("{\"username\":\"alice\"}");
+		String bob = jwt("{\"username\":\"bob\"}");
+		registry.processMessage(buildMessage(alice, "csrf-1", "/login"));
+		registry.processMessage(buildMessage(bob, "csrf-1", "/login"));
+		registry.processMessage(
+				buildMessageWithResponseCsrfHeaderCarryingCsrf(alice, "csrf-1", "csrf-2", "/alice-csrf-refresh"));
+		registry.processMessage(
+				buildMessageWithResponseCsrfHeaderCarryingCsrf(bob, "csrf-1", "csrf-3", "/bob-csrf-refresh"));
+
+		assertEquals("/alice-csrf-refresh", registry.get("alice").orElseThrow().getCsrfRefreshPath().orElse(null));
+		assertEquals("/bob-csrf-refresh", registry.get("bob").orElseThrow().getCsrfRefreshPath().orElse(null));
+	}
+
+	@Test
+	public void updateMaterialPreservesHostKeyWhenUpdateLacksIt() {
+		registry.replaceAll(List.of(new AuthMaterial("alice", LocatedToken.header("Authorization", "token-a", true),
+				null, LocatedToken.header("X-CSRF-Token", "csrf-a", false), null, Instant.now(), "/refresh", null,
+				"/csrf-refresh", null, "example.com:443:true")));
+		registry.updateMaterial(new AuthMaterial("alice", "token-b", "csrf-b", null, Instant.now()));
+
+		assertEquals("example.com:443:true", registry.get("alice").orElseThrow().getHostKey().orElse(null));
 	}
 
 	@Test
@@ -821,4 +1012,33 @@ public class SessionRegistryTest extends AbstractTest {
 		registry.clear();
 		assertEquals(0, registry.getHistory().size());
 	}
+
+	@Test
+	public void newSessionInheritanceStopsAtFirstMatchingPeerPerKind() {
+		String alice1 = jwt("{\"username\":\"alice\"}");
+		String alice2 = jwt("{\"username\":\"alice\",\"x\":2}");
+		registry.processMessage(buildMessage(alice1, "csrf-1", "/login"));
+		registry.processMessage(
+				buildMessageWithResponseCsrfHeaderCarryingCsrf(alice1, "csrf-1", "csrf-2", "/csrf-refresh"));
+		registry.processMessage(buildMessageWithResponseAuthCarryingCsrf(alice1, "csrf-2", alice2, "/refresh"));
+		registry.processMessage(buildMessage(jwt("{\"username\":\"bob\"}"), "csrf-1", "/login"));
+		registry.processMessage(buildMessage(jwt("{\"username\":\"dave\"}"), "csrf-1", "/login"));
+
+		assertEquals("/refresh", registry.get("dave").orElseThrow().getTokenRefreshPath().orElse(null));
+		assertEquals("/csrf-refresh", registry.get("dave").orElseThrow().getCsrfRefreshPath().orElse(null));
+	}
+
+	@Test
+	public void newSessionInheritanceSkipsPeersWithoutTokenCapture() {
+		String alice = jwt("{\"username\":\"alice\"}");
+		registry.processMessage(buildMessage(alice, "csrf-1", "/login"));
+		registry.processMessage(
+				buildMessageWithResponseCsrfHeaderCarryingCsrf(alice, "csrf-1", "csrf-2", "/csrf-refresh"));
+		registry.processMessage(buildMessage(jwt("{\"username\":\"bob\"}"), "csrf-1", "/login"));
+		registry.processMessage(buildMessage(jwt("{\"username\":\"carol\"}"), "csrf-1", "/login"));
+
+		assertEquals("/csrf-refresh", registry.get("carol").orElseThrow().getCsrfRefreshPath().orElse(null));
+		assertFalse(registry.get("carol").orElseThrow().getTokenRefreshPath().isPresent());
+	}
+
 }

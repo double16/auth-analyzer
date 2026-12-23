@@ -83,6 +83,9 @@ public class DataStorageProvider {
 			if (material.getCsrfRefreshPath().isPresent()) {
 				element.addProperty("csrfRefreshPath", material.getCsrfRefreshPath().get());
 			}
+			if (material.getHostKey().isPresent()) {
+				element.addProperty("hostKey", material.getHostKey().get());
+			}
 			element.addProperty("enabled", !SessionRegistry.getInstance().isDisabled(material.getUsername()));
 			element.addProperty("lastSeen", material.getLastSeenAt().toString());
 			authSessionArray.add(element);
@@ -223,9 +226,12 @@ public class DataStorageProvider {
 							&& item.get("csrfRefreshPath").isJsonPrimitive()
 									? item.get("csrfRefreshPath").getAsString()
 									: null;
+					String hostKey = item.has("hostKey") && item.get("hostKey").isJsonPrimitive()
+							? item.get("hostKey").getAsString()
+							: null;
 					result.add(new AuthMaterial(username, authLocated, refreshLocated, csrfHeader, csrfCookie,
 							lastSeen == null ? java.time.Instant.now() : lastSeen, tokenRefreshPath, null,
-							csrfRefreshPath, null));
+							csrfRefreshPath, null, hostKey));
 				} catch (Exception e) {
 					AuthAnalyzerExtension.api.logging()
 							.logToError("Could not parse saved auth session entry: " + e.getMessage());

@@ -25,6 +25,7 @@ public class AuthMaterial {
 	private final HttpRequest tokenRefreshRequest;
 	private final String csrfRefreshPath;
 	private final HttpRequest csrfRefreshRequest;
+	private final String hostKey;
 
 	/**
 	 * Legacy string-based constructor; locations default to Authorization/Bearer,
@@ -53,6 +54,13 @@ public class AuthMaterial {
 	public AuthMaterial(String username, LocatedToken authToken, LocatedToken refreshToken, LocatedToken csrfHeader,
 			LocatedToken csrfCookie, Instant lastSeenAt, String tokenRefreshPath, HttpRequest tokenRefreshRequest,
 			String csrfRefreshPath, HttpRequest csrfRefreshRequest) {
+		this(username, authToken, refreshToken, csrfHeader, csrfCookie, lastSeenAt, tokenRefreshPath,
+				tokenRefreshRequest, csrfRefreshPath, csrfRefreshRequest, null);
+	}
+
+	public AuthMaterial(String username, LocatedToken authToken, LocatedToken refreshToken, LocatedToken csrfHeader,
+			LocatedToken csrfCookie, Instant lastSeenAt, String tokenRefreshPath, HttpRequest tokenRefreshRequest,
+			String csrfRefreshPath, HttpRequest csrfRefreshRequest, String hostKey) {
 		if (username == null || username.isBlank()) {
 			throw new IllegalArgumentException("Username must not be blank");
 		}
@@ -71,6 +79,7 @@ public class AuthMaterial {
 		this.tokenRefreshRequest = tokenRefreshRequest;
 		this.csrfRefreshPath = (csrfRefreshPath == null || csrfRefreshPath.isBlank()) ? null : csrfRefreshPath.trim();
 		this.csrfRefreshRequest = csrfRefreshRequest;
+		this.hostKey = (hostKey == null || hostKey.isBlank()) ? null : hostKey.trim();
 	}
 
 	private static LocatedToken legacyAuth(String authToken) {
@@ -149,6 +158,46 @@ public class AuthMaterial {
 		return Optional.ofNullable(csrfRefreshRequest);
 	}
 
+	/** Host identity (host + port + TLS) this material was seen on, if known. */
+	public Optional<String> getHostKey() {
+		return Optional.ofNullable(hostKey);
+	}
+
+	/** Structural shape: token locations and presence only, never values. */
+	public String shapeKey() {
+		return String.join("|", location(authToken), location(refreshToken), location(csrfHeader),
+				location(csrfCookie));
+	}
+
+	/** True when both materials carry tokens in the same places. */
+	public boolean hasSameShape(AuthMaterial other) {
+		return other != null && shapeKey().equals(other.shapeKey());
+	}
+
+	private static String location(LocatedToken token) {
+		if (token == null) {
+			return "-";
+		}
+		String name = token.kind() == LocatedToken.Kind.HEADER ? token.name().toLowerCase() : token.name();
+		return token.kind() + ":" + name + ":" + token.bearerExpected();
+	}
+
+	/**
+	 * Copy with the given refresh captures; tokens, timestamp and host key are
+	 * preserved.
+	 */
+	public AuthMaterial withRefreshCaptures(String tokenRefreshPath, HttpRequest tokenRefreshRequest,
+			String csrfRefreshPath, HttpRequest csrfRefreshRequest) {
+		return new AuthMaterial(username, authToken, refreshToken, csrfHeader, csrfCookie, lastSeenAt, tokenRefreshPath,
+				tokenRefreshRequest, csrfRefreshPath, csrfRefreshRequest, hostKey);
+	}
+
+	/** Copy with the given host key; everything else is preserved. */
+	public AuthMaterial withHostKey(String hostKey) {
+		return new AuthMaterial(username, authToken, refreshToken, csrfHeader, csrfCookie, lastSeenAt, tokenRefreshPath,
+				tokenRefreshRequest, csrfRefreshPath, csrfRefreshRequest, hostKey);
+	}
+
 	/**
 	 * Merges {@code update} onto {@code base}: present tokens in the update win,
 	 * absent ones are kept from the base, and the identity (username) comes from
@@ -173,7 +222,7 @@ public class AuthMaterial {
 				tokenRefreshPath != null ? tokenRefreshPath : base.getTokenRefreshPath().orElse(null),
 				base.getTokenRefreshRequest().orElse(null),
 				csrfRefreshPath != null ? csrfRefreshPath : base.getCsrfRefreshPath().orElse(null),
-				base.getCsrfRefreshRequest().orElse(null));
+				base.getCsrfRefreshRequest().orElse(null), update.getHostKey().orElse(base.getHostKey().orElse(null)));
 	}
 
 	public boolean isSameUser(AuthMaterial other) {

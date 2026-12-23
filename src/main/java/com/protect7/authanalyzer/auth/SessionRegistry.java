@@ -221,6 +221,7 @@ public class SessionRegistry {
 
 		String path = requestPath(message);
 		HttpRequest requestCopy = message.request();
+		String hostKey = hostKey(message);
 
 		ResponseAuthUpdate responseUpdate = provider.extractResponseUpdate(message).orElse(null);
 		Optional<String> issuedAuth = responseUpdate == null ? Optional.empty() : responseUpdate.authTokenValue();
@@ -261,19 +262,35 @@ public class SessionRegistry {
 			csrfRefreshPath = null;
 			csrfRefreshRequest = null;
 		}
+		if (isNewSession && hostKey != null) {
+			for (String peerUsername : new ArrayList<>(sessionOrder)) {
+				AuthMaterial peer = sessions.get(peerUsername);
+				if (!peer.hasSameShape(fresh) || !hostKey.equals(peer.getHostKey().orElse(null))) {
+					continue;
+				}
+				if (tokenRefreshPath == null && peer.getTokenRefreshPath().isPresent()) {
+					tokenRefreshPath = peer.getTokenRefreshPath().orElse(null);
+					tokenRefreshRequest = peer.getTokenRefreshRequest().orElse(null);
+				}
+				if (csrfRefreshPath == null && peer.getCsrfRefreshPath().isPresent()) {
+					csrfRefreshPath = peer.getCsrfRefreshPath().orElse(null);
+					csrfRefreshRequest = peer.getCsrfRefreshRequest().orElse(null);
+				}
+			}
+		}
 
 		// Always bump lastSeenAt so the UI reflects freshness even for unchanged tokens
 		AuthMaterial candidate = new AuthMaterial(fresh.getUsername(), fresh.getAuthLocatedToken(),
 				fresh.getRefreshLocatedToken().orElse(null), fresh.getCsrfHeaderToken().orElse(null),
 				fresh.getCsrfCookieToken().orElse(null), Instant.now(), tokenRefreshPath, tokenRefreshRequest,
-				csrfRefreshPath, csrfRefreshRequest);
+				csrfRefreshPath, csrfRefreshRequest, hostKey);
 		if (existing != null && existing.isSameMaterial(candidate)) {
 			// Only the timestamp changed: update quietly, but notify once in a while
 			// so the "last seen" column stays reasonably fresh
 			boolean muchOlder = existing.getLastSeenAt() == null || candidate.getLastSeenAt().getEpochSecond()
 					- existing.getLastSeenAt().getEpochSecond() >= FRESHNESS_NOTIFY_INTERVAL_SECONDS;
 			sessions.put(candidate.getUsername(), candidate);
-			if (muchOlder) {
+			if (muchOlder || propagateRefreshCaptures(candidate, tokenRefreshed, csrfRefreshed)) {
 				notifyListeners();
 			}
 			return;
@@ -283,6 +300,7 @@ public class SessionRegistry {
 		if (isNewSession && !sessionOrder.contains(candidate.getUsername())) {
 			sessionOrder.add(candidate.getUsername());
 		}
+		propagateRefreshCaptures(candidate, tokenRefreshed, csrfRefreshed);
 		ensureBaselineDefault();
 		notifyListeners();
 	}
@@ -419,6 +437,9 @@ public class SessionRegistry {
 			return;
 		}
 		AuthMaterial existing = sessions.get(material.getUsername());
+		if (existing != null && material.getHostKey().isEmpty() && existing.getHostKey().isPresent()) {
+			material = material.withHostKey(existing.getHostKey().orElse(null));
+		}
 		if (existing != null && existing.isSameMaterial(material)) {
 			sessions.put(material.getUsername(), material);
 			return;
@@ -498,5 +519,58 @@ public class SessionRegistry {
 		} catch (Exception e) {
 			return null;
 		}
+	}
+
+	private static String hostKey(HttpRequestResponse message) {
+		try {
+			HttpRequest request = message.request();
+			String host = request == null || request.httpService() == null ? null : request.httpService().host();
+			if (host == null || host.isBlank()) {
+				return null;
+			}
+			return host.trim().toLowerCase() + ":" + request.httpService().port() + ":"
+					+ request.httpService().secure();
+		} catch (Exception e) {
+			return null;
+		}
+	}
+
+	/**
+	 * Copies a newly discovered token/CSRF refresh capture to other sessions with
+	 * the same auth-material shape on the same host. Peers that already have a
+	 * capture of that kind keep it. Returns true when any peer changed.
+	 */
+	private boolean propagateRefreshCaptures(AuthMaterial source, boolean tokenRefreshed, boolean csrfRefreshed) {
+		if (!tokenRefreshed && !csrfRefreshed || source.getHostKey().isEmpty()) {
+			return false;
+		}
+		boolean changed = false;
+		for (AuthMaterial peer : new ArrayList<>(sessions.values())) {
+			if (peer.getUsername().equals(source.getUsername()) || !peer.hasSameShape(source)
+					|| !source.getHostKey().equals(peer.getHostKey())) {
+				continue;
+			}
+			String tokenPath = peer.getTokenRefreshPath().orElse(null);
+			HttpRequest tokenRequest = peer.getTokenRefreshRequest().orElse(null);
+			String csrfPath = peer.getCsrfRefreshPath().orElse(null);
+			HttpRequest csrfRequest = peer.getCsrfRefreshRequest().orElse(null);
+			boolean filled = false;
+			if (tokenRefreshed && tokenPath == null && source.getTokenRefreshPath().isPresent()) {
+				tokenPath = source.getTokenRefreshPath().orElse(null);
+				tokenRequest = source.getTokenRefreshRequest().orElse(null);
+				filled = true;
+			}
+			if (csrfRefreshed && csrfPath == null && source.getCsrfRefreshPath().isPresent()) {
+				csrfPath = source.getCsrfRefreshPath().orElse(null);
+				csrfRequest = source.getCsrfRefreshRequest().orElse(null);
+				filled = true;
+			}
+			if (filled) {
+				sessions.put(peer.getUsername(),
+						peer.withRefreshCaptures(tokenPath, tokenRequest, csrfPath, csrfRequest));
+				changed = true;
+			}
+		}
+		return changed;
 	}
 }

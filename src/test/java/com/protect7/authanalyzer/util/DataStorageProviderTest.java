@@ -359,6 +359,23 @@ public class DataStorageProviderTest extends AbstractTest {
 	}
 
 	@Test
+	public void loadAuthSessionsRoundTripsHostKey() {
+		SessionRegistry registry = SessionRegistry.getInstance();
+		registry.replaceAll(java.util.List.of(new AuthMaterial("alice",
+				com.protect7.authanalyzer.auth.LocatedToken.header("Authorization", "token-alice", true), null,
+				com.protect7.authanalyzer.auth.LocatedToken.header("X-CSRF-Token", "csrf-a", false), null,
+				java.time.Instant.ofEpochSecond(1_700_000_000), "/token-refresh", null, "/csrf-refresh", null,
+				"example.com:443:true")));
+
+		DataStorageProvider.saveSetup();
+		registry.clear();
+
+		java.util.List<AuthMaterial> loaded = DataStorageProvider.loadAuthSessions();
+		assertEquals(1, loaded.size());
+		assertEquals("example.com:443:true", loaded.get(0).getHostKey().orElse(null));
+	}
+
+	@Test
 	public void loadAuthSessionsRoundTripsPersistedMaterials() {
 		SessionRegistry registry = SessionRegistry.getInstance();
 		registry.replaceAll(java.util.List.of(
