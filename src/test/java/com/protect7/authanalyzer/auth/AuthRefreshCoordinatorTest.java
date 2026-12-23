@@ -218,6 +218,37 @@ public class AuthRefreshCoordinatorTest extends AbstractTest {
 	}
 
 	@Test
+	public void retriesWithCsrfOnlyAuthRefresh() {
+		SessionRegistry registry = new SessionRegistry();
+		registry.updateMaterial(OLD);
+		StubProvider provider = new StubProvider() {
+			@Override
+			public Optional<AuthMaterial> refreshAuthToken(HttpRequestResponse failed, AuthMaterial current) {
+				return Optional.of(new AuthMaterial("alice", LocatedToken.header("Authorization", "old-auth", true),
+						LocatedToken.cookie("refreshToken", "old-refresh"),
+						LocatedToken.header("X-CSRF-Token", "new-csrf", false), null, null));
+			}
+
+			@Override
+			public Optional<AuthMaterial> refreshCsrfToken(HttpRequestResponse failed, AuthMaterial current) {
+				return Optional.empty();
+			}
+		};
+		AtomicReference<HttpRequest> retried = new AtomicReference<>();
+		AuthRefreshCoordinator coordinator = new AuthRefreshCoordinator(registry, () -> provider, request -> {
+			retried.set(request);
+			return HttpRequestResponse.httpRequestResponse(request,
+					HttpResponse.httpResponse("HTTP/1.1 200 OK\r\n\r\n"));
+		});
+		HttpResponse result = coordinator
+				.handleUnauthorized(message("GET /protected HTTP/1.1", "HTTP/1.1 401 Unauthorized"), ToolType.REPEATER);
+		assertEquals(200, result.statusCode());
+		assertEquals("Bearer old-auth", retried.get().headerValue("Authorization"));
+		assertEquals("new-csrf", retried.get().headerValue("X-CSRF-Token"));
+		assertEquals("new-csrf", registry.get("alice").get().getCsrfToken().orElse(null));
+	}
+
+	@Test
 	public void doesNotRefreshWhenProviderSaysNotUnauthorized() {
 		SessionRegistry registry = new SessionRegistry();
 		registry.updateMaterial(OLD);

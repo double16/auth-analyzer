@@ -320,6 +320,7 @@ public class SessionRegistry {
 				fresh.getRefreshLocatedToken().orElse(null), fresh.getCsrfHeaderToken().orElse(null),
 				fresh.getCsrfCookieToken().orElse(null), Instant.now(), tokenRefreshPath, tokenRefreshRequest,
 				csrfRefreshPath, csrfRefreshRequest, hostKey);
+		provider.noteRefreshCapture(candidate);
 		if (existing != null && existing.isSameMaterial(candidate)) {
 			// Only the timestamp changed: update quietly, but notify once in a while
 			// so the "last seen" column stays reasonably fresh

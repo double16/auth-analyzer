@@ -3,10 +3,14 @@ package com.protect7.authanalyzer.auth;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Base64;
+import java.util.Collections;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Consumer;
+import java.util.function.Function;
 
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -46,6 +50,8 @@ public class JwtAuthFlowProvider implements AuthFlowProvider {
 	private static final List<String> TYPE_CLAIMS = List.of("typ", "token_type", "tokenType", "type");
 
 	private final AuthMaterialConfig config;
+	private final Function<HttpRequest, HttpRequestResponse> sender;
+	private final Set<String> knownRefreshPaths = Collections.synchronizedSet(new LinkedHashSet<>());
 	private volatile String discoveredClaim;
 	private volatile Consumer<String> discoveryListener;
 
@@ -58,10 +64,15 @@ public class JwtAuthFlowProvider implements AuthFlowProvider {
 	}
 
 	public JwtAuthFlowProvider(AuthMaterialConfig config) {
+		this(config, null);
+	}
+
+	public JwtAuthFlowProvider(AuthMaterialConfig config, Function<HttpRequest, HttpRequestResponse> sender) {
 		if (config == null) {
 			throw new IllegalArgumentException("Config must not be null");
 		}
 		this.config = config;
+		this.sender = sender;
 	}
 
 	@Override
@@ -181,6 +192,97 @@ public class JwtAuthFlowProvider implements AuthFlowProvider {
 		LocatedToken authToken = harvest.authCandidate() == null ? null : harvest.authCandidate().token();
 		return Optional.of(new ResponseAuthUpdate(harvest.refreshToken(), csrfHeader, harvest.csrfCookie(),
 				responseSourcePath(message.request()), message.request(), authToken));
+	}
+
+	@Override
+	public boolean supportsRefresh() {
+		return sender != null;
+	}
+
+	@Override
+	public Optional<AuthMaterial> refreshAuthToken(HttpRequestResponse failed, AuthMaterial current) {
+		if (failed == null || current == null || sender == null) {
+			return Optional.empty();
+		}
+		Optional<HttpRequest> template = current.getTokenRefreshRequest();
+		if (template.isEmpty()) {
+			return Optional.empty();
+		}
+		try {
+			HttpRequestResponse sent = sender.apply(AuthRequestRewriter.apply(template.get(), current));
+			if (sent == null || sent.response() == null) {
+				return Optional.empty();
+			}
+			Optional<ResponseAuthUpdate> update = extractResponseUpdate(sent);
+			if (update.isEmpty() || !authChanged(update.get(), current) && !csrfChanged(update.get(), current)) {
+				return Optional.empty();
+			}
+			return Optional.of(merged(current, update.get()));
+		} catch (Exception e) {
+			return Optional.empty();
+		}
+	}
+
+	@Override
+	public Optional<AuthMaterial> refreshCsrfToken(HttpRequestResponse failed, AuthMaterial current) {
+		if (failed == null || current == null || sender == null) {
+			return Optional.empty();
+		}
+		Optional<HttpRequest> template = current.getCsrfRefreshRequest();
+		if (template.isEmpty()) {
+			return Optional.empty();
+		}
+		try {
+			HttpRequestResponse sent = sender.apply(AuthRequestRewriter.apply(template.get(), current));
+			if (sent == null || sent.response() == null) {
+				return Optional.empty();
+			}
+			Optional<ResponseAuthUpdate> update = extractResponseUpdate(sent);
+			if (update.isEmpty() || !update.get().csrfToken().isPresent()
+					|| update.get().csrfToken().equals(current.getCsrfToken())) {
+				return Optional.empty();
+			}
+			return Optional.of(merged(current, update.get()));
+		} catch (Exception e) {
+			return Optional.empty();
+		}
+	}
+
+	@Override
+	public List<String> refreshPaths() {
+		synchronized (knownRefreshPaths) {
+			return List.copyOf(knownRefreshPaths);
+		}
+	}
+
+	@Override
+	public void noteRefreshCapture(AuthMaterial material) {
+		if (material == null) {
+			return;
+		}
+		material.getTokenRefreshPath().ifPresent(knownRefreshPaths::add);
+		material.getCsrfRefreshPath().ifPresent(knownRefreshPaths::add);
+	}
+
+	private static boolean authChanged(ResponseAuthUpdate update, AuthMaterial current) {
+		return update.authToken() != null && !update.authToken().value().equals(current.getAuthToken());
+	}
+
+	private static boolean csrfChanged(ResponseAuthUpdate update, AuthMaterial current) {
+		return slotChanged(update.csrfHeader(), current.getCsrfHeaderToken())
+				|| slotChanged(update.csrfCookie(), current.getCsrfCookieToken());
+	}
+
+	private static boolean slotChanged(LocatedToken issued, Optional<LocatedToken> current) {
+		return issued != null && (current.isEmpty() || !issued.value().equals(current.get().value()));
+	}
+
+	private AuthMaterial merged(AuthMaterial current, ResponseAuthUpdate update) {
+		return new AuthMaterial(current.getUsername(),
+				update.authToken() == null ? current.getAuthLocatedToken() : update.authToken(),
+				update.refreshToken() == null ? current.getRefreshLocatedToken().orElse(null) : update.refreshToken(),
+				update.csrfHeader() == null ? current.getCsrfHeaderToken().orElse(null) : update.csrfHeader(),
+				update.csrfCookie() == null ? current.getCsrfCookieToken().orElse(null) : update.csrfCookie(), null);
 	}
 
 	private static String responseSourcePath(HttpRequest request) {

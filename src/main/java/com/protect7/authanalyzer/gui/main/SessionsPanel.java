@@ -20,6 +20,7 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
+import java.util.function.Function;
 import javax.swing.DefaultComboBoxModel;
 import javax.swing.JButton;
 import javax.swing.JComboBox;
@@ -43,12 +44,14 @@ import javax.swing.table.DefaultTableModel;
 
 import burp.AuthAnalyzerExtension;
 import burp.api.montoya.core.ToolType;
+import burp.api.montoya.http.message.HttpRequestResponse;
 import burp.api.montoya.http.message.requests.HttpRequest;
 import burp.api.montoya.http.message.responses.HttpResponse;
 import burp.api.montoya.ui.editor.EditorOptions;
 import burp.api.montoya.ui.editor.HttpRequestEditor;
 import burp.api.montoya.ui.editor.HttpResponseEditor;
 import com.protect7.authanalyzer.auth.AffectedToolSettings;
+import com.protect7.authanalyzer.auth.AuthMaterialConfig;
 import com.protect7.authanalyzer.auth.ExchangeHistory;
 import com.protect7.authanalyzer.auth.ExchangeRecord;
 import com.protect7.authanalyzer.auth.RefreshSendContext;
@@ -668,7 +671,13 @@ public class SessionsPanel extends JPanel implements ThemeAware {
 	private void installJwtProvider() {
 		String storedClaim = Setting.getValueAsString(Setting.Item.USERNAME_CLAIM);
 		String claim = storedClaim == null ? "" : storedClaim.trim();
-		JwtAuthFlowProvider provider = claim.isEmpty() ? new JwtAuthFlowProvider() : new JwtAuthFlowProvider(claim);
+		AuthMaterialConfig jwtConfig = claim.isEmpty()
+				? AuthMaterialConfig.defaults()
+				: AuthMaterialConfig.defaults().withUsernameClaim(claim);
+		Function<HttpRequest, HttpRequestResponse> jwtSender = AuthAnalyzerExtension.api == null
+				? null
+				: request -> AuthAnalyzerExtension.api.http().sendRequest(request);
+		JwtAuthFlowProvider provider = new JwtAuthFlowProvider(jwtConfig, jwtSender);
 		provider.setDiscoveryListener(discovered -> {
 			Setting.setValue(Setting.Item.USERNAME_CLAIM, discovered);
 			if (claimField != null) {

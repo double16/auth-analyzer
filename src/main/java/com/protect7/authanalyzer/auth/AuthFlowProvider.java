@@ -44,8 +44,8 @@ public interface AuthFlowProvider {
 	}
 
 	/**
-	 * Whether this flow can refresh auth/CSRF material (Jython flows; JWT does
-	 * not).
+	 * Whether this flow can refresh auth/CSRF material (Jython flows, and JWT flows
+	 * with a sender and a captured refresh request).
 	 */
 	default boolean supportsRefresh() {
 		return false;
@@ -83,6 +83,15 @@ public interface AuthFlowProvider {
 	 */
 	default List<String> refreshPaths() {
 		return List.of();
+	}
+
+	/**
+	 * Notified with material whose refresh captures (path and request template) may
+	 * have just been discovered, so flows that learn their refresh endpoints from
+	 * traffic (rather than from configuration) can exclude them from rewriting and
+	 * retrying.
+	 */
+	default void noteRefreshCapture(AuthMaterial material) {
 	}
 
 	/**

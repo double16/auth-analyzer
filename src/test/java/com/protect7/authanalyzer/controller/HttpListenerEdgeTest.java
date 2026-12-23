@@ -16,6 +16,7 @@ import burp.api.montoya.http.message.requests.HttpRequest;
 import burp.api.montoya.http.message.responses.HttpResponse;
 import burp.api.montoya.proxy.MessageToBeSentAction;
 import burp.api.montoya.proxy.http.InterceptedRequest;
+import com.protect7.authanalyzer.auth.AffectedToolSettings;
 import com.protect7.authanalyzer.auth.AuthFlowProvider;
 import com.protect7.authanalyzer.auth.AuthMaterial;
 import com.protect7.authanalyzer.auth.AuthMaterialConfig;
@@ -65,6 +66,8 @@ public class HttpListenerEdgeTest extends AbstractTest {
 		config.getRequestFilterList().clear();
 		config.setTableModel(null);
 		registry.clear();
+		AffectedToolSettings.setEnabled(ToolType.PROXY, false);
+		AffectedToolSettings.setEnabled(ToolType.REPEATER, true);
 	}
 
 	private static ToolSource toolSource(ToolType type) {
@@ -125,9 +128,19 @@ public class HttpListenerEdgeTest extends AbstractTest {
 
 	@Test
 	public void requestToBeSentFromProxyIsNotRewrittenWhenProxyDisabled() {
+		// Seed material that would rewrite a matching request, so the gate (not
+		// the absence of material) is what keeps the proxy request untouched.
+		AffectedToolSettings.setEnabled(ToolType.PROXY, false);
+		AuthMaterial alice = new AuthMaterial("alice", LocatedToken.header("Authorization", "fresh", true),
+				LocatedToken.cookie("refreshToken", "r1"), null, null, null);
+		registry.updateMaterial(alice);
 		HttpRequestToBeSent request = delegating(HttpRequestToBeSent.class,
-				rawRequest("GET /x HTTP/1.1", "Cookie: refreshToken=abc"), toolSource(ToolType.PROXY));
-		assertSame(request, listener.handleHttpRequestToBeSent(request).request());
+				rawRequest("GET /x HTTP/1.1", "Authorization: Bearer stale\r\nCookie: refreshToken=r1"),
+				toolSource(ToolType.PROXY));
+		HttpRequest result = listener.handleHttpRequestToBeSent(request).request();
+		assertSame(request, result);
+		assertEquals("Bearer stale", result.headerValue("Authorization"));
+		assertEquals("refreshToken=r1", result.headerValue("Cookie"));
 	}
 
 	@Test
@@ -178,6 +191,109 @@ public class HttpListenerEdgeTest extends AbstractTest {
 				});
 		assertEquals(200, listener.handleHttpResponseReceived(wrapped).response().statusCode());
 		assertTrue(registry.getSessions().isEmpty());
+	}
+
+	private static AuthFlowProvider refreshableProvider(AuthMaterial old) {
+		return new AuthFlowProvider() {
+			@Override
+			public String name() {
+				return "stub";
+			}
+
+			@Override
+			public AuthMaterialConfig config() {
+				return AuthMaterialConfig.defaults();
+			}
+
+			@Override
+			public List<String> csrfNameFragments() {
+				return List.of("CSRF");
+			}
+
+			@Override
+			public Optional<AuthMaterial> extractSession(HttpRequestResponse message) {
+				return Optional.of(old);
+			}
+
+			@Override
+			public Optional<String> requestRefreshTokenValue(HttpRequestResponse message) {
+				return Optional.of("old-refresh");
+			}
+
+			@Override
+			public boolean supportsRefresh() {
+				return true;
+			}
+
+			@Override
+			public boolean isUnauthorized(HttpRequestResponse message) {
+				return true;
+			}
+
+			@Override
+			public Optional<AuthMaterial> refreshAuthToken(HttpRequestResponse failed, AuthMaterial current) {
+				return Optional.of(new AuthMaterial("alice", LocatedToken.header("Authorization", "new-auth", true),
+						LocatedToken.cookie("refreshToken", "new-refresh"), null, null, null));
+			}
+
+			@Override
+			public Optional<AuthMaterial> refreshCsrfToken(HttpRequestResponse failed, AuthMaterial current) {
+				return Optional.empty();
+			}
+		};
+	}
+
+	private static HttpResponseReceived unauthorizedResponse(HttpRequest request, ToolType toolType) {
+		return (HttpResponseReceived) Proxy.newProxyInstance(HttpListenerEdgeTest.class.getClassLoader(),
+				new Class<?>[]{HttpResponseReceived.class}, (proxy, method, args) -> {
+					if (method.getName().equals("initiatingRequest")) {
+						return request;
+					}
+					if (method.getName().equals("toolSource")) {
+						return toolSource(toolType);
+					}
+					if (method.getName().equals("annotations")) {
+						return null;
+					}
+					HttpResponse delegate = HttpResponse.httpResponse("HTTP/1.1 401 Unauthorized\r\n\r\n");
+					try {
+						return delegate.getClass().getMethod(method.getName(), method.getParameterTypes())
+								.invoke(delegate, args);
+					} catch (java.lang.reflect.InvocationTargetException e) {
+						throw e.getCause();
+					}
+				});
+	}
+
+	@Test
+	public void proxyUnauthorizedResponseIsNotRefreshedWhenProxyDisabled() {
+		AffectedToolSettings.setEnabled(ToolType.PROXY, false);
+		AuthMaterial old = new AuthMaterial("alice", LocatedToken.header("Authorization", "old-auth", true),
+				LocatedToken.cookie("refreshToken", "old-refresh"), null, null, null);
+		registry.updateMaterial(old);
+		registry.setProvider(refreshableProvider(old));
+		HttpRequest request = rawRequest("GET /protected HTTP/1.1",
+				"Authorization: Bearer old-auth\r\nCookie: refreshToken=old-refresh");
+		api.sendRequestResponses.add(queuedResponse(request));
+		HttpResponseReceived response = unauthorizedResponse(request, ToolType.PROXY);
+		assertEquals(401, listener.handleHttpResponseReceived(response).response().statusCode());
+		assertEquals(1, api.sendRequestResponses.size());
+		assertEquals("old-auth", registry.get("alice").get().getAuthToken());
+	}
+
+	@Test
+	public void proxyUnauthorizedResponseIsRefreshedAndRetriedWhenProxyEnabled() {
+		AffectedToolSettings.setEnabled(ToolType.PROXY, true);
+		AuthMaterial old = new AuthMaterial("alice", LocatedToken.header("Authorization", "old-auth", true),
+				LocatedToken.cookie("refreshToken", "old-refresh"), null, null, null);
+		registry.updateMaterial(old);
+		registry.setProvider(refreshableProvider(old));
+		HttpRequest request = rawRequest("GET /protected HTTP/1.1",
+				"Authorization: Bearer old-auth\r\nCookie: refreshToken=old-refresh");
+		api.sendRequestResponses.add(queuedResponse(request));
+		HttpResponseReceived response = unauthorizedResponse(request, ToolType.PROXY);
+		assertEquals(200, listener.handleHttpResponseReceived(response).response().statusCode());
+		assertTrue(api.sendRequestResponses.isEmpty());
 	}
 
 	@Test
@@ -333,4 +449,13 @@ public class HttpListenerEdgeTest extends AbstractTest {
 			config.setRunning(false);
 		}
 	}
+	@Test
+	public void proxyRequestToBeSentForwardsSameRequestWhenStopped() {
+		config.setRunning(false);
+		InterceptedRequest request = delegating(InterceptedRequest.class, rawRequest("GET /x HTTP/1.1", ""), null);
+		var action = listener.handleRequestToBeSent(request);
+		assertEquals(MessageToBeSentAction.CONTINUE, action.action());
+		assertSame(request, action.request());
+	}
+
 }

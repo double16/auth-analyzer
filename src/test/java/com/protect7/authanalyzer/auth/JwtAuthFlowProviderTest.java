@@ -505,4 +505,177 @@ public class JwtAuthFlowProviderTest extends AbstractTest {
 				HttpRequestResponse.httpRequestResponse(null, HttpResponse.httpResponse("HTTP/1.1 200 OK\r\n\r\n{}")))
 				.isPresent());
 	}
+	@Test
+	public void supportsRefreshOnlyWithSender() {
+		assertFalse(new JwtAuthFlowProvider().supportsRefresh());
+		assertTrue(new JwtAuthFlowProvider(AuthMaterialConfig.defaults(), request -> null).supportsRefresh());
+		assertTrue(new JwtAuthFlowProvider().refreshPaths().isEmpty());
+	}
+
+	@Test
+	public void refreshAuthTokenReplaysCapturedTemplateWithCurrentRefreshToken() {
+		String oldAuth = jwt("{\"username\":\"alice\"}");
+		String newAuth = jwt("{\"username\":\"alice\",\"exp\":9999999999}");
+		String currentRefresh = jwt("{\"typ\":\"refresh\",\"id\":\"current\"}");
+		String newRefresh = jwt("{\"typ\":\"refresh\",\"id\":\"new\"}");
+		HttpRequest template = HttpRequest.httpRequest(HttpService.httpService(HOST, 443, true),
+				"POST /api/auth/refresh HTTP/1.1\r\nHost: " + HOST + "\r\nCookie: refreshToken=stale-template\r\n\r\n");
+		AuthMaterial current = new AuthMaterial("alice", LocatedToken.header("Authorization", oldAuth, true),
+				LocatedToken.cookie("refreshToken", currentRefresh), null, null, null, "/api/auth/refresh", template,
+				null, null);
+		java.util.List<HttpRequest> sent = new java.util.ArrayList<>();
+		JwtAuthFlowProvider provider = new JwtAuthFlowProvider(AuthMaterialConfig.defaults(), request -> {
+			sent.add(request);
+			return HttpRequestResponse.httpRequestResponse(request,
+					HttpResponse.httpResponse(
+							"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nSet-Cookie: refreshToken="
+									+ newRefresh + "; Path=/\r\n\r\n{\"token\":\"" + newAuth + "\"}"));
+		});
+		var refreshed = provider.refreshAuthToken(message("Authorization: Bearer " + oldAuth), current);
+		assertTrue(refreshed.isPresent());
+		assertEquals(newAuth, refreshed.get().getAuthToken());
+		assertEquals(newRefresh, refreshed.get().getRefreshToken().orElse(null));
+		assertEquals(1, sent.size());
+		assertEquals("/api/auth/refresh", sent.get(0).pathWithoutQuery());
+		assertTrue(sent.get(0).headerValue("Cookie").contains("refreshToken=" + currentRefresh));
+		assertFalse(sent.get(0).headerValue("Cookie").contains("stale-template"));
+	}
+
+	@Test
+	public void refreshAuthTokenEmptyWithoutSenderOrCapture() {
+		String auth = jwt("{\"username\":\"alice\"}");
+		AuthMaterial current = new AuthMaterial("alice", LocatedToken.header("Authorization", auth, true),
+				LocatedToken.cookie("refreshToken", "r1"), null, null, null);
+		assertFalse(new JwtAuthFlowProvider().refreshAuthToken(message("Authorization: Bearer " + auth), current)
+				.isPresent());
+		AtomicInteger sends = new AtomicInteger();
+		JwtAuthFlowProvider provider = new JwtAuthFlowProvider(AuthMaterialConfig.defaults(), request -> {
+			sends.incrementAndGet();
+			return null;
+		});
+		assertFalse(provider.refreshAuthToken(message("Authorization: Bearer " + auth), current).isPresent());
+		assertFalse(provider.refreshAuthToken(null, current).isPresent());
+		assertFalse(provider.refreshAuthToken(message("Authorization: Bearer " + auth), null).isPresent());
+		assertEquals(0, sends.get());
+	}
+
+	@Test
+	public void refreshAuthTokenEmptyWhenResponseIssuesSameAuth() {
+		String auth = jwt("{\"username\":\"alice\"}");
+		HttpRequest template = HttpRequest.httpRequest(HttpService.httpService(HOST, 443, true),
+				"POST /refresh HTTP/1.1\r\nHost: " + HOST + "\r\nCookie: refreshToken=r1\r\n\r\n");
+		AuthMaterial current = new AuthMaterial("alice", LocatedToken.header("Authorization", auth, true),
+				LocatedToken.cookie("refreshToken", "r1"), null, null, null, "/refresh", template, null, null);
+		JwtAuthFlowProvider provider = new JwtAuthFlowProvider(AuthMaterialConfig.defaults(),
+				request -> HttpRequestResponse.httpRequestResponse(request, HttpResponse.httpResponse(
+						"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n{\"token\":\"" + auth + "\"}")));
+		assertFalse(provider.refreshAuthToken(message("Authorization: Bearer " + auth), current).isPresent());
+	}
+
+	@Test
+	public void refreshAuthTokenAcceptsCsrfOnlyUpdateWithSameAuth() {
+		String auth = jwt("{\"username\":\"alice\"}");
+		HttpRequest template = HttpRequest.httpRequest(HttpService.httpService(HOST, 443, true),
+				"POST /refresh HTTP/1.1\r\nHost: " + HOST + "\r\nCookie: refreshToken=r1\r\n\r\n");
+		AuthMaterial current = new AuthMaterial("alice", LocatedToken.header("Authorization", auth, true),
+				LocatedToken.cookie("refreshToken", "r1"), LocatedToken.header("X-CSRF-Token", "old-csrf", false), null,
+				null, "/refresh", template, null, null);
+		JwtAuthFlowProvider provider = new JwtAuthFlowProvider(AuthMaterialConfig.defaults(),
+				request -> HttpRequestResponse.httpRequestResponse(request,
+						HttpResponse.httpResponse("HTTP/1.1 200 OK\r\nX-CSRF-Token: new-csrf\r\n\r\n{}")));
+		var refreshed = provider.refreshAuthToken(message("Authorization: Bearer " + auth), current);
+		assertTrue(refreshed.isPresent());
+		assertEquals(auth, refreshed.get().getAuthToken());
+		assertEquals("new-csrf", refreshed.get().getCsrfToken().orElse(null));
+		assertEquals("r1", refreshed.get().getRefreshToken().orElse(null));
+	}
+
+	@Test
+	public void refreshAuthTokenAcceptsCsrfCookieOnlyUpdate() {
+		String auth = jwt("{\"username\":\"alice\"}");
+		HttpRequest template = HttpRequest.httpRequest(HttpService.httpService(HOST, 443, true),
+				"POST /refresh HTTP/1.1\r\nHost: " + HOST + "\r\nCookie: refreshToken=r1\r\n\r\n");
+		AuthMaterial current = new AuthMaterial("alice", LocatedToken.header("Authorization", auth, true),
+				LocatedToken.cookie("refreshToken", "r1"), null, null, null, "/refresh", template, null, null);
+		JwtAuthFlowProvider provider = new JwtAuthFlowProvider(AuthMaterialConfig.defaults(),
+				request -> HttpRequestResponse.httpRequestResponse(request, HttpResponse
+						.httpResponse("HTTP/1.1 200 OK\r\nSet-Cookie: csrfToken=new-csrf; Path=/\r\n\r\n{}")));
+		var refreshed = provider.refreshAuthToken(message("Authorization: Bearer " + auth), current);
+		assertTrue(refreshed.isPresent());
+		assertEquals(auth, refreshed.get().getAuthToken());
+		assertEquals("new-csrf", refreshed.get().getCsrfCookieToken().map(LocatedToken::value).orElse(null));
+	}
+
+	@Test
+	public void refreshAuthTokenAppliesNewAuthAndCsrfTogether() {
+		String oldAuth = jwt("{\"username\":\"alice\"}");
+		String newAuth = jwt("{\"username\":\"alice\",\"exp\":9999999999}");
+		HttpRequest template = HttpRequest.httpRequest(HttpService.httpService(HOST, 443, true),
+				"POST /refresh HTTP/1.1\r\nHost: " + HOST + "\r\nCookie: refreshToken=r1\r\n\r\n");
+		AuthMaterial current = new AuthMaterial("alice", LocatedToken.header("Authorization", oldAuth, true),
+				LocatedToken.cookie("refreshToken", "r1"), LocatedToken.header("X-CSRF-Token", "old-csrf", false), null,
+				null, "/refresh", template, null, null);
+		JwtAuthFlowProvider provider = new JwtAuthFlowProvider(AuthMaterialConfig.defaults(),
+				request -> HttpRequestResponse.httpRequestResponse(request,
+						HttpResponse.httpResponse("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n"
+								+ "X-CSRF-Token: new-csrf\r\n\r\n{\"token\":\"" + newAuth + "\"}")));
+		var refreshed = provider.refreshAuthToken(message("Authorization: Bearer " + oldAuth), current);
+		assertTrue(refreshed.isPresent());
+		assertEquals(newAuth, refreshed.get().getAuthToken());
+		assertEquals("new-csrf", refreshed.get().getCsrfToken().orElse(null));
+	}
+
+	@Test
+	public void refreshAuthTokenEmptyWhenSameAuthAndSameCsrf() {
+		String auth = jwt("{\"username\":\"alice\"}");
+		HttpRequest template = HttpRequest.httpRequest(HttpService.httpService(HOST, 443, true),
+				"POST /refresh HTTP/1.1\r\nHost: " + HOST + "\r\nCookie: refreshToken=r1\r\n\r\n");
+		AuthMaterial current = new AuthMaterial("alice", LocatedToken.header("Authorization", auth, true),
+				LocatedToken.cookie("refreshToken", "r1"), LocatedToken.header("X-CSRF-Token", "old-csrf", false), null,
+				null, "/refresh", template, null, null);
+		JwtAuthFlowProvider provider = new JwtAuthFlowProvider(AuthMaterialConfig.defaults(),
+				request -> HttpRequestResponse.httpRequestResponse(request,
+						HttpResponse.httpResponse("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n"
+								+ "X-CSRF-Token: old-csrf\r\n\r\n{\"token\":\"" + auth + "\"}")));
+		assertFalse(provider.refreshAuthToken(message("Authorization: Bearer " + auth), current).isPresent());
+	}
+
+	@Test
+	public void refreshCsrfTokenUsesCapturedCsrfTemplate() {
+		String auth = jwt("{\"username\":\"alice\"}");
+		HttpRequest template = HttpRequest.httpRequest(HttpService.httpService(HOST, 443, true),
+				"POST /csrf HTTP/1.1\r\nHost: " + HOST + "\r\nX-CSRF-Token: stale-csrf\r\n\r\n");
+		AuthMaterial current = new AuthMaterial("alice", LocatedToken.header("Authorization", auth, true),
+				LocatedToken.cookie("refreshToken", "r1"), LocatedToken.header("X-CSRF-Token", "old-csrf", false), null,
+				null, null, null, "/csrf", template, null);
+		JwtAuthFlowProvider provider = new JwtAuthFlowProvider(AuthMaterialConfig.defaults(),
+				request -> HttpRequestResponse.httpRequestResponse(request,
+						HttpResponse.httpResponse("HTTP/1.1 200 OK\r\nX-CSRF-Token: new-csrf\r\n\r\n{}")));
+		var refreshed = provider.refreshCsrfToken(message("Authorization: Bearer " + auth), current);
+		assertTrue(refreshed.isPresent());
+		assertEquals("new-csrf", refreshed.get().getCsrfToken().orElse(null));
+		assertEquals(auth, refreshed.get().getAuthToken());
+		assertEquals("r1", refreshed.get().getRefreshToken().orElse(null));
+	}
+
+	@Test
+	public void refreshCsrfTokenEmptyWithoutCapture() {
+		String auth = jwt("{\"username\":\"alice\"}");
+		AuthMaterial current = new AuthMaterial("alice", LocatedToken.header("Authorization", auth, true), null,
+				LocatedToken.header("X-CSRF-Token", "old-csrf", false), null, null);
+		JwtAuthFlowProvider provider = new JwtAuthFlowProvider(AuthMaterialConfig.defaults(), request -> null);
+		assertFalse(provider.refreshCsrfToken(message("Authorization: Bearer " + auth), current).isPresent());
+	}
+
+	@Test
+	public void noteRefreshCaptureExposesTokenAndCsrfPaths() {
+		JwtAuthFlowProvider provider = new JwtAuthFlowProvider();
+		provider.noteRefreshCapture(null);
+		assertTrue(provider.refreshPaths().isEmpty());
+		provider.noteRefreshCapture(
+				new AuthMaterial("alice", LocatedToken.header("Authorization", jwt("{\"username\":\"alice\"}"), true),
+						null, null, null, null, "/api/auth/refresh", null, "/api/auth/csrf", null));
+		assertEquals(List.of("/api/auth/refresh", "/api/auth/csrf"), provider.refreshPaths());
+	}
+
 }
