@@ -464,7 +464,7 @@ public class SessionRegistryTest extends AbstractTest {
 	}
 
 	@Test
-	public void csrfDisappearanceClearsCsrfRefreshCapture() {
+	public void csrfAbsenceRetainsCsrfAndRefreshCapture() {
 		String token = jwt("{\"username\":\"alice\"}");
 		registry.processMessage(buildMessage(token, "csrf-1", "/login"));
 		registry.processMessage(buildMessageWithResponseCsrfHeader(token, "csrf-2", "/csrf-refresh"));
@@ -472,9 +472,81 @@ public class SessionRegistryTest extends AbstractTest {
 
 		AuthMaterial material = registry.get("alice").orElse(null);
 		assertTrue(material != null);
+		assertEquals("csrf-2", material.getCsrfHeaderToken().map(LocatedToken::value).orElse(null));
+		assertEquals("/csrf-refresh", material.getCsrfRefreshPath().orElse(null));
+		assertTrue(material.getCsrfRefreshRequest().isPresent());
+	}
+
+	@Test
+	public void csrfAbsenceDoesNotNotifyWhenMaterialUnchanged() {
+		AtomicInteger notifications = new AtomicInteger(0);
+		registry.addListener(notifications::incrementAndGet);
+
+		String token = jwt("{\"username\":\"alice\"}");
+		registry.processMessage(buildMessage(token, "csrf-1"));
+		registry.processMessage(buildMessage(token, null, "/no-csrf"));
+
+		assertEquals(1, notifications.get());
+		assertEquals("csrf-1", registry.get("alice").get().getCsrfToken().orElse(null));
+	}
+
+	@Test
+	public void absentCsrfSlotsAreRetainedIndependently() {
+		String token = jwt("{\"username\":\"alice\"}");
+		registry.processMessage(buildMessageWithResponse("GET /protected HTTP/1.1",
+				"Authorization: Bearer " + token + "\r\nX-CSRF-Token: csrf-1\r\nCookie: csrfToken=cookie-1",
+				"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n{}"));
+
+		// Header present, cookie absent: header replaces, cookie retained.
+		registry.processMessage(buildMessage(token, "csrf-2", "/header-only"));
+		AuthMaterial afterHeaderOnly = registry.get("alice").get();
+		assertEquals("csrf-2", afterHeaderOnly.getCsrfHeaderToken().map(LocatedToken::value).orElse(null));
+		assertEquals("cookie-1", afterHeaderOnly.getCsrfCookieToken().map(LocatedToken::value).orElse(null));
+
+		// Cookie present, header absent: cookie replaces, header retained.
+		registry.processMessage(buildMessageWithResponse("GET /protected HTTP/1.1",
+				"Authorization: Bearer " + token + "\r\nCookie: csrfToken=cookie-2",
+				"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n{}"));
+		AuthMaterial afterCookieOnly = registry.get("alice").get();
+		assertEquals("csrf-2", afterCookieOnly.getCsrfHeaderToken().map(LocatedToken::value).orElse(null));
+		assertEquals("cookie-2", afterCookieOnly.getCsrfCookieToken().map(LocatedToken::value).orElse(null));
+	}
+
+	@Test
+	public void presentCsrfHeaderUnderDifferentNameReplacesStoredHeader() {
+		String token = jwt("{\"username\":\"alice\"}");
+		registry.processMessage(buildMessage(token, "csrf-1"));
+		registry.processMessage(buildMessageWithResponse("GET /protected HTTP/1.1",
+				"Authorization: Bearer " + token + "\r\nX-XSRF-Token: csrf-2",
+				"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n{}"));
+
+		LocatedToken header = registry.get("alice").get().getCsrfHeaderToken().orElse(null);
+		assertTrue(header != null);
+		assertEquals("X-XSRF-Token", header.name());
+		assertEquals("csrf-2", header.value());
+	}
+
+	@Test
+	public void authTokenChangeWithCsrfAbsentRetainsCsrf() {
+		String token1 = jwt("{\"username\":\"alice\"}");
+		String token2 = jwt("{\"username\":\"alice\",\"x\":2}");
+		registry.processMessage(buildMessage(token1, "csrf-1"));
+		registry.processMessage(buildMessage(token2, null, "/no-csrf"));
+
+		AuthMaterial material = registry.get("alice").get();
+		assertEquals(token2, material.getAuthToken());
+		assertEquals("csrf-1", material.getCsrfToken().orElse(null));
+	}
+
+	@Test
+	public void firstSightingWithoutCsrfStoresNoCsrf() {
+		String token = jwt("{\"username\":\"alice\"}");
+		registry.processMessage(buildMessage(token, null, "/no-csrf"));
+
+		AuthMaterial material = registry.get("alice").get();
 		assertFalse(material.getCsrfToken().isPresent());
-		assertFalse(material.getCsrfRefreshPath().isPresent());
-		assertFalse(material.getCsrfRefreshRequest().isPresent());
+		assertFalse(material.getCsrfHeaderToken().isPresent());
+		assertFalse(material.getCsrfCookieToken().isPresent());
 	}
 
 	@Test

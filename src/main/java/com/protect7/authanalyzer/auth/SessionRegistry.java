@@ -205,7 +205,10 @@ public class SessionRegistry {
 	 * or CSRF refresh is counted only when a response issues a value different from
 	 * the previously stored one; request-carried values and first sightings do not
 	 * count, except an initial token exchange that presents a refresh token and
-	 * gets the (first) auth token from the response.
+	 * gets the (first) auth token from the response. Not every request carries a
+	 * CSRF token, so an absent CSRF header or cookie in a later request retains the
+	 * last-seen value for that slot; only a present value (request-carried or
+	 * response-issued) replaces it.
 	 */
 	public void processMessage(HttpRequestResponse message) {
 		if (message == null) {
@@ -244,6 +247,19 @@ public class SessionRegistry {
 		String hostKey = hostKey(message);
 
 		ResponseAuthUpdate responseUpdate = provider.extractResponseUpdate(message).orElse(null);
+		// A CSRF token re-issued by a response (or held pending) is fresh
+		// material: absent slots are not retained, so the issued value wins
+		// over a retained one. Only a plain request that carries no CSRF at
+		// all retains the last-seen header/cookie values.
+		boolean csrfIssued = pendingFilledCsrf || (responseUpdate != null && responseUpdate.csrfToken().isPresent());
+		if (existing != null && !csrfIssued
+				&& (fresh.getCsrfHeaderToken().isEmpty() || fresh.getCsrfCookieToken().isEmpty())) {
+			LocatedToken csrfHeader = fresh.getCsrfHeaderToken().orElse(existing.getCsrfHeaderToken().orElse(null));
+			LocatedToken csrfCookie = fresh.getCsrfCookieToken().orElse(existing.getCsrfCookieToken().orElse(null));
+			fresh = new AuthMaterial(fresh.getUsername(), fresh.getAuthLocatedToken(),
+					fresh.getRefreshLocatedToken().orElse(null), csrfHeader, csrfCookie, null);
+		}
+
 		Optional<String> issuedAuth = responseUpdate == null ? Optional.empty() : responseUpdate.authTokenValue();
 		boolean initialRefresh = existing == null && issuedAuth.isPresent() && requestRefresh.isPresent()
 				&& issuedAuth.equals(Optional.of(fresh.getAuthToken()));
@@ -278,7 +294,7 @@ public class SessionRegistry {
 			csrfRefreshPath = existing == null ? null : existing.getCsrfRefreshPath().orElse(null);
 			csrfRefreshRequest = existing == null ? null : existing.getCsrfRefreshRequest().orElse(null);
 		} else {
-			// the CSRF token disappeared: nothing to show anymore
+			// no CSRF token has been seen yet: nothing to show
 			csrfRefreshPath = null;
 			csrfRefreshRequest = null;
 		}
