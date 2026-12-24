@@ -1,4 +1,5 @@
 ## Features
+- Add a context menu to the Analyzer request/response panes to send the current editor contents to Intruder, Repeater, Comparer, Decoder and Organizer.
 - Add an optional proactive JWT refresh (Settings tab, unchecked by default): when enabled, keep-session tools and analyzer replays refresh an expired or nearly-expired JWT (within 60 seconds) via the configured refresh endpoint before sending, avoiding an unauthorized response.
 - Support all known JWT formats in the JWT auth flow (unsecured, JWS JSON serializations, and encrypted JWE tokens, in addition to signed compact JWTs), with expiry detection for decodable forms.
 - Add additional per-session tokens (headers/cookies, e.g. secondary JWTs) captured when a response re-issues primary auth/refresh/CSRF material, updated on refresh, replayed on retry, and shown/persisted alongside the primary auth, refresh, and CSRF tokens.

@@ -12,7 +12,12 @@ import javax.swing.JTabbedPane;
 
 import com.protect7.authanalyzer.entities.Session;
 import com.protect7.authanalyzer.auth.SessionRegistry;
+import com.protect7.authanalyzer.gui.util.SendToToolsMenu;
 import com.protect7.authanalyzer.util.CurrentConfig;
+import burp.AuthAnalyzerExtension;
+import burp.api.montoya.http.HttpService;
+import burp.api.montoya.http.message.HttpRequestResponse;
+import burp.api.montoya.http.message.requests.HttpRequest;
 import burp.api.montoya.ui.editor.RawEditor;
 
 public class RequestResponsePanel extends JTabbedPane {
@@ -165,16 +170,26 @@ public class RequestResponsePanel extends JTabbedPane {
 	}
 
 	public void setRequestMessage(String sessionName, Component component, RawEditor messageEditor) {
+		setRequestMessage(sessionName, component, messageEditor, null);
+	}
+
+	public void setRequestMessage(String sessionName, Component component, RawEditor messageEditor,
+			HttpRequestResponse requestResponse) {
 		SessionTabbedPane sessionTabbedPane = ensureSessionPane(sessionName);
 		if (sessionTabbedPane != null) {
-			sessionTabbedPane.setRequestMessage(component, messageEditor);
+			sessionTabbedPane.setRequestMessage(component, messageEditor, requestResponse);
 		}
 	}
 
 	public void setResponseMessage(String sessionName, Component component, RawEditor messageEditor) {
+		setResponseMessage(sessionName, component, messageEditor, null);
+	}
+
+	public void setResponseMessage(String sessionName, Component component, RawEditor messageEditor,
+			HttpRequestResponse requestResponse) {
 		SessionTabbedPane sessionTabbedPane = ensureSessionPane(sessionName);
 		if (sessionTabbedPane != null) {
-			sessionTabbedPane.setResponseMessage(component, messageEditor);
+			sessionTabbedPane.setResponseMessage(component, messageEditor, requestResponse);
 		}
 	}
 
@@ -222,6 +237,7 @@ public class RequestResponsePanel extends JTabbedPane {
 		private final String TITLE_RESPONSE = "Response";
 		private RawEditor requestMessageEditor = null;
 		private RawEditor responseMessageEditor = null;
+		private HttpService service = null;
 
 		public SessionTabbedPane(String name) {
 			add(TITLE_REQUEST, new JPanel());
@@ -233,13 +249,60 @@ public class RequestResponsePanel extends JTabbedPane {
 		}
 
 		public void setRequestMessage(Component component, RawEditor messageEditor) {
+			setRequestMessage(component, messageEditor, null);
+		}
+
+		public void setRequestMessage(Component component, RawEditor messageEditor,
+				HttpRequestResponse requestResponse) {
 			requestMessageEditor = messageEditor;
+			rememberService(requestResponse);
 			setComponentAt(0, component);
+			if (messageEditor != null) {
+				SendToToolsMenu.attach(component,
+						() -> requestMessageEditor == null
+								? null
+								: new SendToToolsMenu(AuthAnalyzerExtension.api).buildMenu(
+										SendToToolsMenu.MessageKind.REQUEST, requestMessageEditor.getContents(),
+										service, null));
+			}
 		}
 
 		public void setResponseMessage(Component component, RawEditor messageEditor) {
+			setResponseMessage(component, messageEditor, null);
+		}
+
+		public void setResponseMessage(Component component, RawEditor messageEditor,
+				HttpRequestResponse requestResponse) {
 			responseMessageEditor = messageEditor;
+			rememberService(requestResponse);
 			setComponentAt(1, component);
+			if (messageEditor != null) {
+				SendToToolsMenu.attach(component,
+						() -> responseMessageEditor == null
+								? null
+								: new SendToToolsMenu(AuthAnalyzerExtension.api).buildMenu(
+										SendToToolsMenu.MessageKind.RESPONSE, responseMessageEditor.getContents(),
+										service, currentRequest()));
+			}
+		}
+
+		private void rememberService(HttpRequestResponse requestResponse) {
+			if (requestResponse != null && requestResponse.request() != null) {
+				service = requestResponse.request().httpService();
+			}
+		}
+
+		private HttpRequest currentRequest() {
+			if (requestMessageEditor == null) {
+				return null;
+			}
+			try {
+				return service != null
+						? HttpRequest.httpRequest(service, requestMessageEditor.getContents())
+						: HttpRequest.httpRequest(requestMessageEditor.getContents());
+			} catch (RuntimeException e) {
+				return null;
+			}
 		}
 
 		public String getCurrentMessageString() {
