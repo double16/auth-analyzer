@@ -120,7 +120,11 @@ public class Setting {
 																														"REPEATER",
 																														Type.ARRAY,
 																														"Tools the session keeper rewrites / refresh-retries for",
-																														null);
+																														null), PROACTIVE_JWT_REFRESH(
+																																"false",
+																																Type.BOOLEAN,
+																																"Refresh JWT auth token before it expires (within 60 seconds) for keep-session tools and analyzer replays",
+																																null);
 
 		private final String defaultValue;
 		private final Type type;

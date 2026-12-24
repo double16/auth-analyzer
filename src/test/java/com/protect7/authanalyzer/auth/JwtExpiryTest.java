@@ -7,6 +7,7 @@ import static org.junit.Assert.assertTrue;
 import org.junit.Test;
 
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Base64;
 
@@ -134,5 +135,39 @@ public class JwtExpiryTest {
 		// Payload chosen so the padded encoding differs from the unpadded one.
 		String token = b64url("{\"alg\":\"HS256\"}") + "." + b64url("{\"exp\":1}") + "." + b64url("sig");
 		assertTrue(JwtExpiry.isExpired(token, NOW));
+	}
+
+	@Test
+	public void expiresWithinWindow() {
+		assertTrue(JwtExpiry.expiresWithin(jwt("{\"exp\":1700000059}"), NOW, Duration.ofSeconds(60)));
+		assertTrue(JwtExpiry.expiresWithin(jwt("{\"exp\":1700000060}"), NOW, Duration.ofSeconds(60)));
+		assertTrue(JwtExpiry.expiresWithin(jwt("{\"exp\":1699999999}"), NOW, Duration.ofSeconds(60)));
+	}
+
+	@Test
+	public void notExpiresBeyondWindow() {
+		assertFalse(JwtExpiry.expiresWithin(jwt("{\"exp\":1700000061}"), NOW, Duration.ofSeconds(60)));
+		assertFalse(JwtExpiry.expiresWithin(jwt("{\"exp\":1700000060.5}"), NOW, Duration.ofSeconds(60)));
+	}
+
+	@Test
+	public void expiresWithinZeroWindowMatchesIsExpired() {
+		assertTrue(JwtExpiry.expiresWithin(jwt("{\"exp\":1700000000}"), NOW, Duration.ZERO));
+		assertFalse(JwtExpiry.expiresWithin(jwt("{\"exp\":1700000000.5}"), NOW, Duration.ZERO));
+	}
+
+	@Test
+	public void expiresWithinRejectsNonJwtAndMissingExp() {
+		assertFalse(JwtExpiry.expiresWithin(jwt("{\"username\":\"alice\"}"), NOW, Duration.ofSeconds(60)));
+		assertFalse(JwtExpiry.expiresWithin(jwt("{\"exp\":\"1699996400\"}"), NOW, Duration.ofSeconds(60)));
+		assertFalse(JwtExpiry.expiresWithin(null, NOW, Duration.ofSeconds(60)));
+		assertFalse(JwtExpiry.expiresWithin("opaque-token", NOW, Duration.ofSeconds(60)));
+	}
+
+	@Test
+	public void expiresWithinNullArgumentsThrow() {
+		assertThrows(NullPointerException.class,
+				() -> JwtExpiry.expiresWithin(jwt("{\"exp\":1}"), null, Duration.ZERO));
+		assertThrows(NullPointerException.class, () -> JwtExpiry.expiresWithin(jwt("{\"exp\":1}"), NOW, null));
 	}
 }

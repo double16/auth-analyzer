@@ -34,9 +34,15 @@ import org.junit.Test;
 
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Proxy;
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.util.Base64;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+
+import com.protect7.authanalyzer.util.Setting;
 
 public class HttpListenerEdgeTest extends AbstractTest {
 
@@ -456,6 +462,115 @@ public class HttpListenerEdgeTest extends AbstractTest {
 		var action = listener.handleRequestToBeSent(request);
 		assertEquals(MessageToBeSentAction.CONTINUE, action.action());
 		assertSame(request, action.request());
+	}
+
+	private static String jwtAt(long exp) {
+		var b64 = Base64.getUrlEncoder().withoutPadding();
+		return b64.encodeToString("{\"alg\":\"HS256\"}".getBytes(StandardCharsets.UTF_8)) + "."
+				+ b64.encodeToString(("{\"username\":\"alice\",\"exp\":" + exp + "}").getBytes(StandardCharsets.UTF_8))
+				+ "." + b64.encodeToString("sig".getBytes(StandardCharsets.UTF_8));
+	}
+
+	private static class ProactiveProvider implements AuthFlowProvider {
+		final AtomicInteger refreshCalls = new AtomicInteger();
+		final AuthMaterial refreshed;
+
+		ProactiveProvider(AuthMaterial refreshed) {
+			this.refreshed = refreshed;
+		}
+
+		@Override
+		public String name() {
+			return "stub";
+		}
+
+		@Override
+		public AuthMaterialConfig config() {
+			return AuthMaterialConfig.defaults();
+		}
+
+		@Override
+		public List<String> csrfNameFragments() {
+			return List.of("CSRF");
+		}
+
+		@Override
+		public Optional<AuthMaterial> extractSession(HttpRequestResponse message) {
+			return Optional.empty();
+		}
+
+		@Override
+		public Optional<String> requestRefreshTokenValue(HttpRequestResponse message) {
+			return Optional.of("old-refresh");
+		}
+
+		@Override
+		public boolean supportsRefresh() {
+			return true;
+		}
+
+		@Override
+		public Optional<AuthMaterial> refreshAuthToken(HttpRequestResponse failed, AuthMaterial current) {
+			refreshCalls.incrementAndGet();
+			return Optional.of(refreshed);
+		}
+
+		@Override
+		public List<String> refreshPaths() {
+			return List.of("/api/auth/refresh");
+		}
+	}
+
+	private HttpRequestToBeSent expiringRepeaterRequest(String expiring) {
+		return delegating(HttpRequestToBeSent.class,
+				rawRequest("GET /x HTTP/1.1",
+						"Authorization: Bearer " + expiring + "\r\nCookie: refreshToken=old-refresh"),
+				toolSource(ToolType.REPEATER));
+	}
+
+	@Test
+	public void repeaterRequestRefreshesExpiringJwtBeforeRewrite() {
+		long now = Instant.now().getEpochSecond();
+		String expiring = jwtAt(now + 30);
+		String fresh = jwtAt(now + 3600);
+		HttpRequest template = rawRequest("POST /api/auth/refresh HTTP/1.1", "Cookie: refreshToken=old-refresh");
+		AuthMaterial oldMaterial = new AuthMaterial("alice", LocatedToken.header("Authorization", expiring, true),
+				LocatedToken.cookie("refreshToken", "old-refresh"), null, null, null, "/api/auth/refresh", template,
+				null, null);
+		ProactiveProvider provider = new ProactiveProvider(new AuthMaterial("alice",
+				LocatedToken.header("Authorization", fresh, true), LocatedToken.cookie("refreshToken", "old-refresh"),
+				null, null, null, "/api/auth/refresh", template, null, null));
+		registry.setProvider(provider);
+		registry.updateMaterial(oldMaterial);
+		api.preferencesMap.put(Setting.Item.PROACTIVE_JWT_REFRESH.toString(), "true");
+		AffectedToolSettings.setEnabled(ToolType.REPEATER, true);
+
+		HttpRequest rewritten = listener.handleHttpRequestToBeSent(expiringRepeaterRequest(expiring)).request();
+
+		assertEquals("Bearer " + fresh, rewritten.headerValue("Authorization"));
+		assertEquals(1, provider.refreshCalls.get());
+	}
+
+	@Test
+	public void repeaterRequestDoesNotRefreshWhenSettingDisabled() {
+		long now = Instant.now().getEpochSecond();
+		String expiring = jwtAt(now + 30);
+		HttpRequest template = rawRequest("POST /api/auth/refresh HTTP/1.1", "Cookie: refreshToken=old-refresh");
+		registry.updateMaterial(new AuthMaterial("alice", LocatedToken.header("Authorization", expiring, true),
+				LocatedToken.cookie("refreshToken", "old-refresh"), null, null, null, "/api/auth/refresh", template,
+				null, null));
+		ProactiveProvider provider = new ProactiveProvider(
+				new AuthMaterial("alice", LocatedToken.header("Authorization", jwtAt(now + 3600), true),
+						LocatedToken.cookie("refreshToken", "old-refresh"), null, null, null, "/api/auth/refresh",
+						template, null, null));
+		registry.setProvider(provider);
+		api.preferencesMap.put(Setting.Item.PROACTIVE_JWT_REFRESH.toString(), "false");
+		AffectedToolSettings.setEnabled(ToolType.REPEATER, true);
+
+		HttpRequest rewritten = listener.handleHttpRequestToBeSent(expiringRepeaterRequest(expiring)).request();
+
+		assertEquals("Bearer " + expiring, rewritten.headerValue("Authorization"));
+		assertEquals(0, provider.refreshCalls.get());
 	}
 
 	@Test

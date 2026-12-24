@@ -20,6 +20,7 @@ import burp.api.montoya.http.message.responses.HttpResponse;
 import com.protect7.authanalyzer.auth.AuthFlowProvider;
 import com.protect7.authanalyzer.auth.AuthMaterial;
 import com.protect7.authanalyzer.auth.AuthMaterialConfig;
+import com.protect7.authanalyzer.auth.LocatedToken;
 import com.protect7.authanalyzer.entities.AnalyzerRequestResponse;
 import com.protect7.authanalyzer.entities.Session;
 import com.protect7.authanalyzer.auth.SessionRegistry;
@@ -29,6 +30,9 @@ import com.protect7.authanalyzer.support.AbstractTest;
 import com.protect7.authanalyzer.support.StubMontoyaApi;
 import com.protect7.authanalyzer.util.BypassConstants;
 import com.protect7.authanalyzer.util.CurrentConfig;
+import com.protect7.authanalyzer.util.Setting;
+import java.time.Instant;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
@@ -159,6 +163,115 @@ public class RequestControllerTest extends AbstractTest {
 		assertEquals(1, results.size());
 		assertNotEquals("Session disabled.", results.get(0).infoText());
 		assertEquals(BypassConstants.SAME, results.get(0).status());
+	}
+
+	private static class ProactiveProvider implements AuthFlowProvider {
+		final AtomicInteger refreshCalls = new AtomicInteger();
+		final AuthMaterial refreshed;
+
+		ProactiveProvider(AuthMaterial refreshed) {
+			this.refreshed = refreshed;
+		}
+
+		@Override
+		public String name() {
+			return "stub";
+		}
+
+		@Override
+		public AuthMaterialConfig config() {
+			return AuthMaterialConfig.defaults();
+		}
+
+		@Override
+		public List<String> csrfNameFragments() {
+			return List.of("CSRF");
+		}
+
+		@Override
+		public Optional<AuthMaterial> extractSession(HttpRequestResponse message) {
+			return Optional.empty();
+		}
+
+		@Override
+		public boolean supportsRefresh() {
+			return true;
+		}
+
+		@Override
+		public Optional<AuthMaterial> refreshAuthToken(HttpRequestResponse failed, AuthMaterial current) {
+			refreshCalls.incrementAndGet();
+			return Optional.of(refreshed);
+		}
+
+		@Override
+		public List<String> refreshPaths() {
+			return List.of("/api/auth/refresh");
+		}
+	}
+
+	private ProactiveProvider installProactiveProvider(String username, boolean enabled) {
+		long now = Instant.now().getEpochSecond();
+		if (!"alice".equals(username)) {
+			// Seed alice first so the test user is not the default baseline.
+			SessionRegistry.getInstance().updateMaterial(new AuthMaterial("alice",
+					LocatedToken.header("Authorization", "alice-auth", true), null, null, null, null));
+		}
+		String expiring = jwt("{\"username\":\"" + username + "\",\"exp\":" + (now + 30) + "}");
+		String fresh = jwt("{\"username\":\"" + username + "\",\"exp\":" + (now + 3600) + "}");
+		HttpService service = HttpService.httpService("example.com", 443, true);
+		HttpRequest template = HttpRequest.httpRequest(service,
+				"POST /api/auth/refresh HTTP/1.1\r\nHost: example.com\r\nCookie: refreshToken=old-refresh\r\n\r\n");
+		SessionRegistry.getInstance()
+				.updateMaterial(new AuthMaterial(username, LocatedToken.header("Authorization", expiring, true),
+						LocatedToken.cookie("refreshToken", "old-refresh"), null, null, null, "/api/auth/refresh",
+						template, null, null));
+		ProactiveProvider provider = new ProactiveProvider(new AuthMaterial(username,
+				LocatedToken.header("Authorization", fresh, true), LocatedToken.cookie("refreshToken", "old-refresh"),
+				null, null, null, "/api/auth/refresh", template, null, null));
+		SessionRegistry.getInstance().setProvider(provider);
+		api.preferencesMap.put(Setting.Item.PROACTIVE_JWT_REFRESH.toString(), Boolean.toString(enabled));
+		return provider;
+	}
+
+	@Test
+	public void replayRefreshesExpiringJwtForRegistryBackedSession() {
+		ProactiveProvider provider = installProactiveProvider("bob", true);
+		Session session = makeSession("bob");
+		config.addSession(session);
+		api.sendRequestResponses.add(messageWith("token"));
+
+		new RequestController().analyze(messageWith("token"));
+
+		assertEquals(1, provider.refreshCalls.get());
+		assertTrue(api.sendRequestResponses.isEmpty());
+	}
+
+	@Test
+	public void replayDoesNotRefreshWhenSettingDisabled() {
+		ProactiveProvider provider = installProactiveProvider("bob", false);
+		Session session = makeSession("bob");
+		config.addSession(session);
+		api.sendRequestResponses.add(messageWith("token"));
+
+		new RequestController().analyze(messageWith("token"));
+
+		assertEquals(0, provider.refreshCalls.get());
+	}
+
+	@Test
+	public void baselineSessionIsNotProactivelyRefreshed() {
+		ProactiveProvider provider = installProactiveProvider("alice", true);
+		// alice is the first registry entry, so she is the baseline by default
+		assertTrue(SessionRegistry.getInstance().isBaseline("alice"));
+		Session session = makeSession("alice");
+		config.addSession(session);
+		api.sendRequestResponses.add(messageWith("token"));
+
+		new RequestController().analyze(messageWith("token"));
+
+		assertEquals(0, provider.refreshCalls.get());
+		assertEquals(1, api.sendRequestResponses.size());
 	}
 
 	@Test

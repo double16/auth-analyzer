@@ -1,6 +1,7 @@
 package com.protect7.authanalyzer.auth;
 
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
 import java.util.Objects;
@@ -9,13 +10,12 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 
 /**
- * Expiry check for JWTs, for display purposes only. A token is expired when its
- * decodable payload carries a numeric {@code exp} claim (seconds since the
- * epoch) that is {@code <=} the reference instant. Decodable forms cover
- * compact signed and unsecured JWTs and JWS JSON serializations. Encrypted JWE
- * tokens, tokens that are not JWTs, malformed tokens, and tokens with no
- * numeric {@code exp} are never reported as expired. Signatures are not
- * verified.
+ * Expiry check for JWTs. A token is expired when its decodable payload carries
+ * a numeric {@code exp} claim (seconds since the epoch) that is {@code <=} the
+ * reference instant. Decodable forms cover compact signed and unsecured JWTs
+ * and JWS JSON serializations. Encrypted JWE tokens, tokens that are not JWTs,
+ * malformed tokens, and tokens with no numeric {@code exp} are never reported
+ * as expired or expiring. Signatures are not verified.
  */
 public final class JwtExpiry {
 
@@ -35,6 +35,17 @@ public final class JwtExpiry {
 	 */
 	public static boolean isExpired(String token, Instant now) {
 		Objects.requireNonNull(now, "now must not be null");
+		return expiresWithin(token, now, Duration.ZERO);
+	}
+
+	/**
+	 * Returns true when {@code token} is a JWT whose numeric {@code exp} is
+	 * {@code <=} {@code now} plus {@code window} (inclusive, so a token expiring
+	 * exactly at the window edge, or already expired, qualifies).
+	 */
+	public static boolean expiresWithin(String token, Instant now, Duration window) {
+		Objects.requireNonNull(now, "now must not be null");
+		Objects.requireNonNull(window, "window must not be null");
 		if (token == null || token.isBlank()) {
 			return false;
 		}
@@ -51,7 +62,7 @@ public final class JwtExpiry {
 				if (element == null || !element.isJsonPrimitive() || !element.getAsJsonPrimitive().isNumber()) {
 					return false;
 				}
-				return new BigDecimal(element.getAsNumber().toString()).compareTo(nowAsDecimal(now)) <= 0;
+				return new BigDecimal(element.getAsNumber().toString()).compareTo(nowAsDecimal(now.plus(window))) <= 0;
 			}
 			return false;
 		} catch (Exception e) {
@@ -59,7 +70,7 @@ public final class JwtExpiry {
 		}
 	}
 
-	private static BigDecimal nowAsDecimal(Instant now) {
-		return BigDecimal.valueOf(now.getEpochSecond()).add(BigDecimal.valueOf(now.getNano()).movePointLeft(9));
+	private static BigDecimal nowAsDecimal(Instant instant) {
+		return BigDecimal.valueOf(instant.getEpochSecond()).add(BigDecimal.valueOf(instant.getNano()).movePointLeft(9));
 	}
 }

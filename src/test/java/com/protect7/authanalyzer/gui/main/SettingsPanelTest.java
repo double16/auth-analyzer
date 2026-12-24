@@ -81,6 +81,7 @@ public class SettingsPanelTest extends AbstractTest {
 		assertEquals(5, spinnerEditor(Item.NUMBER_OF_THREADS).getValue());
 		assertTrue(checkBoxEditor(Item.ONLY_ONE_THREAD_IF_PROMT_FOR_INPUT).isSelected());
 		assertFalse(checkBoxEditor(Item.APPLY_FILTER_ON_MANUAL_REPEAT).isSelected());
+		assertFalse(checkBoxEditor(Item.PROACTIVE_JWT_REFRESH).isSelected());
 	}
 
 	@Test
@@ -137,6 +138,18 @@ public class SettingsPanelTest extends AbstractTest {
 		assertEquals("token,edited", api.preferencesMap.get(Item.AUTOSET_PARAM_STATIC_PATTERNS.toString()));
 		assertEquals("false", api.preferencesMap.get(Item.ONLY_ONE_THREAD_IF_PROMT_FOR_INPUT.toString()));
 		assertEquals("12", api.preferencesMap.get(Item.NUMBER_OF_THREADS.toString()));
+	}
+
+	@Test
+	public void proactiveJwtRefreshSavesAndReverts() {
+		checkBoxEditor(Item.PROACTIVE_JWT_REFRESH).setSelected(true);
+		panel.saveSettings();
+		assertEquals("true", api.preferencesMap.get(Item.PROACTIVE_JWT_REFRESH.toString()));
+
+		checkBoxEditor(Item.PROACTIVE_JWT_REFRESH).setSelected(false);
+		panel.revertSettings();
+		assertTrue(checkBoxEditor(Item.PROACTIVE_JWT_REFRESH).isSelected());
+		assertEquals("true", api.preferencesMap.get(Item.PROACTIVE_JWT_REFRESH.toString()));
 	}
 
 	@Test

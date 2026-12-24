@@ -13,12 +13,15 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Optional;
 import com.protect7.authanalyzer.entities.AnalyzerRequestResponse;
 import com.protect7.authanalyzer.entities.OriginalRequestResponse;
 import com.protect7.authanalyzer.entities.Session;
 import com.protect7.authanalyzer.entities.Token;
 import com.protect7.authanalyzer.entities.TokenPriority;
 import com.protect7.authanalyzer.auth.AuthRefreshCoordinator;
+import com.protect7.authanalyzer.auth.AuthMaterial;
+import com.protect7.authanalyzer.auth.AuthRequestRewriter;
 import com.protect7.authanalyzer.auth.RefreshEndpointMatcher;
 import com.protect7.authanalyzer.auth.SessionRegistry;
 import com.protect7.authanalyzer.gui.util.RequestTableModel;
@@ -122,6 +125,20 @@ public class RequestController {
 							ByteArray.byteArray(messageBytes));
 
 					// Perform modified request
+					// Proactively refresh an expiring JWT (registry-backed,
+					// non-baseline sessions only; baseline is filtered above)
+					// and overlay the refreshed material before sending.
+					try {
+						Optional<AuthMaterial> refreshed = new AuthRefreshCoordinator(SessionRegistry.getInstance(),
+								SessionRegistry.getInstance()::getProvider,
+								req -> AuthAnalyzerExtension.api.http().sendRequest(req))
+								.refreshExpiringForSession(session.getName(), requestToSend);
+						if (refreshed.isPresent()) {
+							requestToSend = AuthRequestRewriter.apply(requestToSend, refreshed.get());
+						}
+					} catch (Exception ignored) {
+						// Keep the modified request as built.
+					}
 					HttpRequestResponse sessionRequestResponse = AuthAnalyzerExtension.api.http()
 							.sendRequest(requestToSend);
 

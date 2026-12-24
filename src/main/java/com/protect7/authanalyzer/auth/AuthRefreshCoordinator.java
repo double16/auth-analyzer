@@ -1,12 +1,17 @@
 package com.protect7.authanalyzer.auth;
 
+import java.time.Duration;
+import java.time.Instant;
 import java.util.Optional;
 import java.util.function.Supplier;
 
+import burp.AuthAnalyzerExtension;
 import burp.api.montoya.core.ToolType;
 import burp.api.montoya.http.message.HttpRequestResponse;
 import burp.api.montoya.http.message.requests.HttpRequest;
 import burp.api.montoya.http.message.responses.HttpResponse;
+import com.protect7.authanalyzer.util.Setting;
+import com.protect7.authanalyzer.util.Setting.Item;
 
 /**
  * On an unauthorized response (as decided by the flow's
@@ -23,6 +28,9 @@ import burp.api.montoya.http.message.responses.HttpResponse;
  * {@link AuthMaterial#merge}; a returned one replaces it.
  */
 public class AuthRefreshCoordinator {
+
+	/** How soon before {@code exp} a JWT is proactively refreshed when enabled. */
+	public static final Duration EXPIRY_WINDOW = Duration.ofSeconds(60);
 
 	private final SessionRegistry registry;
 	private final Supplier<AuthFlowProvider> providerSupplier;
@@ -102,6 +110,85 @@ public class AuthRefreshCoordinator {
 			return original;
 		}
 		return retryOnce(message, updated, original);
+	}
+
+	/**
+	 * Proactively refreshes the auth token (only; never CSRF) when the setting is
+	 * enabled, the request is not a refresh endpoint, the provider supports refresh
+	 * with a captured token-refresh request, and the resolved registry material's
+	 * JWT expires within {@link #EXPIRY_WINDOW} or has already expired. Returns the
+	 * updated material, or empty when no refresh was performed; callers then send
+	 * with the material already in use. A {@code null} tool type skips the
+	 * keep-session tool gate.
+	 */
+	public Optional<AuthMaterial> refreshExpiringForRequest(HttpRequest request, ToolType toolType) {
+		if (request == null || !proactiveRefreshEnabled()
+				|| (toolType != null && !AffectedToolSettings.isEnabled(toolType))) {
+			return Optional.empty();
+		}
+		AuthFlowProvider provider = currentProvider();
+		if (provider == null || !provider.supportsRefresh()
+				|| RefreshEndpointMatcher.isRefreshEndpoint(provider, request)) {
+			return Optional.empty();
+		}
+		return attemptRefresh(provider, request, SessionKeeperRewriter.resolveMaterial(registry, provider, request));
+	}
+
+	/**
+	 * As {@link #refreshExpiringForRequest(HttpRequest, ToolType)}, but resolves
+	 * the material by username from the registry (analyzer replays). Sessions
+	 * without registry material are left untouched.
+	 */
+	public Optional<AuthMaterial> refreshExpiringForSession(String username, HttpRequest request) {
+		if (username == null || username.isBlank() || request == null || !proactiveRefreshEnabled()) {
+			return Optional.empty();
+		}
+		AuthFlowProvider provider = currentProvider();
+		if (provider == null || !provider.supportsRefresh()
+				|| RefreshEndpointMatcher.isRefreshEndpoint(provider, request)) {
+			return Optional.empty();
+		}
+		return attemptRefresh(provider, request, registry.get(username));
+	}
+
+	private Optional<AuthMaterial> attemptRefresh(AuthFlowProvider provider, HttpRequest request,
+			Optional<AuthMaterial> resolved) {
+		if (resolved.isEmpty() || registry.isDisabled(resolved.get().getUsername())
+				|| resolved.get().getTokenRefreshRequest().isEmpty()
+				|| !JwtExpiry.expiresWithin(resolved.get().getAuthToken(), Instant.now(), EXPIRY_WINDOW)) {
+			return Optional.empty();
+		}
+		try {
+			Optional<AuthMaterial> refreshed = provider
+					.refreshAuthToken(HttpRequestResponse.httpRequestResponse(request, null), resolved.get());
+			if (refreshed.isEmpty()) {
+				return Optional.empty();
+			}
+			AuthMaterial merged = AuthMaterial.merge(resolved.get(), refreshed.get());
+			if (merged.isSameMaterial(resolved.get())) {
+				return Optional.empty();
+			}
+			registry.updateMaterial(merged);
+			return Optional.of(merged);
+		} catch (Exception e) {
+			return Optional.empty();
+		}
+	}
+
+	private AuthFlowProvider currentProvider() {
+		try {
+			return providerSupplier.get();
+		} catch (Exception e) {
+			return null;
+		}
+	}
+
+	private static boolean proactiveRefreshEnabled() {
+		try {
+			return AuthAnalyzerExtension.api != null && Setting.getValueAsBoolean(Item.PROACTIVE_JWT_REFRESH);
+		} catch (Exception e) {
+			return false;
+		}
 	}
 
 	private HttpResponse retryOnce(HttpRequestResponse message, AuthMaterial updated, HttpResponse original) {

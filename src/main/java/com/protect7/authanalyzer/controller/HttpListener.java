@@ -40,6 +40,9 @@ public class HttpListener implements HttpHandler, ProxyRequestHandler {
 		}
 		if (request.toolSource() != null && AffectedToolSettings.isEnabled(request.toolSource().toolType())) {
 			try {
+				// Proactively refresh an expiring JWT before rewriting, so the
+				// rewrite injects the refreshed material. No-op when disabled.
+				refreshCoordinator.refreshExpiringForRequest(request, request.toolSource().toolType());
 				HttpRequest rewritten = SessionKeeperRewriter.rewrite(registry, request);
 				if (rewritten != request) {
 					return RequestToBeSentAction.continueWith(rewritten);
