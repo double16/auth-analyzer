@@ -695,6 +695,44 @@ public class ExtractionHelperTest extends AbstractTest {
 	}
 
 	@Test
+	public void extractTokenWithFromToStringAllOnlySearchesWholeResponse() {
+		HttpResponse response = responseFromRaw(
+				"HTTP/1.1 200 OK\r\nX-Custom: prefix=fromheader\r\nContent-Type: text/plain\r\n\r\nprefix=frombody\n");
+
+		Token token = new TokenBuilder().setName("tok").setExtractName("tok")
+				.setFromToExtractLocationSet(EnumSet.of(FromToExtractLocation.ALL)).setIsFromToString(true)
+				.setGrepFromString("prefix=").setGrepToString("\r").build();
+
+		assertTrue(ExtractionHelper.extractTokenWithFromToString(response, token));
+		assertEquals("fromheader", token.getValue());
+	}
+
+	@Test
+	public void extractTokenWithFromToStringMimeOnlySearchesWholeResponse() {
+		HttpResponse response = responseFromRaw(
+				"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n{\"prefix\":\"jsonvalue\"}");
+
+		Token token = new TokenBuilder().setName("tok").setExtractName("tok")
+				.setFromToExtractLocationSet(EnumSet.of(FromToExtractLocation.JSON)).setIsFromToString(true)
+				.setGrepFromString("\"prefix\":\"").setGrepToString("\"").build();
+
+		assertTrue(ExtractionHelper.extractTokenWithFromToString(response, token));
+		assertEquals("jsonvalue", token.getValue());
+	}
+
+	@Test
+	public void extractTokensFromMessagesKeepsGoingOnMalformedPercentValue() {
+		HttpRequest request = requestFromRaw("GET /?token=100%&user=alice HTTP/1.1\r\n\r\n");
+		HttpRequestResponse message = HttpRequestResponse.httpRequestResponse(request,
+				responseFromRaw("HTTP/1.1 200 OK\r\nContent-Type: text/html\r\n\r\nbody"));
+
+		ArrayList<Token> tokens = ExtractionHelper.extractTokensFromMessages(new HttpRequestResponse[]{message});
+		assertTrue(tokens.stream().anyMatch(token -> "user".equals(token.getName())));
+		assertTrue(tokens.stream()
+				.anyMatch(token -> "token".equals(token.getName()) && "100%25".equals(token.getValue())));
+	}
+
+	@Test
 	public void extractTokensFromMessagesReusesAutoExtractFlagAcrossMessageRepetition() {
 		HttpRequest request = requestFromRaw("GET /?viewstate=v1 HTTP/1.1\r\n\r\n");
 		HttpRequestResponse message = HttpRequestResponse.httpRequestResponse(request,

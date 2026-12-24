@@ -65,10 +65,23 @@ final class JwtTokenParser {
 		}
 		if (parts.length == 5) {
 			// JWE compact: header.encrypted-key.iv.ciphertext.tag — payload is encrypted.
-			if (decodeJsonObject(parts[0]) == null) {
+			JsonObject header = decodeJsonObject(parts[0]);
+			if (header == null) {
 				return new Parsed(null, false);
 			}
-			for (int i = 1; i < parts.length; i++) {
+			// With alg=dir the key is the shared symmetric key itself, so the
+			// encrypted-key segment is empty (RFC 7516 §5.1); every other alg
+			// carries an encrypted key.
+			boolean direct = "dir".equalsIgnoreCase(header.get("alg") != null && header.get("alg").isJsonPrimitive()
+					? header.get("alg").getAsString()
+					: null);
+			if (parts[1].isEmpty() && !direct) {
+				return new Parsed(null, false);
+			}
+			if (!parts[1].isEmpty() && decodeBase64(parts[1]) == null) {
+				return new Parsed(null, false);
+			}
+			for (int i = 2; i < parts.length; i++) {
 				if (decodeBase64(parts[i]) == null) {
 					return new Parsed(null, false);
 				}

@@ -51,12 +51,15 @@ public final class JwtExpiry {
 				if (element == null || !element.isJsonPrimitive() || !element.getAsJsonPrimitive().isNumber()) {
 					return false;
 				}
-				return new BigDecimal(element.getAsNumber().toString())
-						.compareTo(BigDecimal.valueOf(now.getEpochSecond())) <= 0;
+				return new BigDecimal(element.getAsNumber().toString()).compareTo(nowAsDecimal(now)) <= 0;
 			}
 			return false;
 		} catch (Exception e) {
 			return false;
 		}
+	}
+
+	private static BigDecimal nowAsDecimal(Instant now) {
+		return BigDecimal.valueOf(now.getEpochSecond()).add(BigDecimal.valueOf(now.getNano()).movePointLeft(9));
 	}
 }

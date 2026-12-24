@@ -48,6 +48,15 @@ public class JwtExpiryTest {
 	}
 
 	@Test
+	public void fractionalExpWithinCurrentSecondIsExpired() {
+		// Regression: comparing against the truncated epoch second made an exp
+		// inside the current second look unexpired until the second rolled over.
+		assertTrue(JwtExpiry.isExpired(jwt("{\"exp\":1700000000.5}"), Instant.ofEpochSecond(1700000000L, 900_000_000)));
+		assertFalse(
+				JwtExpiry.isExpired(jwt("{\"exp\":1700000000.95}"), Instant.ofEpochSecond(1700000000L, 900_000_000)));
+	}
+
+	@Test
 	public void missingExpIsNotExpired() {
 		assertFalse(JwtExpiry.isExpired(jwt("{\"username\":\"alice\"}"), NOW));
 	}

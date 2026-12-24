@@ -129,6 +129,17 @@ public class JwtTokenParserTest {
 	}
 
 	@Test
+	public void jweCompactDirectKeyHasEmptyEncryptedKeySegment() {
+		String dir = b64url("{\"alg\":\"dir\",\"enc\":\"A256GCM\"}") + ".." + b64url("iv") + "." + b64url("ct") + "."
+				+ b64url("tag");
+		assertTrue(JwtTokenParser.isJwt(dir));
+		assertNull(JwtTokenParser.parsePayload(dir));
+		// An empty IV/ciphertext/tag is still not a JWE, even with alg=dir.
+		assertFalse(JwtTokenParser.isJwt(
+				b64url("{\"alg\":\"dir\",\"enc\":\"A256GCM\"}") + ".." + b64url("iv") + "." + b64url("ct") + "."));
+	}
+
+	@Test
 	public void malformedJsonSerializationsAreNotJwt() {
 		assertFalse(JwtTokenParser.isJwt("{not json"));
 		assertFalse(JwtTokenParser.isJwt("{\"signature\":\"" + b64url("sig") + "\"}"));

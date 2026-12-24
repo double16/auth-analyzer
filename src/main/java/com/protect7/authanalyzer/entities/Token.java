@@ -88,7 +88,13 @@ public class Token {
 			return URLEncoder.encode(value, StandardCharsets.UTF_8);
 		}
 		if (urlDecoded && value != null) {
-			return URLDecoder.decode(value, StandardCharsets.UTF_8);
+			try {
+				return URLDecoder.decode(value, StandardCharsets.UTF_8);
+			} catch (IllegalArgumentException e) {
+				// A value with a stray '%' (e.g. "100%") is not decodable; use it
+				// verbatim instead of failing the whole request rewrite.
+				return value;
+			}
 		}
 		return value;
 	}

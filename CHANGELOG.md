@@ -25,6 +25,11 @@
 - Add PwnFox container session support: auto create/update sessions from `X-PwnFox-Color` headers (or Burp highlight fallback) with configurable headers to take over.
 
 ## Fixes
+- Fix JWT expiry checks inside the current second and direct-key (`alg=dir`) JWE tokens being rejected, and refresh-and-retry discarding a stored refresh-request template when refresh paths were listed in the other order.
+- Fix HTML export corrupting the last cell of each row and not escaping `&` (and `>`) in cell text.
+- Fix `From To String` extraction finding nothing when only `All Responses` or a MIME-type location was selected, and auto-set token extraction aborting on a parameter value with a malformed `%` sequence.
+- Fix long-value cookie replacement/removal only touching the first `Cookie` header and leaving an empty `Cookie:` header behind when the last cookie was removed.
+- Fix token values with a stray `%` throwing when read as URL-decoded values.
 - Fix `Header(s) to Replace` and token/CSRF refresh adding auth material that was absent from a request: headers and cookies are now only replaced when already present.
 - Fix the Analyzer repeating token-refresh and CSRF-refresh endpoints, which could consume or rotate refresh material and break authentication: known refresh endpoints are now reported as filtered instead of being replayed.
 - Fix CSRF header and cookie values being cleared from a session when a later request carries auth material but no CSRF token: absent CSRF values are now retained until a present value replaces them.

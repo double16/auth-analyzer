@@ -91,6 +91,13 @@ public class TokenTest extends AbstractTest {
 	}
 
 	@Test
+	public void malformedUrlDecodedValueIsReturnedVerbatim() {
+		Token token = new TokenBuilder().setName("token").setValue("100% coverage").setIsUrlEncoded(false)
+				.setIsUrlDecoded(true).build();
+		assertEquals("100% coverage", token.getValue());
+	}
+
+	@Test
 	public void urlEncodedNameIsEncoded() {
 		Token token = new TokenBuilder().setName("user name").build();
 		assertEquals("user+name", token.getUrlEncodedName());

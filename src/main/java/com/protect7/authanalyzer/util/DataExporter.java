@@ -80,7 +80,7 @@ public class DataExporter {
 								.append(column.getName().replace(" ", "_")).append(">\n");
 					}
 				}
-				if (!row.isEmpty()) {
+				if (row.length() > 0 && row.charAt(row.length() - 1) == '\n') {
 					row.deleteCharAt(row.length() - 1);
 				}
 				writer.write(row.toString());
@@ -170,9 +170,6 @@ public class DataExporter {
 						row.append(startTag).append(encodeHTML(cellValue)).append(endTag);
 					}
 				}
-				if (!row.isEmpty()) {
-					row.deleteCharAt(row.length() - 1);
-				}
 				writer.write(row.toString());
 				writer.write("</tr>\n");
 			}
@@ -186,7 +183,10 @@ public class DataExporter {
 	}
 
 	private String encodeHTML(String text) {
-		return text.replace("<", "&lt;").replace("\n", "<br>");
+		if (text == null) {
+			return "";
+		}
+		return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\n", "<br>");
 	}
 
 	private String setIntoCDATA(String text) {
@@ -201,7 +201,7 @@ public class DataExporter {
 			case METHOD :
 				return request == null ? "" : request.method();
 			case COMMENT :
-				return comment;
+				return comment == null ? "" : comment;
 			case HOST :
 				return requestResponse == null ? "" : requestResponse.httpService().host();
 			case PATH :

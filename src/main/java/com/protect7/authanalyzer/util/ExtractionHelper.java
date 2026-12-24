@@ -132,15 +132,19 @@ public class ExtractionHelper {
 			if (doExtract) {
 				String responseAsString = null;
 				byte[] raw = response.toByteArray().getBytes();
-				if (token.doFromToExtractAtLocation(FromToExtractLocation.HEADER)
-						&& token.doFromToExtractAtLocation(FromToExtractLocation.BODY)) {
-					responseAsString = new String(raw);
-				} else if (token.doFromToExtractAtLocation(FromToExtractLocation.HEADER)
-						&& !token.doFromToExtractAtLocation(FromToExtractLocation.BODY)) {
-					responseAsString = new String(Arrays.copyOfRange(raw, 0, response.bodyOffset()));
-				} else if (!token.doFromToExtractAtLocation(FromToExtractLocation.HEADER)
-						&& token.doFromToExtractAtLocation(FromToExtractLocation.BODY)) {
-					responseAsString = new String(Arrays.copyOfRange(raw, response.bodyOffset(), raw.length));
+				boolean header = token.doFromToExtractAtLocation(FromToExtractLocation.HEADER);
+				boolean body = token.doFromToExtractAtLocation(FromToExtractLocation.BODY);
+				if (header && body || !header && !body) {
+					// Both scopes, or neither: with ALL (or a MIME-type-only
+					// selection such as JSON) the marker may be anywhere in the
+					// raw response, so search the whole thing instead of nothing.
+					responseAsString = new String(raw, StandardCharsets.UTF_8);
+				} else if (header) {
+					responseAsString = new String(Arrays.copyOfRange(raw, 0, response.bodyOffset()),
+							StandardCharsets.UTF_8);
+				} else {
+					responseAsString = new String(Arrays.copyOfRange(raw, response.bodyOffset(), raw.length),
+							StandardCharsets.UTF_8);
 				}
 				if (responseAsString != null) {
 					int beginIndex = responseAsString.indexOf(token.getGrepFromString());
@@ -243,10 +247,8 @@ public class ExtractionHelper {
 							autoExtract = tokenMap.get(param.name()).isAutoExtract();
 						}
 						Token token = null;
-						String urlDecodedName;
-						urlDecodedName = URLDecoder.decode(param.name(), StandardCharsets.UTF_8);
-						String urlDecodedValue;
-						urlDecodedValue = URLDecoder.decode(param.value(), StandardCharsets.UTF_8);
+						String urlDecodedName = safeUrlDecode(param.name());
+						String urlDecodedValue = safeUrlDecode(param.value());
 						if (param.type() == HttpParameterType.COOKIE) {
 							// Create Token with dynamic value
 							token = new TokenBuilder().setName(urlDecodedName)
@@ -332,6 +334,18 @@ public class ExtractionHelper {
 			for (JsonElement arrayJsonEl : jsonElement.getAsJsonArray()) {
 				createTokensFromJson(arrayJsonEl, tokenMap);
 			}
+		}
+	}
+
+	/** Decodes a form value, keeping it verbatim when it is not decodable. */
+	private static String safeUrlDecode(String value) {
+		if (value == null) {
+			return null;
+		}
+		try {
+			return URLDecoder.decode(value, StandardCharsets.UTF_8);
+		} catch (IllegalArgumentException e) {
+			return value;
 		}
 	}
 

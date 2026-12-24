@@ -76,8 +76,12 @@ public class AuthRefreshCoordinator {
 			if (refreshedAuth.isEmpty()) {
 				return original;
 			}
-			AuthMaterial mergedAuth = AuthMaterial.merge(updated, refreshedAuth.get(),
-					provider.refreshPaths().isEmpty() ? null : provider.refreshPaths().get(0), null);
+			// Keep the paths/request templates already stored on the current
+			// material: refreshPaths() is an unordered set of known endpoints
+			// (auth and CSRF mixed, in discovery order), so picking get(0) /
+			// get(1) can label a CSRF path as the token path and, via
+			// AuthMaterial.merge, discard the stored refresh request template.
+			AuthMaterial mergedAuth = AuthMaterial.merge(updated, refreshedAuth.get());
 			// A refresh that returns the material already in use changes nothing:
 			// retrying the identical request would just repeat the failure, and
 			// the auth token was not actually refreshed, so do not try CSRF either.
@@ -88,8 +92,7 @@ public class AuthRefreshCoordinator {
 			registry.updateMaterial(updated);
 			Optional<AuthMaterial> refreshedCsrf = provider.refreshCsrfToken(message, updated);
 			if (refreshedCsrf.isPresent()) {
-				AuthMaterial merged = AuthMaterial.merge(updated, refreshedCsrf.get(), null,
-						provider.refreshPaths().size() > 1 ? provider.refreshPaths().get(1) : null);
+				AuthMaterial merged = AuthMaterial.merge(updated, refreshedCsrf.get());
 				if (!merged.isSameMaterial(updated)) {
 					updated = merged;
 					registry.updateMaterial(updated);

@@ -313,8 +313,63 @@ public class DataExporterTest extends AbstractTest {
 
 			assertTrue(result);
 			String content = readFile(file);
-			assertTrue(content.contains("&lt;script>alert(1)&lt;/script>"));
+			assertTrue(content.contains("&lt;script&gt;alert(1)&lt;/script&gt;"));
 			assertTrue(content.contains("<br>next"));
+		} finally {
+			file.delete();
+		}
+	}
+
+	@Test
+	public void createHTMLClosesEveryRowCell() throws Exception {
+		File file = tempFile("html_row_close");
+		try {
+			OriginalRequestResponse original = makeOriginal(1, "GET", "GET /plain HTTP/1.1");
+			ArrayList<OriginalRequestResponse> originals = new ArrayList<>();
+			originals.add(original);
+			Session session = makeSession("testsession", 1);
+			ArrayList<Session> sessions = new ArrayList<>();
+			sessions.add(session);
+			boolean result = DataExporter.getDataExporter().createHTML(file, originals, sessions,
+					EnumSet.of(MainColumn.ID), EnumSet.of(SessionColumn.STATUS_CODE));
+			assertTrue(result);
+			String content = readFile(file);
+			assertTrue(content.contains("</div></td></tr>"));
+			assertFalse(content.contains("</td</tr>"));
+		} finally {
+			file.delete();
+		}
+	}
+
+	@Test
+	public void createHTMLEscapesAmpersandsBeforeOtherEntities() throws Exception {
+		File file = tempFile("html_escape_amp");
+		try {
+			OriginalRequestResponse original = makeOriginal(1, "GET", "GET / HTTP/1.1");
+			ArrayList<OriginalRequestResponse> originals = new ArrayList<>();
+			originals.add(original);
+			original.setComment("a & b &lt;raw&gt;");
+			boolean result = DataExporter.getDataExporter().createHTML(file, originals, new ArrayList<>(),
+					EnumSet.of(MainColumn.COMMENT), EnumSet.noneOf(SessionColumn.class));
+			assertTrue(result);
+			String content = readFile(file);
+			assertTrue(content.contains("a &amp; b &amp;lt;raw&amp;gt;"));
+		} finally {
+			file.delete();
+		}
+	}
+
+	@Test
+	public void createHTMLHandlesNullComment() throws Exception {
+		File file = tempFile("html_null_comment");
+		try {
+			OriginalRequestResponse original = makeOriginal(1, "GET", "GET / HTTP/1.1");
+			ArrayList<OriginalRequestResponse> originals = new ArrayList<>();
+			originals.add(original);
+			original.setComment(null);
+			boolean result = DataExporter.getDataExporter().createHTML(file, originals, new ArrayList<>(),
+					EnumSet.of(MainColumn.COMMENT), EnumSet.noneOf(SessionColumn.class));
+			assertTrue(result);
 		} finally {
 			file.delete();
 		}

@@ -636,44 +636,43 @@ public class RequestModifHelper {
 			headers.add(header.name() + ": " + header.value());
 		}
 		boolean cookieFound = false;
+		boolean alreadyReplaced = false;
 
-		// Find and modify the Cookie header
+		// Modify every Cookie header, not just the first: a second header with
+		// the same cookie would otherwise keep the stale value, and a header
+		// whose last cookie is removed must disappear instead of being sent
+		// as an empty "Cookie: " line.
 		for (int i = 0; i < headers.size(); i++) {
 			String header = headers.get(i);
-			if (header.toLowerCase().startsWith("cookie:")) {
-				String cookieHeader = header.substring(header.indexOf(":") + 1).trim(); // Remove "Cookie: " prefix
-				String[] cookies = cookieHeader.split(";");
-				StringBuilder newCookieHeader = new StringBuilder("Cookie: ");
-				boolean first = true;
-
-				for (String cookie : cookies) {
-					String trimmedCookie = cookie.trim();
-					// Check if this is the cookie we want to modify
-					if (trimmedCookie.startsWith(token.getName() + "=")
-							|| trimmedCookie.startsWith(token.getUrlEncodedName() + "=")
-							|| (!token.isCaseSensitiveTokenName()
-									&& trimmedCookie.toLowerCase().startsWith(token.getName().toLowerCase() + "="))) {
-						cookieFound = true;
-						// Only add if not removing
-						if (!token.isRemove()) {
-							if (!first) {
-								newCookieHeader.append("; ");
-							}
-							newCookieHeader.append(token.getName()).append("=").append(token.getValue());
-							first = false;
-						}
-					} else {
-						// Keep other cookies as-is
-						if (!first) {
-							newCookieHeader.append("; ");
-						}
-						newCookieHeader.append(trimmedCookie);
-						first = false;
-					}
+			if (!header.toLowerCase().startsWith("cookie:")) {
+				continue;
+			}
+			String cookieHeader = header.substring(header.indexOf(":") + 1).trim();
+			List<String> kept = new ArrayList<>();
+			for (String cookie : cookieHeader.split(";")) {
+				String trimmedCookie = cookie.trim();
+				if (trimmedCookie.isEmpty()) {
+					continue;
 				}
-
-				headers.set(i, newCookieHeader.toString());
-				break;
+				boolean matches = trimmedCookie.startsWith(token.getName() + "=")
+						|| trimmedCookie.startsWith(token.getUrlEncodedName() + "=")
+						|| (!token.isCaseSensitiveTokenName()
+								&& trimmedCookie.toLowerCase().startsWith(token.getName().toLowerCase() + "="));
+				if (matches) {
+					cookieFound = true;
+					if (!token.isRemove() && !alreadyReplaced) {
+						kept.add(token.getName() + "=" + token.getValue());
+						alreadyReplaced = true;
+					}
+				} else {
+					kept.add(trimmedCookie);
+				}
+			}
+			if (kept.isEmpty()) {
+				headers.remove(i);
+				i--;
+			} else {
+				headers.set(i, "Cookie: " + String.join("; ", kept));
 			}
 		}
 

@@ -2,6 +2,7 @@ package com.protect7.authanalyzer.util;
 
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.assertEquals;
 
@@ -1031,6 +1032,39 @@ public class RequestModifHelperTest extends AbstractTest {
 		assertNotNull(cookieHeader);
 		assertFalse(cookieHeader.contains("session="));
 		assertTrue(cookieHeader.contains("other=1"));
+	}
+
+	@Test
+	public void getModifiedRequestRemovesSoleCookieAndDropsCookieHeader() {
+		ArrayList<Token> tokens = new ArrayList<>();
+		tokens.add(new TokenBuilder().setName("session").setValue(null)
+				.setTokenLocationSet(EnumSet.of(TokenLocation.COOKIE)).setIsRemove(true).setIsUrlEncoded(false)
+				.build());
+		Session session = makeSession("s", tokens, new ArrayList<>());
+
+		HttpRequest request = makeRequest("GET /path HTTP/1.1\r\nCookie: session=abc\r\n\r\n");
+		HttpRequest modified = RequestModifHelper.getModifiedRequest(request, session, new TokenPriority());
+		assertNotNull(modified);
+		assertNull(modified.headerValue("Cookie"));
+		assertFalse(modified.toString().contains("Cookie:"));
+	}
+
+	@Test
+	public void getModifiedRequestReplacesCookieInEveryCookieHeader() {
+		String longValue = "v".repeat(500);
+		ArrayList<Token> tokens = new ArrayList<>();
+		tokens.add(new TokenBuilder().setName("session").setValue(longValue)
+				.setTokenLocationSet(EnumSet.of(TokenLocation.COOKIE)).setIsUrlEncoded(false).build());
+		Session session = makeSession("s", tokens, new ArrayList<>());
+
+		HttpRequest request = makeRequest(
+				"GET /path HTTP/1.1\r\nCookie: session=short; other=1\r\nCookie: session=short2; second=2\r\n\r\n");
+		HttpRequest modified = RequestModifHelper.getModifiedRequest(request, session, new TokenPriority());
+		assertNotNull(modified);
+		assertFalse(modified.toString().contains("session=short"));
+		assertFalse(modified.toString().contains("session=short2"));
+		assertTrue(modified.toString().contains("other=1"));
+		assertTrue(modified.toString().contains("second=2"));
 	}
 
 	@Test

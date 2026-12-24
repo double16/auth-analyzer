@@ -153,15 +153,35 @@ public class AuthRefreshCoordinatorEdgeTest extends AbstractTest {
 	}
 
 	@Test
-	public void refreshPathsThrowingIsNotTreatedAsRefreshEndpoint() {
+	public void refreshPathsThrowingDoesNotAbortRefresh() {
 		SessionRegistry registry = new SessionRegistry();
 		registry.updateMaterial(OLD);
 		Provider provider = new Provider();
 		provider.throwOnRefreshPaths = true;
 		AuthRefreshCoordinator coordinator = new AuthRefreshCoordinator(registry, () -> provider, okResender());
-		// isRefreshEndpoint swallows, refresh then hits refreshPaths() again in merge
-		// -> caught -> original
-		assertEquals(401, coordinator.handleUnauthorized(message("GET /x HTTP/1.1"), ToolType.REPEATER).statusCode());
+		// Refresh-path listing is only used to exclude refresh endpoints, which
+		// fail-safes; merging refresh results must not depend on it.
+		assertEquals(200, coordinator.handleUnauthorized(message("GET /x HTTP/1.1"), ToolType.REPEATER).statusCode());
+	}
+
+	@Test
+	public void refreshPreservesStoredRefreshRequestTemplate() {
+		SessionRegistry registry = new SessionRegistry();
+		HttpRequest template = request("POST /api/auth/refresh HTTP/1.1");
+		registry.updateMaterial(new AuthMaterial("alice", LocatedToken.header("Authorization", "old-auth", true),
+				LocatedToken.cookie("refreshToken", "old-refresh"),
+				LocatedToken.header("X-CSRF-Token", "old-csrf", false), null, null, "/api/auth/refresh", template,
+				"/api/auth/csrf", null));
+		Provider provider = new Provider();
+		// CSRF path listed first: positional path guessing used to relabel the
+		// token refresh and discard the stored template.
+		provider.refreshPaths = List.of("/api/auth/csrf", "/api/auth/refresh");
+		AuthRefreshCoordinator coordinator = new AuthRefreshCoordinator(registry, () -> provider, okResender());
+		assertEquals(200, coordinator.handleUnauthorized(message("GET /x HTTP/1.1"), ToolType.REPEATER).statusCode());
+		AuthMaterial stored = registry.get("alice").get();
+		assertEquals("/api/auth/refresh", stored.getTokenRefreshPath().get());
+		assertEquals("/api/auth/csrf", stored.getCsrfRefreshPath().get());
+		assertSame(template, stored.getTokenRefreshRequest().get());
 	}
 
 	@Test
