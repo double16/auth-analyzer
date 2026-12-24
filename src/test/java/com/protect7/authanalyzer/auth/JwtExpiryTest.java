@@ -170,4 +170,32 @@ public class JwtExpiryTest {
 				() -> JwtExpiry.expiresWithin(jwt("{\"exp\":1}"), null, Duration.ZERO));
 		assertThrows(NullPointerException.class, () -> JwtExpiry.expiresWithin(jwt("{\"exp\":1}"), NOW, null));
 	}
+
+	@Test
+	public void expiresAfterBeyondWindow() {
+		assertTrue(JwtExpiry.expiresAfter(jwt("{\"exp\":1700000121}"), NOW, Duration.ofMinutes(2)));
+		assertTrue(JwtExpiry.expiresAfter(jwt("{\"exp\":1700000120.5}"), NOW, Duration.ofMinutes(2)));
+	}
+
+	@Test
+	public void expiresAfterFalseAtOrWithinWindowEdge() {
+		assertFalse(JwtExpiry.expiresAfter(jwt("{\"exp\":1700000120}"), NOW, Duration.ofMinutes(2)));
+		assertFalse(JwtExpiry.expiresAfter(jwt("{\"exp\":1700000119}"), NOW, Duration.ofMinutes(2)));
+		assertFalse(JwtExpiry.expiresAfter(jwt("{\"exp\":1699999999}"), NOW, Duration.ofMinutes(2)));
+	}
+
+	@Test
+	public void expiresAfterRejectsNonJwtAndMissingExp() {
+		assertFalse(JwtExpiry.expiresAfter(jwt("{\"username\":\"alice\"}"), NOW, Duration.ofMinutes(2)));
+		assertFalse(JwtExpiry.expiresAfter(jwt("{\"exp\":\"1700000121\"}"), NOW, Duration.ofMinutes(2)));
+		assertFalse(JwtExpiry.expiresAfter(jwt("{\"exp\":[1700000121]}"), NOW, Duration.ofMinutes(2)));
+		assertFalse(JwtExpiry.expiresAfter(null, NOW, Duration.ofMinutes(2)));
+		assertFalse(JwtExpiry.expiresAfter("opaque-token", NOW, Duration.ofMinutes(2)));
+	}
+
+	@Test
+	public void expiresAfterNullArgumentsThrow() {
+		assertThrows(NullPointerException.class, () -> JwtExpiry.expiresAfter(jwt("{\"exp\":1}"), null, Duration.ZERO));
+		assertThrows(NullPointerException.class, () -> JwtExpiry.expiresAfter(jwt("{\"exp\":1}"), NOW, null));
+	}
 }

@@ -26,6 +26,7 @@
 - Add PwnFox container session support: auto create/update sessions from `X-PwnFox-Color` headers (or Burp highlight fallback) with configurable headers to take over.
 
 ## Fixes
+- Fix JWT refreshes being triggered too readily on unauthorized responses by skipping the refresh when the current JWT still has more than 2 minutes of lifetime left.
 - Fix JWT refresh not being attempted for sessions discovered after analysis started, and record failed refresh attempts in Sessions → Related requests/responses so a 401 is diagnosable (excluding the unauth/invalid probes, whose 401s are expected).
 - Fix compare panes not gaining a tab for a session discovered while the analyzer is running (and not rebuilding it on stop/start).
 - Fix token values being URL-encoded/decoded again every time a session was rebuilt from its panel, corrupting extracted and static values.

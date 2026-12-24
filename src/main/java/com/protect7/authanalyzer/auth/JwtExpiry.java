@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Objects;
 
 import com.google.gson.JsonElement;
@@ -46,12 +47,28 @@ public final class JwtExpiry {
 	public static boolean expiresWithin(String token, Instant now, Duration window) {
 		Objects.requireNonNull(now, "now must not be null");
 		Objects.requireNonNull(window, "window must not be null");
+		return expValue(token).map(exp -> exp.compareTo(nowAsDecimal(now.plus(window))) <= 0).orElse(false);
+	}
+
+	/**
+	 * Returns true when {@code token} is a JWT whose numeric {@code exp} is
+	 * strictly after {@code now} plus {@code window}. A token expiring exactly at
+	 * the window edge, already expired, or with no decodable numeric {@code exp}
+	 * returns false.
+	 */
+	public static boolean expiresAfter(String token, Instant now, Duration window) {
+		Objects.requireNonNull(now, "now must not be null");
+		Objects.requireNonNull(window, "window must not be null");
+		return expValue(token).map(exp -> exp.compareTo(nowAsDecimal(now.plus(window))) > 0).orElse(false);
+	}
+
+	private static Optional<BigDecimal> expValue(String token) {
 		if (token == null || token.isBlank()) {
-			return false;
+			return Optional.empty();
 		}
 		JsonObject payload = JwtTokenParser.parsePayload(token);
 		if (payload == null) {
-			return false;
+			return Optional.empty();
 		}
 		try {
 			for (Map.Entry<String, JsonElement> entry : payload.entrySet()) {
@@ -60,13 +77,13 @@ public final class JwtExpiry {
 				}
 				JsonElement element = entry.getValue();
 				if (element == null || !element.isJsonPrimitive() || !element.getAsJsonPrimitive().isNumber()) {
-					return false;
+					return Optional.empty();
 				}
-				return new BigDecimal(element.getAsNumber().toString()).compareTo(nowAsDecimal(now.plus(window))) <= 0;
+				return Optional.of(new BigDecimal(element.getAsNumber().toString()));
 			}
-			return false;
+			return Optional.empty();
 		} catch (Exception e) {
-			return false;
+			return Optional.empty();
 		}
 	}
 

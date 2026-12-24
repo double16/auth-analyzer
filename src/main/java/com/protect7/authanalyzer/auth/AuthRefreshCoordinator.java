@@ -32,6 +32,12 @@ public class AuthRefreshCoordinator {
 	/** How soon before {@code exp} a JWT is proactively refreshed when enabled. */
 	public static final Duration EXPIRY_WINDOW = Duration.ofSeconds(60);
 
+	/**
+	 * Minimum remaining JWT lifetime before an unauthorized response may trigger a
+	 * refresh.
+	 */
+	public static final Duration UNAUTHORIZED_REFRESH_WINDOW = Duration.ofMinutes(2);
+
 	private final SessionRegistry registry;
 	private final Supplier<AuthFlowProvider> providerSupplier;
 	private final RequestResender resender;
@@ -103,6 +109,10 @@ public class AuthRefreshCoordinator {
 		}
 		if (isStaleRefreshToken(provider, message, current.get())) {
 			return retryOnce(message, current.get(), original);
+		}
+		if (provider instanceof JwtAuthFlowProvider
+				&& JwtExpiry.expiresAfter(current.get().getAuthToken(), Instant.now(), UNAUTHORIZED_REFRESH_WINDOW)) {
+			return original;
 		}
 		AuthMaterial updated = current.get();
 		try {
