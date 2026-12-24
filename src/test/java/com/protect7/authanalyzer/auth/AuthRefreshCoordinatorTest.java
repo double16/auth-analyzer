@@ -39,6 +39,9 @@ public class AuthRefreshCoordinatorTest extends AbstractTest {
 		boolean refreshFails = false;
 		boolean refreshCalled = false;
 		boolean csrfCalled = false;
+		AuthMaterial extracted = OLD;
+		Optional<String> refreshValue = Optional.of("old-refresh");
+		AuthMaterial seenCurrent;
 
 		@Override
 		public String name() {
@@ -57,12 +60,12 @@ public class AuthRefreshCoordinatorTest extends AbstractTest {
 
 		@Override
 		public Optional<AuthMaterial> extractSession(HttpRequestResponse message) {
-			return Optional.of(OLD);
+			return Optional.ofNullable(extracted);
 		}
 
 		@Override
 		public Optional<String> requestRefreshTokenValue(HttpRequestResponse message) {
-			return Optional.of("old-refresh");
+			return refreshValue;
 		}
 
 		@Override
@@ -73,6 +76,7 @@ public class AuthRefreshCoordinatorTest extends AbstractTest {
 		@Override
 		public Optional<AuthMaterial> refreshAuthToken(HttpRequestResponse failed, AuthMaterial current) {
 			refreshCalled = true;
+			seenCurrent = current;
 			return refreshFails
 					? Optional.empty()
 					: Optional.of(new AuthMaterial("alice", LocatedToken.header("Authorization", "new-auth", true),
@@ -411,5 +415,74 @@ public class AuthRefreshCoordinatorTest extends AbstractTest {
 				history);
 		coordinator.handleUnauthorized(message("GET /protected HTTP/1.1", "HTTP/1.1 200 OK"), ToolType.REPEATER);
 		assertEquals(0, history.size());
+	}
+
+	@Test
+	public void hintResolvesRegistryMaterialWhenExtractedUsernameDiffers() {
+		// Analyzer replays are substituted with Analyzer-session values, so the
+		// extracted username may not match the registry identity; the hint must win.
+		SessionRegistry registry = new SessionRegistry();
+		registry.updateMaterial(OLD);
+		StubProvider provider = new StubProvider();
+		provider.extracted = new AuthMaterial("bob", LocatedToken.header("Authorization", "bob-auth", true), null, null,
+				null, null);
+		provider.refreshValue = Optional.empty();
+		AuthRefreshCoordinator coordinator = new AuthRefreshCoordinator(registry, () -> provider,
+				request -> HttpRequestResponse.httpRequestResponse(request,
+						HttpResponse.httpResponse("HTTP/1.1 200 OK\r\n\r\n")));
+		HttpResponse result = coordinator.handleUnauthorized(
+				message("GET /protected HTTP/1.1", "HTTP/1.1 401 Unauthorized"), ToolType.REPEATER, "alice");
+		assertEquals(200, result.statusCode());
+		assertTrue(provider.refreshCalled);
+		assertEquals("alice", provider.seenCurrent.getUsername());
+		assertEquals("old-auth", provider.seenCurrent.getAuthToken());
+	}
+
+	@Test
+	public void refreshTokenLookupResolvesRegistryMaterialAheadOfExtractedFallback() {
+		SessionRegistry registry = new SessionRegistry();
+		registry.updateMaterial(OLD);
+		StubProvider provider = new StubProvider();
+		provider.extracted = new AuthMaterial("bob", LocatedToken.header("Authorization", "bob-auth", true), null, null,
+				null, null);
+		// refreshValue stays "old-refresh", which only alice holds in the registry.
+		AuthRefreshCoordinator coordinator = new AuthRefreshCoordinator(registry, () -> provider,
+				request -> HttpRequestResponse.httpRequestResponse(request,
+						HttpResponse.httpResponse("HTTP/1.1 200 OK\r\n\r\n")));
+		HttpResponse result = coordinator
+				.handleUnauthorized(message("GET /protected HTTP/1.1", "HTTP/1.1 401 Unauthorized"), ToolType.REPEATER);
+		assertEquals(200, result.statusCode());
+		assertEquals("alice", provider.seenCurrent.getUsername());
+	}
+
+	@Test
+	public void unknownHintFallsBackToExtractedMaterial() {
+		SessionRegistry registry = new SessionRegistry();
+		registry.updateMaterial(OLD);
+		StubProvider provider = new StubProvider();
+		provider.extracted = new AuthMaterial("bob", LocatedToken.header("Authorization", "bob-auth", true), null, null,
+				null, null);
+		provider.refreshValue = Optional.empty();
+		AuthRefreshCoordinator coordinator = new AuthRefreshCoordinator(registry, () -> provider,
+				request -> HttpRequestResponse.httpRequestResponse(request,
+						HttpResponse.httpResponse("HTTP/1.1 200 OK\r\n\r\n")));
+		HttpResponse result = coordinator.handleUnauthorized(
+				message("GET /protected HTTP/1.1", "HTTP/1.1 401 Unauthorized"), ToolType.REPEATER, "unknown");
+		assertEquals(200, result.statusCode());
+		assertEquals("bob", provider.seenCurrent.getUsername());
+	}
+
+	@Test
+	public void blankHintIsIgnored() {
+		SessionRegistry registry = new SessionRegistry();
+		registry.updateMaterial(OLD);
+		StubProvider provider = new StubProvider();
+		AuthRefreshCoordinator coordinator = new AuthRefreshCoordinator(registry, () -> provider,
+				request -> HttpRequestResponse.httpRequestResponse(request,
+						HttpResponse.httpResponse("HTTP/1.1 200 OK\r\n\r\n")));
+		HttpResponse result = coordinator.handleUnauthorized(
+				message("GET /protected HTTP/1.1", "HTTP/1.1 401 Unauthorized"), ToolType.REPEATER, "  ");
+		assertEquals(200, result.statusCode());
+		assertEquals("alice", provider.seenCurrent.getUsername());
 	}
 }

@@ -49,6 +49,7 @@ public class JwtAuthFlowProvider implements AuthFlowProvider {
 
 	private final AuthMaterialConfig config;
 	private final Function<HttpRequest, HttpRequestResponse> sender;
+	private final Consumer<HttpRequestResponse> recordingHook;
 	private final Set<String> knownRefreshPaths = Collections.synchronizedSet(new LinkedHashSet<>());
 	private volatile String discoveredClaim;
 	private volatile Consumer<String> discoveryListener;
@@ -66,11 +67,17 @@ public class JwtAuthFlowProvider implements AuthFlowProvider {
 	}
 
 	public JwtAuthFlowProvider(AuthMaterialConfig config, Function<HttpRequest, HttpRequestResponse> sender) {
+		this(config, sender, null);
+	}
+
+	public JwtAuthFlowProvider(AuthMaterialConfig config, Function<HttpRequest, HttpRequestResponse> sender,
+			Consumer<HttpRequestResponse> recordingHook) {
 		if (config == null) {
 			throw new IllegalArgumentException("Config must not be null");
 		}
 		this.config = config;
 		this.sender = sender;
+		this.recordingHook = recordingHook;
 	}
 
 	@Override
@@ -296,7 +303,7 @@ public class JwtAuthFlowProvider implements AuthFlowProvider {
 			return Optional.empty();
 		}
 		try {
-			HttpRequestResponse sent = sender.apply(AuthRequestRewriter.apply(template.get(), current));
+			HttpRequestResponse sent = sendRefresh(template.get(), current, ExchangeRecord.Kind.AUTH_REFRESH);
 			if (sent == null || sent.response() == null) {
 				return Optional.empty();
 			}
@@ -321,7 +328,7 @@ public class JwtAuthFlowProvider implements AuthFlowProvider {
 			return Optional.empty();
 		}
 		try {
-			HttpRequestResponse sent = sender.apply(AuthRequestRewriter.apply(template.get(), current));
+			HttpRequestResponse sent = sendRefresh(template.get(), current, ExchangeRecord.Kind.CSRF_REFRESH);
 			if (sent == null || sent.response() == null) {
 				return Optional.empty();
 			}
@@ -332,6 +339,30 @@ public class JwtAuthFlowProvider implements AuthFlowProvider {
 			return Optional.of(merged(current, update.get()));
 		} catch (Exception e) {
 			return Optional.empty();
+		}
+	}
+
+	/**
+	 * Replays a captured refresh template with the current material, labelling the
+	 * send with a {@link RefreshSendContext} and notifying the recording hook (if
+	 * any) so the attempt appears in the Sessions history even when the response
+	 * issues no changed material. The hook runs while the context is set and never
+	 * breaks the send.
+	 */
+	private HttpRequestResponse sendRefresh(HttpRequest template, AuthMaterial current, ExchangeRecord.Kind kind) {
+		RefreshSendContext.set(current.getUsername(), kind);
+		try {
+			HttpRequestResponse sent = sender.apply(AuthRequestRewriter.apply(template, current));
+			if (sent != null && recordingHook != null) {
+				try {
+					recordingHook.accept(sent);
+				} catch (Exception ignored) {
+					// Recording is best-effort and must never break the refresh.
+				}
+			}
+			return sent;
+		} finally {
+			RefreshSendContext.clear();
 		}
 	}
 

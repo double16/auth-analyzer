@@ -639,24 +639,27 @@ public class SessionsPanel extends JPanel implements ThemeAware {
 		try {
 			HttpSender sender = AuthAnalyzerExtension.api == null
 					? null
-					: new MontoyaHttpSender(AuthAnalyzerExtension.api, sent -> {
-						RefreshSendContext.current()
-								.ifPresent(
-										context -> registry.getHistory()
-												.record(context.kind(), ExchangeRecord.Source.SCRIPT_SEND,
-														context.username(),
-														"Request made by the Jython flow while refreshing the "
-																+ (context.kind() == ExchangeRecord.Kind.AUTH_REFRESH
-																		? "auth token"
-																		: "CSRF token")
-																+ " for " + context.username() + ".",
-														sent));
-					});
+					: new MontoyaHttpSender(AuthAnalyzerExtension.api,
+							sent -> recordRefreshSend(sent, ExchangeRecord.Source.SCRIPT_SEND, "the Jython flow"));
 			registry.setProvider(new JythonAuthFlowProvider(path, new ReflectedJythonEngine(), sender));
 		} catch (Exception e) {
 			showJythonError("Could not load Jython flow (" + e.getMessage() + "). Falling back to the JWT flow.");
 			installJwtProvider();
 		}
+	}
+
+	/**
+	 * Records a refresh send made while a {@link RefreshSendContext} is active
+	 * (Jython script sends and JWT template replays alike). Sends without a context
+	 * are not refresh sends and are not recorded.
+	 */
+	private void recordRefreshSend(HttpRequestResponse sent, ExchangeRecord.Source source, String flowLabel) {
+		RefreshSendContext.current()
+				.ifPresent(context -> registry.getHistory().record(context.kind(), source, context.username(),
+						"Request made by " + flowLabel + " while refreshing the "
+								+ (context.kind() == ExchangeRecord.Kind.AUTH_REFRESH ? "auth token" : "CSRF token")
+								+ " for " + context.username() + ".",
+						sent));
 	}
 
 	private void showJythonError(String message) {
@@ -678,7 +681,8 @@ public class SessionsPanel extends JPanel implements ThemeAware {
 		Function<HttpRequest, HttpRequestResponse> jwtSender = AuthAnalyzerExtension.api == null
 				? null
 				: request -> AuthAnalyzerExtension.api.http().sendRequest(request);
-		JwtAuthFlowProvider provider = new JwtAuthFlowProvider(jwtConfig, jwtSender);
+		JwtAuthFlowProvider provider = new JwtAuthFlowProvider(jwtConfig, jwtSender,
+				sent -> recordRefreshSend(sent, ExchangeRecord.Source.JWT_SEND, "the JWT flow"));
 		provider.setDiscoveryListener(discovered -> {
 			Setting.setValue(Setting.Item.USERNAME_CLAIM, discovered);
 			if (claimField != null) {

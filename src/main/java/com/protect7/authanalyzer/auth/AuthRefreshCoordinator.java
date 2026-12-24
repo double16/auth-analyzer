@@ -54,6 +54,17 @@ public class AuthRefreshCoordinator {
 	}
 
 	public HttpResponse handleUnauthorized(HttpRequestResponse message, ToolType toolType) {
+		return handleUnauthorized(message, toolType, null);
+	}
+
+	/**
+	 * As {@link #handleUnauthorized(HttpRequestResponse, ToolType)}, but prefers
+	 * registry material for {@code sessionNameHint} (the Analyzer session whose
+	 * replay failed) over material extracted from the replayed request, which may
+	 * have been substituted with stale Analyzer-session values and carry no
+	 * captured refresh template.
+	 */
+	public HttpResponse handleUnauthorized(HttpRequestResponse message, ToolType toolType, String sessionNameHint) {
 		if (message == null || message.request() == null || message.response() == null) {
 			return message == null ? null : message.response();
 		}
@@ -71,7 +82,7 @@ public class AuthRefreshCoordinator {
 				|| RefreshEndpointMatcher.isRefreshEndpoint(provider, message.request())) {
 			return original;
 		}
-		Optional<AuthMaterial> current = resolveCurrent(provider, message);
+		Optional<AuthMaterial> current = resolveCurrent(provider, message, sessionNameHint);
 		if (current.isEmpty() || registry.isDisabled(current.get().getUsername())) {
 			return original;
 		}
@@ -237,13 +248,29 @@ public class AuthRefreshCoordinator {
 		}
 	}
 
-	private Optional<AuthMaterial> resolveCurrent(AuthFlowProvider provider, HttpRequestResponse message) {
+	private Optional<AuthMaterial> resolveCurrent(AuthFlowProvider provider, HttpRequestResponse message,
+			String sessionNameHint) {
+		if (sessionNameHint != null && !sessionNameHint.isBlank()) {
+			try {
+				Optional<AuthMaterial> byHint = registry.get(sessionNameHint.trim());
+				if (byHint.isPresent()) {
+					return byHint;
+				}
+			} catch (Exception ignored) {
+				// Fall through to extraction.
+			}
+		}
+		AuthMaterial extractedFallback = null;
 		try {
 			Optional<AuthMaterial> extracted = provider.extractSession(message);
 			if (extracted.isPresent()) {
 				// Registry material is authoritative: it may already hold a
 				// rotated refresh token that the failed request does not.
-				return Optional.of(registry.get(extracted.get().getUsername()).orElseGet(() -> extracted.get()));
+				Optional<AuthMaterial> byUsername = registry.get(extracted.get().getUsername());
+				if (byUsername.isPresent()) {
+					return byUsername;
+				}
+				extractedFallback = extracted.get();
 			}
 		} catch (Exception ignored) {
 			// Fall through to refresh-token lookup.
@@ -258,6 +285,13 @@ public class AuthRefreshCoordinator {
 			}
 		} catch (Exception ignored) {
 			// No current material: do not refresh blindly.
+		}
+		// Last resort: the extracted material itself (e.g. Jython flows refresh
+		// from the script, not from a captured template). JWT refreshes with a
+		// template-less extraction no-op in the provider, but the refresh-token
+		// lookup above has already had its chance to find registry material.
+		if (extractedFallback != null) {
+			return Optional.of(extractedFallback);
 		}
 		return Optional.empty();
 	}

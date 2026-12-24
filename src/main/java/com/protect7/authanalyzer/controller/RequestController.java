@@ -131,7 +131,8 @@ public class RequestController {
 					try {
 						Optional<AuthMaterial> refreshed = new AuthRefreshCoordinator(SessionRegistry.getInstance(),
 								SessionRegistry.getInstance()::getProvider,
-								req -> AuthAnalyzerExtension.api.http().sendRequest(req))
+								req -> AuthAnalyzerExtension.api.http().sendRequest(req),
+								SessionRegistry.getInstance().getHistory())
 								.refreshExpiringForSession(session.getName(), requestToSend);
 						if (refreshed.isPresent()) {
 							requestToSend = AuthRequestRewriter.apply(requestToSend, refreshed.get());
@@ -149,8 +150,9 @@ public class RequestController {
 						try {
 							HttpResponse retried = new AuthRefreshCoordinator(SessionRegistry.getInstance(),
 									SessionRegistry.getInstance()::getProvider,
-									req -> AuthAnalyzerExtension.api.http().sendRequest(req))
-									.handleUnauthorized(sessionRequestResponse, null);
+									req -> AuthAnalyzerExtension.api.http().sendRequest(req),
+									SessionRegistry.getInstance().getHistory())
+									.handleUnauthorized(sessionRequestResponse, null, session.getName());
 							if (retried != sessionRequestResponse.response()) {
 								sessionRequestResponse = HttpRequestResponse.httpRequestResponse(requestToSend,
 										retried);

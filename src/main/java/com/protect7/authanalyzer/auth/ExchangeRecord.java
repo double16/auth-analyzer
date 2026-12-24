@@ -52,6 +52,6 @@ public record ExchangeRecord(long id, Instant capturedAt, String username, Kind 
 	}
 
 	public enum Source {
-		PROXY_OBSERVED, SCRIPT_SEND, COORDINATOR_RETRY
+		PROXY_OBSERVED, SCRIPT_SEND, JWT_SEND, COORDINATOR_RETRY
 	}
 }

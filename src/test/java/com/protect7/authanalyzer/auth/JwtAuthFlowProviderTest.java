@@ -693,6 +693,95 @@ public class JwtAuthFlowProviderTest extends AbstractTest {
 	}
 
 	@Test
+	public void refreshAuthTokenRecordsHookEntryOnChangeAndClearsContext() {
+		String oldAuth = jwt("{\"username\":\"alice\"}");
+		String newAuth = jwt("{\"username\":\"alice\",\"exp\":9999999999}");
+		HttpRequest template = HttpRequest.httpRequest(HttpService.httpService(HOST, 443, true),
+				"POST /refresh HTTP/1.1\r\nHost: " + HOST + "\r\nCookie: refreshToken=r1\r\n\r\n");
+		AuthMaterial current = new AuthMaterial("alice", LocatedToken.header("Authorization", oldAuth, true),
+				LocatedToken.cookie("refreshToken", "r1"), null, null, null, "/refresh", template, null, null);
+		java.util.List<HttpRequestResponse> recorded = new java.util.ArrayList<>();
+		java.util.List<ExchangeRecord.Kind> kinds = new java.util.ArrayList<>();
+		JwtAuthFlowProvider provider = new JwtAuthFlowProvider(AuthMaterialConfig.defaults(),
+				request -> HttpRequestResponse.httpRequestResponse(request, HttpResponse.httpResponse(
+						"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n{\"token\":\"" + newAuth + "\"}")),
+				sent -> {
+					recorded.add(sent);
+					RefreshSendContext.current().ifPresent(context -> kinds.add(context.kind()));
+				});
+		assertTrue(provider.refreshAuthToken(message("Authorization: Bearer " + oldAuth), current).isPresent());
+		assertEquals(1, recorded.size());
+		assertEquals(List.of(ExchangeRecord.Kind.AUTH_REFRESH), kinds);
+		assertFalse(RefreshSendContext.current().isPresent());
+	}
+
+	@Test
+	public void refreshAuthTokenRecordsHookEntryEvenWhenMaterialUnchanged() {
+		String auth = jwt("{\"username\":\"alice\"}");
+		HttpRequest template = HttpRequest.httpRequest(HttpService.httpService(HOST, 443, true),
+				"POST /refresh HTTP/1.1\r\nHost: " + HOST + "\r\nCookie: refreshToken=r1\r\n\r\n");
+		AuthMaterial current = new AuthMaterial("alice", LocatedToken.header("Authorization", auth, true),
+				LocatedToken.cookie("refreshToken", "r1"), null, null, null, "/refresh", template, null, null);
+		AtomicInteger recorded = new AtomicInteger();
+		JwtAuthFlowProvider provider = new JwtAuthFlowProvider(AuthMaterialConfig.defaults(),
+				request -> HttpRequestResponse.httpRequestResponse(request, HttpResponse.httpResponse(
+						"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n{\"token\":\"" + auth + "\"}")),
+				sent -> recorded.incrementAndGet());
+		assertFalse(provider.refreshAuthToken(message("Authorization: Bearer " + auth), current).isPresent());
+		assertEquals(1, recorded.get());
+	}
+
+	@Test
+	public void refreshCsrfTokenRecordsHookEntryWithCsrfKind() {
+		String auth = jwt("{\"username\":\"alice\"}");
+		HttpRequest template = HttpRequest.httpRequest(HttpService.httpService(HOST, 443, true),
+				"POST /csrf HTTP/1.1\r\nHost: " + HOST + "\r\nX-CSRF-Token: stale-csrf\r\n\r\n");
+		AuthMaterial current = new AuthMaterial("alice", LocatedToken.header("Authorization", auth, true),
+				LocatedToken.cookie("refreshToken", "r1"), LocatedToken.header("X-CSRF-Token", "old-csrf", false), null,
+				null, null, null, "/csrf", template, null);
+		java.util.List<ExchangeRecord.Kind> kinds = new java.util.ArrayList<>();
+		JwtAuthFlowProvider provider = new JwtAuthFlowProvider(AuthMaterialConfig.defaults(),
+				request -> HttpRequestResponse.httpRequestResponse(request,
+						HttpResponse.httpResponse("HTTP/1.1 200 OK\r\nX-CSRF-Token: new-csrf\r\n\r\n{}")),
+				sent -> RefreshSendContext.current().ifPresent(context -> kinds.add(context.kind())));
+		assertTrue(provider.refreshCsrfToken(message("Authorization: Bearer " + auth), current).isPresent());
+		assertEquals(List.of(ExchangeRecord.Kind.CSRF_REFRESH), kinds);
+		assertFalse(RefreshSendContext.current().isPresent());
+	}
+
+	@Test
+	public void refreshAuthTokenSurvivesThrowingRecordingHook() {
+		String oldAuth = jwt("{\"username\":\"alice\"}");
+		String newAuth = jwt("{\"username\":\"alice\",\"exp\":9999999999}");
+		HttpRequest template = HttpRequest.httpRequest(HttpService.httpService(HOST, 443, true),
+				"POST /refresh HTTP/1.1\r\nHost: " + HOST + "\r\nCookie: refreshToken=r1\r\n\r\n");
+		AuthMaterial current = new AuthMaterial("alice", LocatedToken.header("Authorization", oldAuth, true),
+				LocatedToken.cookie("refreshToken", "r1"), null, null, null, "/refresh", template, null, null);
+		JwtAuthFlowProvider provider = new JwtAuthFlowProvider(AuthMaterialConfig.defaults(),
+				request -> HttpRequestResponse.httpRequestResponse(request, HttpResponse.httpResponse(
+						"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n{\"token\":\"" + newAuth + "\"}")),
+				sent -> {
+					throw new RuntimeException("recording boom");
+				});
+		assertTrue(provider.refreshAuthToken(message("Authorization: Bearer " + oldAuth), current).isPresent());
+		assertFalse(RefreshSendContext.current().isPresent());
+	}
+
+	@Test
+	public void refreshAuthTokenDoesNotRecordWhenSenderReturnsNull() {
+		String auth = jwt("{\"username\":\"alice\"}");
+		HttpRequest template = HttpRequest.httpRequest(HttpService.httpService(HOST, 443, true),
+				"POST /refresh HTTP/1.1\r\nHost: " + HOST + "\r\nCookie: refreshToken=r1\r\n\r\n");
+		AuthMaterial current = new AuthMaterial("alice", LocatedToken.header("Authorization", auth, true),
+				LocatedToken.cookie("refreshToken", "r1"), null, null, null, "/refresh", template, null, null);
+		AtomicInteger recorded = new AtomicInteger();
+		JwtAuthFlowProvider provider = new JwtAuthFlowProvider(AuthMaterialConfig.defaults(), request -> null,
+				sent -> recorded.incrementAndGet());
+		assertFalse(provider.refreshAuthToken(message("Authorization: Bearer " + auth), current).isPresent());
+		assertEquals(0, recorded.get());
+	}
+
+	@Test
 	public void noteRefreshCaptureExposesTokenAndCsrfPaths() {
 		JwtAuthFlowProvider provider = new JwtAuthFlowProvider();
 		provider.noteRefreshCapture(null);

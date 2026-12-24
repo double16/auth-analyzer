@@ -30,6 +30,7 @@
 - Fix JSON token replacement/removal silently skipping fields explicitly set to `null`, and large integer JSON values being written as strings.
 - Fix auto-extraction ignoring the case-insensitive parameter-name setting for JSON, cookie, and HTML fields.
 - Fix scope-restricted sessions matching requests on any port, instead of only the scoped URL's port.
+- Fix Analyzer replays for non-baseline sessions returning 401 without refreshing: refresh now resolves the session's registry material first and refresh attempts and retries are shown in Sessions → Related requests/responses.
 - Fix header refresh tokens losing their location (and bearer flag) when the saved setup is reloaded, turning them into cookies.
 - Fix "URL Decode Value" (and token aliases) being dropped when a session is built from its panel, cloned, or restored from a saved setup.
 - Fix table search in request/response hiding rows when an earlier session had no replayed response for the row.
