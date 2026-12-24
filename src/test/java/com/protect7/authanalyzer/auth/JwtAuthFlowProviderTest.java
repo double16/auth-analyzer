@@ -30,6 +30,31 @@ public class JwtAuthFlowProviderTest extends AbstractTest {
 		return b64url("{\"alg\":\"HS256\",\"typ\":\"JWT\"}") + "." + b64url(payloadJson) + "." + b64url("sig");
 	}
 
+	private static String unsecured(String payloadJson) {
+		return b64url("{\"alg\":\"none\",\"typ\":\"JWT\"}") + "." + b64url(payloadJson);
+	}
+
+	private static String flattenedJson(String payloadJson) {
+		return "{\"protected\":\"" + b64url("{\"alg\":\"HS256\",\"typ\":\"JWT\"}") + "\",\"payload\":\""
+				+ b64url(payloadJson) + "\",\"signature\":\"" + b64url("sig") + "\"}";
+	}
+
+	private static String generalJson(String payloadJson) {
+		return "{\"payload\":\"" + b64url(payloadJson) + "\",\"signatures\":[{\"protected\":\""
+				+ b64url("{\"alg\":\"HS256\"}") + "\",\"signature\":\"" + b64url("sig") + "\"}]}";
+	}
+
+	private static String jweCompact() {
+		return b64url("{\"alg\":\"RSA-OAEP\",\"enc\":\"A256GCM\"}") + "." + b64url("key") + "." + b64url("iv") + "."
+				+ b64url("ciphertext") + "." + b64url("tag");
+	}
+
+	private static String jweJson(String ciphertextJson) {
+		return "{\"protected\":\"" + b64url("{\"alg\":\"RSA-OAEP\",\"enc\":\"A256GCM\"}") + "\",\"encrypted_key\":\""
+				+ b64url("key") + "\",\"iv\":\"" + b64url("iv") + "\",\"ciphertext\":\"" + b64url(ciphertextJson)
+				+ "\",\"tag\":\"" + b64url("tag") + "\"}";
+	}
+
 	private static HttpRequestResponse message(String rawRequestHeaders) {
 		HttpService service = HttpService.httpService(HOST, 443, true);
 		HttpRequest request = HttpRequest.httpRequest(service,
@@ -763,5 +788,119 @@ public class JwtAuthFlowProviderTest extends AbstractTest {
 		assertTrue(refreshed.isPresent());
 		assertEquals("old-csrf", refreshed.get().getCsrfToken().orElse(null));
 		assertEquals(newDevice, refreshed.get().getAdditionalTokens().get(0).value());
+	}
+
+	@Test
+	public void extractsTwoPartUnsecuredAuthToken() {
+		String auth = unsecured("{\"username\":\"alice\"}");
+		var material = new JwtAuthFlowProvider().extractSession(message("Authorization: Bearer " + auth));
+		assertTrue(material.isPresent());
+		assertEquals("alice", material.get().getUsername());
+		assertEquals(auth, material.get().getAuthToken());
+	}
+
+	@Test
+	public void extractsEmptySignatureAuthToken() {
+		String auth = b64url("{\"alg\":\"none\"}") + "." + b64url("{\"username\":\"alice\"}") + ".";
+		var material = new JwtAuthFlowProvider().extractSession(message("Authorization: Bearer " + auth));
+		assertTrue(material.isPresent());
+		assertEquals(auth, material.get().getAuthToken());
+	}
+
+	@Test
+	public void extractsFlattenedJsonSerializationAuthToken() {
+		String auth = flattenedJson("{\"username\":\"alice\"}");
+		var material = new JwtAuthFlowProvider().extractSession(message("Authorization: Bearer " + auth));
+		assertTrue(material.isPresent());
+		assertEquals("alice", material.get().getUsername());
+		assertEquals(auth, material.get().getAuthToken());
+	}
+
+	@Test
+	public void extractsGeneralJsonSerializationAuthToken() {
+		String auth = generalJson("{\"username\":\"alice\"}");
+		var material = new JwtAuthFlowProvider().extractSession(message("Authorization: Bearer " + auth));
+		assertTrue(material.isPresent());
+		assertEquals(auth, material.get().getAuthToken());
+	}
+
+	@Test
+	public void extractsStandardBase64PaddedAuthToken() {
+		String auth = Base64.getEncoder().encodeToString("{\"alg\":\"HS256\"}".getBytes(StandardCharsets.UTF_8)) + "."
+				+ Base64.getEncoder()
+						.encodeToString("{\"username\":\"alice\",\"pad\":\"~~~\"}".getBytes(StandardCharsets.UTF_8))
+				+ "." + Base64.getEncoder().encodeToString("sig".getBytes(StandardCharsets.UTF_8));
+		var material = new JwtAuthFlowProvider().extractSession(message("Authorization: Bearer " + auth));
+		assertTrue(material.isPresent());
+		assertEquals("alice", material.get().getUsername());
+	}
+
+	@Test
+	public void jweCompactCookieIsRefreshOnly() {
+		String auth = jwt("{\"username\":\"alice\"}");
+		String refresh = jweCompact();
+		var material = new JwtAuthFlowProvider()
+				.extractSession(message("Authorization: Bearer " + auth + "\r\nCookie: refreshToken=" + refresh));
+		assertTrue(material.isPresent());
+		assertEquals("alice", material.get().getUsername());
+		assertEquals(refresh, material.get().getRefreshToken().orElse(null));
+	}
+
+	@Test
+	public void jweJsonCookieIsRefreshOnlyAndCiphertextIsNotDecoded() {
+		String auth = jwt("{\"username\":\"alice\"}");
+		String refresh = jweJson("{\"username\":\"mallory\"}");
+		var material = new JwtAuthFlowProvider()
+				.extractSession(message("Authorization: Bearer " + auth + "\r\nCookie: refreshToken=" + refresh));
+		assertTrue(material.isPresent());
+		assertEquals("alice", material.get().getUsername());
+		assertEquals(refresh, material.get().getRefreshToken().orElse(null));
+		assertFalse(new JwtAuthFlowProvider().extractSession(message("Cookie: refreshToken=" + refresh)).isPresent());
+	}
+
+	@Test
+	public void extractsJsonSerializationAuthTokenFromResponseBody() {
+		String auth = flattenedJson("{\"username\":\"alice\"}");
+		var material = new JwtAuthFlowProvider().extractSession(messageWithResponse("POST /refresh HTTP/1.1",
+				"Cookie: refreshToken=old", "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n{\"token\":\""
+						+ auth.replace("\"", "\\\"") + "\"}"));
+		assertTrue(material.isPresent());
+		assertEquals("alice", material.get().getUsername());
+		assertEquals(auth, material.get().getAuthToken());
+	}
+
+	@Test
+	public void extractResponseUpdateCapturesOpaqueJweAsAdditionalToken() {
+		String auth = jwt("{\"username\":\"alice\"}");
+		String device = jweCompact();
+		var update = new JwtAuthFlowProvider().extractResponseUpdate(messageWithResponse("POST /refresh HTTP/1.1",
+				"Authorization: Bearer " + auth, "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nX-Device-Token: "
+						+ device + "\r\n\r\n{\"token\":\"" + auth + "\"}"));
+		assertTrue(update.isPresent());
+		assertEquals(1, update.get().additionalTokens().size());
+		assertEquals(device, update.get().additionalTokens().get(0).value());
+	}
+
+	@Test
+	public void fourPartAndMalformedJsonSerializationsAreNotAuthTokens() {
+		assertFalse(new JwtAuthFlowProvider()
+				.extractSession(message("Authorization: Bearer " + jwt("{\"username\":\"alice\"}") + ".extra"))
+				.isPresent());
+		assertFalse(new JwtAuthFlowProvider()
+				.extractSession(
+						message("Authorization: Bearer {\"payload\":\"" + b64url("{\"username\":\"alice\"}") + "\"}"))
+				.isPresent());
+	}
+
+	@Test
+	public void opaqueNonRefreshCandidateIsSkippedForAuthWithoutFailing() {
+		AuthMaterialConfig cfg = config(List.of(new AuthMaterialConfig.HeaderSource("X-Device-Token", false),
+				new AuthMaterialConfig.HeaderSource("Authorization", true)), List.of());
+		String auth = jwt("{\"username\":\"alice\"}");
+		var material = new JwtAuthFlowProvider(cfg)
+				.extractSession(message("X-Device-Token: " + jweCompact() + "\r\nAuthorization: Bearer " + auth));
+		assertTrue(material.isPresent());
+		assertEquals("alice", material.get().getUsername());
+		assertEquals(auth, material.get().getAuthToken());
 	}
 }

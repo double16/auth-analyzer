@@ -1,8 +1,6 @@
 package com.protect7.authanalyzer.auth;
 
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.Base64;
 import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -273,8 +271,8 @@ public class JwtAuthFlowProvider implements AuthFlowProvider {
 					|| token.kind() == LocatedToken.Kind.COOKIE && token.name().equalsIgnoreCase("Cookie")) {
 				return;
 			}
-			JsonObject payload = parseJwtPayload(token.value());
-			if (payload == null || isRefreshSignalled(token, payload)) {
+			JsonObject payload = JwtTokenParser.parsePayload(token.value());
+			if (!JwtTokenParser.isJwt(token.value()) || isRefreshSignalled(token, payload)) {
 				return;
 			}
 			found.put(AuthMaterial.additionalLocationKey(token), token);
@@ -510,8 +508,8 @@ public class JwtAuthFlowProvider implements AuthFlowProvider {
 	}
 
 	private Candidate candidateFor(LocatedToken token) {
-		JsonObject payload = parseJwtPayload(token.value());
-		return payload == null ? null : new Candidate(token, payload);
+		JwtTokenParser.Parsed parsed = JwtTokenParser.parse(token.value());
+		return parsed.jwt() ? new Candidate(token, parsed.payload()) : null;
 	}
 
 	private List<Candidate> collectCandidates(HttpRequest request, List<CookieEntry> cookies) {
@@ -538,9 +536,9 @@ public class JwtAuthFlowProvider implements AuthFlowProvider {
 	}
 
 	private void addCandidate(List<Candidate> candidates, LocatedToken token) {
-		JsonObject payload = parseJwtPayload(token.value());
-		if (payload != null) {
-			candidates.add(new Candidate(token, payload));
+		JwtTokenParser.Parsed parsed = JwtTokenParser.parse(token.value());
+		if (parsed.jwt()) {
+			candidates.add(new Candidate(token, parsed.payload()));
 		}
 	}
 
@@ -621,34 +619,6 @@ public class JwtAuthFlowProvider implements AuthFlowProvider {
 		return false;
 	}
 
-	private JsonObject parseJwtPayload(String token) {
-		try {
-			String[] parts = token.split("\\.");
-			if (parts.length != 3) {
-				return null;
-			}
-			if (decodeSegment(parts[0]) == null) {
-				return null;
-			}
-			return decodeSegment(parts[1]);
-		} catch (Exception e) {
-			return null;
-		}
-	}
-
-	private JsonObject decodeSegment(String input) {
-		try {
-			String padded = input + "===".substring(0, (4 - input.length() % 4) % 4);
-			String decoded = new String(Base64.getUrlDecoder().decode(padded), StandardCharsets.UTF_8);
-			if (decoded.isBlank()) {
-				return null;
-			}
-			return JsonParser.parseString(decoded).getAsJsonObject();
-		} catch (Exception e) {
-			return null;
-		}
-	}
-
 	private String primitiveClaim(JsonObject payload, String claim) {
 		for (java.util.Map.Entry<String, JsonElement> entry : payload.entrySet()) {
 			if (!entry.getKey().equalsIgnoreCase(claim)) {
@@ -686,6 +656,9 @@ public class JwtAuthFlowProvider implements AuthFlowProvider {
 	private boolean isRefreshSignalled(LocatedToken token, JsonObject payload) {
 		if (token.name().toLowerCase(Locale.ROOT).contains("refresh")) {
 			return true;
+		}
+		if (payload == null) {
+			return false;
 		}
 		for (String claim : TYPE_CLAIMS) {
 			String value = primitiveClaim(payload, claim);
@@ -729,7 +702,7 @@ public class JwtAuthFlowProvider implements AuthFlowProvider {
 		}
 
 		String username() {
-			return JwtAuthFlowProvider.this.resolveUsername(payload);
+			return payload == null ? null : JwtAuthFlowProvider.this.resolveUsername(payload);
 		}
 	}
 }

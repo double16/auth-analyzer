@@ -68,8 +68,27 @@ public class JwtExpiryTest {
 	}
 
 	@Test
-	public void twoPartTokenIsNotExpired() {
-		assertFalse(JwtExpiry.isExpired(b64url("{\"alg\":\"HS256\"}") + "." + b64url("{\"exp\":1}"), NOW));
+	public void twoPartUnsecuredTokenWithPastExpIsExpired() {
+		assertTrue(JwtExpiry.isExpired(b64url("{\"alg\":\"none\"}") + "." + b64url("{\"exp\":1}"), NOW));
+	}
+
+	@Test
+	public void emptySignatureTokenWithPastExpIsExpired() {
+		assertTrue(JwtExpiry.isExpired(b64url("{\"alg\":\"none\"}") + "." + b64url("{\"exp\":1}") + ".", NOW));
+	}
+
+	@Test
+	public void flattenedJsonSerializationWithPastExpIsExpired() {
+		String token = "{\"protected\":\"" + b64url("{\"alg\":\"HS256\"}") + "\",\"payload\":\"" + b64url("{\"exp\":1}")
+				+ "\",\"signature\":\"" + b64url("sig") + "\"}";
+		assertTrue(JwtExpiry.isExpired(token, NOW));
+	}
+
+	@Test
+	public void jweCompactIsNeverExpired() {
+		String token = b64url("{\"alg\":\"RSA-OAEP\"}") + "." + b64url("key") + "." + b64url("iv") + "."
+				+ b64url("{\"exp\":1}") + "." + b64url("tag");
+		assertFalse(JwtExpiry.isExpired(token, NOW));
 	}
 
 	@Test
