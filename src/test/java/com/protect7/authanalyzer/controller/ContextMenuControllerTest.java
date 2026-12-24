@@ -68,6 +68,16 @@ public class ContextMenuControllerTest extends AbstractTest {
 		return HttpRequestResponse.httpRequestResponse(request, HttpResponse.httpResponse(rawResponse));
 	}
 
+	@Test
+	public void responseSelectionWithoutResponseDoesNotThrow() {
+		HttpRequest request = HttpRequest.httpRequest(HttpService.httpService("example.com", 443, true),
+				"GET /x HTTP/1.1\r\nHost: example.com\r\n\r\n");
+		HttpRequestResponse noResponse = HttpRequestResponse.httpRequestResponse(request, null);
+		var components = controller.provideMenuItems(
+				event(List.of(), editor(noResponse, MessageEditorHttpRequestResponse.SelectionContext.RESPONSE, 0, 4)));
+		assertTrue(components.isEmpty());
+	}
+
 	private ContextMenuEvent event(List<HttpRequestResponse> selected, MessageEditorHttpRequestResponse editor) {
 		return (ContextMenuEvent) Proxy.newProxyInstance(getClass().getClassLoader(),
 				new Class<?>[]{ContextMenuEvent.class}, (proxy, method, args) -> {

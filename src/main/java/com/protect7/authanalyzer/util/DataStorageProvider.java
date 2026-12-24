@@ -5,6 +5,7 @@ import com.google.gson.GsonBuilder;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonPrimitive;
 import com.google.gson.JsonParser;
 import com.protect7.authanalyzer.auth.AuthMaterial;
 import com.protect7.authanalyzer.auth.LocatedToken;
@@ -298,13 +299,36 @@ public class DataStorageProvider {
 		if (name == null || name.isBlank()) {
 			return null;
 		}
-		boolean bearer = kind == LocatedToken.Kind.HEADER
-				&& (item.has(bearerKey) && item.get(bearerKey).isJsonPrimitive()
-						? item.get(bearerKey).getAsBoolean()
-						: defaultBearer);
+		boolean bearer = kind == LocatedToken.Kind.HEADER && booleanValue(item.get(bearerKey), defaultBearer);
 		return kind == LocatedToken.Kind.COOKIE
 				? LocatedToken.cookie(name, value)
 				: LocatedToken.header(name, value, bearer);
+	}
+
+	/**
+	 * Reads a persisted boolean flag: a JSON boolean, or the string {@code "true"}
+	 * / {@code "false"} (case-insensitive). Anything else falls back instead of
+	 * throwing or being coerced, so a hand-edited or legacy value cannot drop the
+	 * whole entry.
+	 */
+	private static boolean booleanValue(JsonElement element, boolean fallback) {
+		if (element == null || !element.isJsonPrimitive()) {
+			return fallback;
+		}
+		JsonPrimitive primitive = element.getAsJsonPrimitive();
+		if (primitive.isBoolean()) {
+			return primitive.getAsBoolean();
+		}
+		if (primitive.isString()) {
+			String text = primitive.getAsString();
+			if ("true".equalsIgnoreCase(text)) {
+				return true;
+			}
+			if ("false".equalsIgnoreCase(text)) {
+				return false;
+			}
+		}
+		return fallback;
 	}
 
 	private static String primitiveString(JsonObject item, String key) {
@@ -329,8 +353,7 @@ public class DataStorageProvider {
 			for (JsonElement element : root.get("authSessions").getAsJsonArray()) {
 				try {
 					JsonObject item = element.getAsJsonObject();
-					boolean enabled = !item.has("enabled") || !item.get("enabled").isJsonPrimitive()
-							|| item.get("enabled").getAsBoolean();
+					boolean enabled = booleanValue(item.get("enabled"), true);
 					if (!enabled) {
 						String username = item.has("username") && item.get("username").isJsonPrimitive()
 								? item.get("username").getAsString()

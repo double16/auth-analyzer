@@ -11,6 +11,7 @@ import burp.api.montoya.http.message.requests.HttpRequest;
 import burp.api.montoya.http.message.responses.HttpResponse;
 import com.protect7.authanalyzer.entities.AnalyzerRequestResponse;
 import com.protect7.authanalyzer.entities.AutoExtractLocation;
+import com.protect7.authanalyzer.entities.FromToExtractLocation;
 import com.protect7.authanalyzer.entities.Session;
 import com.protect7.authanalyzer.entities.Token;
 import com.protect7.authanalyzer.entities.TokenBuilder;
@@ -364,5 +365,26 @@ public class RequestControllerEdgeTest extends AbstractTest {
 		assertEquals("token42", fromToToken.getValue());
 		assertEquals(preset, fromToToken.getRequestResponse());
 		assertEquals(5, fromToToken.getPriority());
+	}
+
+	@Test
+	public void autoExtractSuccessIsNotOverwrittenByFailingFromToExtraction() {
+		Token dualToken = new TokenBuilder().setName("dual").setExtractName("session").setIsAutoExtract(true)
+				.setAutoExtractLocationSet(EnumSet.of(AutoExtractLocation.COOKIE)).setIsFromToString(true)
+				.setGrepFromString("START-").setGrepToString("-END")
+				.setFromToExtractLocationSet(EnumSet.of(FromToExtractLocation.BODY))
+				.setTokenLocationSet(EnumSet.of(TokenLocation.COOKIE)).build();
+		Session session = session("dual", "Authorization: Bearer X");
+		session.setTokens(List.of(dualToken));
+		config.addSession(session);
+		HttpRequestResponse queued = message("GET /x HTTP/1.1\r\nHost: example.com\r\n\r\n",
+				"HTTP/1.1 200 OK\r\nSet-Cookie: session=cookie-value; Path=/\r\n\r\nno markers here");
+		api.sendRequestResponses.add(queued);
+		new RequestController()
+				.analyze(message("GET /x HTTP/1.1\r\nHost: example.com\r\n\r\n", "HTTP/1.1 200 OK\r\n\r\noriginal"));
+		assertEquals("cookie-value", dualToken.getValue());
+		// The auto-extract success must still record the response for renewal,
+		// even though the From-To attempt on the same token found nothing.
+		assertEquals(queued, dualToken.getRequestResponse());
 	}
 }

@@ -302,6 +302,19 @@ public class FilterTest extends AbstractTest {
 	}
 
 	@Test
+	public void fileTypeFilterRequiresDotBeforeExtension() {
+		FileTypeFilter filter = new FileTypeFilter(5, "desc");
+		filter.registerOnOffButton(button);
+		filter.setFilterStringLiterals(new String[]{"js", "script"});
+		button.setSelected(true);
+
+		assertTrue(filter.filterRequest(ToolType.PROXY, makeRequest("GET /app.js HTTP/1.1\r\n\r\n"), null));
+		assertFalse(filter.filterRequest(ToolType.PROXY, makeRequest("GET /description HTTP/1.1\r\n\r\n"), null));
+		assertFalse(filter.filterRequest(ToolType.PROXY, makeRequest("GET /foojs HTTP/1.1\r\n\r\n"), null));
+		assertFalse(filter.filterRequest(ToolType.PROXY, makeRequest("GET /transcript HTTP/1.1\r\n\r\n"), null));
+	}
+
+	@Test
 	public void requestFilterResetsFilteredAmountText() {
 		OnlyProxyFilter filter = new OnlyProxyFilter(0, "desc");
 		filter.registerOnOffButton(button);

@@ -74,7 +74,8 @@ public class ContextMenuController implements ContextMenuItemsProvider {
 			if (selectionContext == MessageEditorHttpRequestResponse.SelectionContext.REQUEST) {
 				authAnalyzerMenu.addSeparator();
 				httpRequestResponseRequest(authAnalyzerMenu, selectionMessage, selectionStart, selectionEnd);
-			} else if (selectionContext == MessageEditorHttpRequestResponse.SelectionContext.RESPONSE) {
+			} else if (selectionContext == MessageEditorHttpRequestResponse.SelectionContext.RESPONSE
+					&& selectionMessage != null && selectionMessage.response() != null) {
 				authAnalyzerMenu.addSeparator();
 				String selectedText = new String(Arrays.copyOfRange(
 						selectionMessage.response().toByteArray().getBytes(), selectionStart, selectionEnd));

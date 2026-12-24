@@ -544,6 +544,30 @@ public class DataStorageProviderTest extends AbstractTest {
 	}
 
 	@Test
+	public void loadAuthSessionsToleratesStringBearerFlag() {
+		String raw = "{\"authSessions\":[{\"username\":\"alice\",\"authToken\":\"token-alice\","
+				+ "\"authTokenLocation\":\"header\",\"authTokenName\":\"Authorization\",\"authTokenBearer\":\"true\"}]}";
+		((StubMontoyaApi) AuthAnalyzerExtension.api).extensionDataMap.put("setup", raw);
+
+		java.util.List<AuthMaterial> loaded = DataStorageProvider.loadAuthSessions();
+		assertEquals(1, loaded.size());
+		assertEquals("alice", loaded.get(0).getUsername());
+		assertTrue(loaded.get(0).getAuthLocatedToken().bearerExpected());
+	}
+
+	@Test
+	public void loadDisabledUsernamesToleratesStringEnabledFlag() {
+		String raw = "{\"authSessions\":[{\"username\":\"bob\",\"authToken\":\"t1\",\"enabled\":\"false\"},"
+				+ "{\"username\":\"alice\",\"authToken\":\"t2\",\"enabled\":\"true\"},"
+				+ "{\"username\":\"carol\",\"authToken\":\"t3\",\"enabled\":\"maybe\"}]}";
+		((StubMontoyaApi) AuthAnalyzerExtension.api).extensionDataMap.put("setup", raw);
+
+		List<String> disabled = DataStorageProvider.loadDisabledUsernames();
+		assertEquals(1, disabled.size());
+		assertEquals("bob", disabled.get(0));
+	}
+
+	@Test
 	public void getSetupAsJsonStringIncludesManualAutoTabOverridesOnly() {
 		CurrentConfig config = CurrentConfig.getCurrentConfig();
 		Session unauth = makeSession("unauth");

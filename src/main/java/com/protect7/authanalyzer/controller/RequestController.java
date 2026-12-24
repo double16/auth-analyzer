@@ -153,10 +153,11 @@ public class RequestController {
 						for (Token token : session.getTokens()) {
 							boolean success = false;
 							if (token.isAutoExtract()) {
-								success = ExtractionHelper.extractCurrentTokenValue(sessionResponse, token);
+								success = success || ExtractionHelper.extractCurrentTokenValue(sessionResponse, token);
 							}
 							if (token.isFromToString()) {
-								success = ExtractionHelper.extractTokenWithFromToString(sessionResponse, token);
+								success = success
+										|| ExtractionHelper.extractTokenWithFromToString(sessionResponse, token);
 							}
 							if (success) {
 								session.getStatusPanel().updateTokenStatus(token);

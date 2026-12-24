@@ -25,6 +25,9 @@
 - Add PwnFox container session support: auto create/update sessions from `X-PwnFox-Color` headers (or Burp highlight fallback) with configurable headers to take over.
 
 ## Fixes
+- Fix the file-type filter matching paths that merely end in a literal (e.g. `/description` for `script`) instead of an actual extension.
+- Fix a successful auto-extract being discarded when the same token also had a failing From-To extraction, losing the stored response used for token renewal.
+- Fix the context menu throwing on a response selection when the selected message has no response.
 - Fix JWT expiry checks inside the current second and direct-key (`alg=dir`) JWE tokens being rejected, and refresh-and-retry discarding a stored refresh-request template when refresh paths were listed in the other order.
 - Fix HTML export corrupting the last cell of each row and not escaping `&` (and `>`) in cell text.
 - Fix `From To String` extraction finding nothing when only `All Responses` or a MIME-type location was selected, and auto-set token extraction aborting on a parameter value with a malformed `%` sequence.
