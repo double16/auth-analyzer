@@ -222,6 +222,102 @@ public class AuthRefreshCoordinatorTest extends AbstractTest {
 	}
 
 	@Test
+	public void refreshWithoutCapturedTemplateRecordsFailure() {
+		SessionRegistry registry = new SessionRegistry();
+		registry.updateMaterial(OLD);
+		StubProvider provider = new StubProvider();
+		provider.refreshFails = true;
+		ExchangeHistory history = new ExchangeHistory();
+		AuthRefreshCoordinator coordinator = new AuthRefreshCoordinator(registry, () -> provider, request -> {
+			throw new AssertionError("must not retry when refresh fails");
+		}, history);
+		HttpRequestResponse failed = message("GET /protected HTTP/1.1", "HTTP/1.1 401 Unauthorized");
+		assertSame(failed.response(), coordinator.handleUnauthorized(failed, ToolType.REPEATER));
+		assertEquals(1, history.size());
+		ExchangeRecord record = history.snapshot().get(0);
+		assertEquals(ExchangeRecord.Kind.REFRESH_FAILED, record.kind());
+		assertEquals("alice", record.username());
+		assertTrue(record.reason().contains("no captured token-refresh request"));
+	}
+
+	@Test
+	public void refreshReturningNoNewMaterialRecordsFailure() {
+		SessionRegistry registry = new SessionRegistry();
+		HttpRequest template = HttpRequest.httpRequest(HttpService.httpService("example.com", 443, true),
+				"POST /api/auth/refresh HTTP/1.1\r\nHost: example.com\r\n\r\n");
+		registry.updateMaterial(new AuthMaterial("alice", LocatedToken.header("Authorization", "old-auth", true),
+				LocatedToken.cookie("refreshToken", "old-refresh"),
+				LocatedToken.header("X-CSRF-Token", "old-csrf", false), null, null, "/api/auth/refresh", template, null,
+				null));
+		StubProvider provider = new StubProvider();
+		provider.refreshFails = true;
+		ExchangeHistory history = new ExchangeHistory();
+		AuthRefreshCoordinator coordinator = new AuthRefreshCoordinator(registry, () -> provider, request -> {
+			throw new AssertionError("must not retry when refresh fails");
+		}, history);
+		HttpRequestResponse failed = message("GET /protected HTTP/1.1", "HTTP/1.1 401 Unauthorized");
+		assertSame(failed.response(), coordinator.handleUnauthorized(failed, ToolType.REPEATER));
+		assertEquals(1, history.size());
+		assertEquals(ExchangeRecord.Kind.REFRESH_FAILED, history.snapshot().get(0).kind());
+		assertTrue(history.snapshot().get(0).reason().contains("no new material"));
+	}
+
+	@Test
+	public void unchangedAuthRefreshRecordsFailure() {
+		SessionRegistry registry = new SessionRegistry();
+		registry.updateMaterial(OLD);
+		StubProvider provider = new StubProvider() {
+			@Override
+			public Optional<AuthMaterial> refreshAuthToken(HttpRequestResponse failed, AuthMaterial current) {
+				return Optional.of(OLD);
+			}
+		};
+		ExchangeHistory history = new ExchangeHistory();
+		AuthRefreshCoordinator coordinator = new AuthRefreshCoordinator(registry, () -> provider, request -> {
+			throw new AssertionError("must not retry with unchanged material");
+		}, history);
+		HttpRequestResponse failed = message("GET /protected HTTP/1.1", "HTTP/1.1 401 Unauthorized");
+		assertSame(failed.response(), coordinator.handleUnauthorized(failed, ToolType.REPEATER));
+		assertEquals(1, history.size());
+		assertEquals(ExchangeRecord.Kind.REFRESH_FAILED, history.snapshot().get(0).kind());
+		assertTrue(history.snapshot().get(0).reason().contains("already in use"));
+	}
+
+	@Test
+	public void successfulRefreshRecordsRetryButNoFailure() {
+		SessionRegistry registry = new SessionRegistry();
+		registry.updateMaterial(OLD);
+		ExchangeHistory history = new ExchangeHistory();
+		AuthRefreshCoordinator coordinator = new AuthRefreshCoordinator(registry, () -> new StubProvider(),
+				request -> HttpRequestResponse.httpRequestResponse(request,
+						HttpResponse.httpResponse("HTTP/1.1 200 OK\r\n\r\n")),
+				history);
+		assertEquals(200, coordinator
+				.handleUnauthorized(message("GET /protected HTTP/1.1", "HTTP/1.1 401 Unauthorized"), ToolType.REPEATER)
+				.statusCode());
+		assertEquals(1, history.size());
+		assertEquals(ExchangeRecord.Kind.RETRY, history.snapshot().get(0).kind());
+	}
+
+	@Test
+	public void disabledSessionRefreshRecordsFailure() {
+		SessionRegistry registry = new SessionRegistry();
+		registry.updateMaterial(new AuthMaterial("bob", LocatedToken.header("Authorization", "bob-auth", true),
+				LocatedToken.cookie("refreshToken", "bob-refresh"), null, null, null));
+		registry.updateMaterial(OLD);
+		registry.setEnabled("alice", false);
+		ExchangeHistory history = new ExchangeHistory();
+		AuthRefreshCoordinator coordinator = new AuthRefreshCoordinator(registry, () -> new StubProvider(), request -> {
+			throw new AssertionError("must not retry for disabled session");
+		}, history);
+		HttpRequestResponse failed = message("GET /protected HTTP/1.1", "HTTP/1.1 401 Unauthorized");
+		assertSame(failed.response(), coordinator.handleUnauthorized(failed, ToolType.REPEATER));
+		assertEquals(1, history.size());
+		assertEquals(ExchangeRecord.Kind.REFRESH_FAILED, history.snapshot().get(0).kind());
+		assertEquals("alice", history.snapshot().get(0).username());
+	}
+
+	@Test
 	public void retriesWithCsrfOnlyAuthRefresh() {
 		SessionRegistry registry = new SessionRegistry();
 		registry.updateMaterial(OLD);

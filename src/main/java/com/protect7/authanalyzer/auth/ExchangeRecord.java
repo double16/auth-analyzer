@@ -8,9 +8,10 @@ import burp.api.montoya.http.message.requests.HttpRequest;
 /**
  * One request/response exchange kept for display in the Sessions tab: either a
  * proxy-observed exchange that supplied (or changed) auth material, an
- * extension-made request issued while refreshing auth/CSRF material, or the
- * coordinator's retry of a failed request. The reason text is fixed at capture
- * time so the UI never has to re-derive why the exchange was kept.
+ * extension-made request issued while refreshing auth/CSRF material, the
+ * coordinator's retry of a failed request, or a refresh that was attempted but
+ * did not produce new material. The reason text is fixed at capture time so the
+ * UI never has to re-derive why the exchange was kept.
  */
 public record ExchangeRecord(long id, Instant capturedAt, String username, Kind kind, Source source, String reason,
 		HttpRequest request, HttpResponse response) {
@@ -38,7 +39,7 @@ public record ExchangeRecord(long id, Instant capturedAt, String username, Kind 
 
 	public enum Kind {
 		AUTH_REFRESH("Auth refresh"), CSRF_REFRESH("CSRF refresh"), RETRY("Retry"), PROVIDED_AUTH_MATERIAL(
-				"Provided auth material");
+				"Provided auth material"), REFRESH_FAILED("Refresh failed");
 
 		private final String label;
 
@@ -52,6 +53,6 @@ public record ExchangeRecord(long id, Instant capturedAt, String username, Kind 
 	}
 
 	public enum Source {
-		PROXY_OBSERVED, SCRIPT_SEND, JWT_SEND, COORDINATOR_RETRY
+		PROXY_OBSERVED, SCRIPT_SEND, JWT_SEND, COORDINATOR_RETRY, COORDINATOR_REFRESH_FAILED
 	}
 }

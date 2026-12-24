@@ -195,6 +195,37 @@ public class AuthRefreshCoordinatorEdgeTest extends AbstractTest {
 	}
 
 	@Test
+	public void unresolvableMaterialRecordsFailureForHintedSession() {
+		SessionRegistry registry = new SessionRegistry();
+		Provider provider = new Provider();
+		provider.extractEmpty = true;
+		provider.refreshValue = Optional.empty();
+		ExchangeHistory history = new ExchangeHistory();
+		AuthRefreshCoordinator coordinator = new AuthRefreshCoordinator(registry, () -> provider, okResender(),
+				history);
+		HttpRequestResponse failed = message("GET /x HTTP/1.1");
+		assertSame(failed.response(), coordinator.handleUnauthorized(failed, null, "alice"));
+		assertEquals(1, history.size());
+		assertEquals(ExchangeRecord.Kind.REFRESH_FAILED, history.snapshot().get(0).kind());
+		assertEquals("alice", history.snapshot().get(0).username());
+		assertTrue(history.snapshot().get(0).reason().contains("No registry material"));
+	}
+
+	@Test
+	public void unauthAndInvalidHintsAreNeverRefreshedOrRecorded() {
+		SessionRegistry registry = new SessionRegistry();
+		registry.updateMaterial(OLD);
+		ExchangeHistory history = new ExchangeHistory();
+		AuthRefreshCoordinator coordinator = new AuthRefreshCoordinator(registry, () -> new Provider(), okResender(),
+				history);
+		for (String hint : List.of(AutoTabTitles.UNAUTH, AutoTabTitles.INVALID)) {
+			HttpRequestResponse failed = message("GET /x HTTP/1.1");
+			assertSame(hint, failed.response(), coordinator.handleUnauthorized(failed, null, hint));
+		}
+		assertTrue(history.snapshot().isEmpty());
+	}
+
+	@Test
 	public void csrfRefreshReturningSameMaterialDoesNotUpdateRegistryTwice() {
 		SessionRegistry registry = new SessionRegistry();
 		registry.updateMaterial(OLD);

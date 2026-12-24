@@ -630,6 +630,34 @@ public class SessionRegistryTest extends AbstractTest {
 	}
 
 	@Test
+	public void sessionFirstSeenWithoutRefreshTokenInheritsCaptureOnLaterSightings() {
+		String alice1 = jwt("{\"username\":\"alice\"}");
+		String alice2 = jwt("{\"username\":\"alice\",\"x\":2}");
+		registry.processMessage(buildMessageWithRefreshCookie(alice1, jwt("{\"id\":\"r1\"}"), "/login"));
+		registry.processMessage(buildMessage(jwt("{\"username\":\"bob\"}"), "csrf-1", "/login"));
+		registry.processMessage(buildMessageWithResponse("GET /refresh HTTP/1.1",
+				"Authorization: Bearer " + alice1 + "\r\nCookie: refreshToken=" + jwt("{\"id\":\"r1\"}"),
+				"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n{\"token\":\"" + alice2 + "\"}"));
+		assertFalse(registry.get("bob").orElseThrow().getTokenRefreshPath().isPresent());
+		registry.processMessage(buildMessageWithRefreshCookie(jwt("{\"username\":\"bob\",\"x\":2}"),
+				jwt("{\"id\":\"r1\"}"), "/protected"));
+
+		assertEquals("/refresh", registry.get("bob").orElseThrow().getTokenRefreshPath().orElse(null));
+		assertTrue(registry.get("bob").orElseThrow().getTokenRefreshRequest().isPresent());
+	}
+
+	@Test
+	public void refreshCapturePropagatesToSessionDifferingOnlyInCsrfPresence() {
+		String alice1 = jwt("{\"username\":\"alice\"}");
+		String alice2 = jwt("{\"username\":\"alice\",\"x\":2}");
+		registry.processMessage(buildMessage(alice1, "csrf-1", "/login"));
+		registry.processMessage(buildMessage(jwt("{\"username\":\"bob\"}"), null, "/login"));
+		registry.processMessage(buildMessageWithResponseAuthCarryingCsrf(alice1, "csrf-1", alice2, "/refresh"));
+
+		assertEquals("/refresh", registry.get("bob").orElseThrow().getTokenRefreshPath().orElse(null));
+	}
+
+	@Test
 	public void newSessionDoesNotInheritAcrossHostOrShape() {
 		String alice1 = jwt("{\"username\":\"alice\"}");
 		String alice2 = jwt("{\"username\":\"alice\",\"x\":2}");

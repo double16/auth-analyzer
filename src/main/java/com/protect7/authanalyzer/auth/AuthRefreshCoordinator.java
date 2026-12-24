@@ -82,8 +82,23 @@ public class AuthRefreshCoordinator {
 				|| RefreshEndpointMatcher.isRefreshEndpoint(provider, message.request())) {
 			return original;
 		}
+		// The unauth/invalid Analyzer tabs are deliberate unauthenticated
+		// probes: a 401 is their expected outcome, not a refreshable session
+		// failure, and refreshing/retrying them would defeat the test.
+		if (AutoTabTitles.UNAUTH.equals(sessionNameHint) || AutoTabTitles.INVALID.equals(sessionNameHint)) {
+			return original;
+		}
 		Optional<AuthMaterial> current = resolveCurrent(provider, message, sessionNameHint);
-		if (current.isEmpty() || registry.isDisabled(current.get().getUsername())) {
+		if (current.isEmpty()) {
+			recordRefreshFailure(message, sessionNameHint,
+					"No registry material could be resolved for the unauthorized request (original response was "
+							+ original.statusCode() + ").");
+			return original;
+		}
+		if (registry.isDisabled(current.get().getUsername())) {
+			recordRefreshFailure(message, current.get().getUsername(),
+					"The session is disabled, so the unauthorized request was not refreshed (original response was "
+							+ original.statusCode() + ").");
 			return original;
 		}
 		if (isStaleRefreshToken(provider, message, current.get())) {
@@ -93,6 +108,11 @@ public class AuthRefreshCoordinator {
 		try {
 			Optional<AuthMaterial> refreshedAuth = provider.refreshAuthToken(message, updated);
 			if (refreshedAuth.isEmpty()) {
+				recordRefreshFailure(message, updated.getUsername(), updated.getTokenRefreshRequest().isEmpty()
+						? "The session has no captured token-refresh request, so the unauthorized request could not be refreshed (original response was "
+								+ original.statusCode() + ")."
+						: "The refresh attempt returned no new material for the unauthorized request (original response was "
+								+ original.statusCode() + ").");
 				return original;
 			}
 			// Keep the paths/request templates already stored on the current
@@ -105,6 +125,9 @@ public class AuthRefreshCoordinator {
 			// retrying the identical request would just repeat the failure, and
 			// the auth token was not actually refreshed, so do not try CSRF either.
 			if (mergedAuth.isSameMaterial(updated)) {
+				recordRefreshFailure(message, updated.getUsername(),
+						"The refresh returned the material already in use, so the unauthorized request was not retried (original response was "
+								+ original.statusCode() + ").");
 				return original;
 			}
 			updated = mergedAuth;
@@ -118,9 +141,24 @@ public class AuthRefreshCoordinator {
 				}
 			}
 		} catch (Exception e) {
+			recordRefreshFailure(message, updated.getUsername(),
+					"The refresh attempt threw an exception for the unauthorized request (original response was "
+							+ original.statusCode() + ").");
 			return original;
 		}
 		return retryOnce(message, updated, original);
+	}
+
+	private void recordRefreshFailure(HttpRequestResponse message, String username, String reason) {
+		if (history == null || username == null || username.isBlank()) {
+			return;
+		}
+		try {
+			history.record(ExchangeRecord.Kind.REFRESH_FAILED, ExchangeRecord.Source.COORDINATOR_REFRESH_FAILED,
+					username.trim(), reason, message);
+		} catch (Exception ignored) {
+			// Recording is best-effort and must never break the unauthorized handling.
+		}
 	}
 
 	/**

@@ -22,6 +22,7 @@ import com.protect7.authanalyzer.entities.TokenPriority;
 import com.protect7.authanalyzer.auth.AuthRefreshCoordinator;
 import com.protect7.authanalyzer.auth.AuthMaterial;
 import com.protect7.authanalyzer.auth.AuthRequestRewriter;
+import com.protect7.authanalyzer.auth.AutoTabTitles;
 import com.protect7.authanalyzer.auth.RefreshEndpointMatcher;
 import com.protect7.authanalyzer.auth.SessionRegistry;
 import com.protect7.authanalyzer.gui.util.RequestTableModel;
@@ -145,7 +146,11 @@ public class RequestController {
 
 					// Unauthorized detection for replayed requests: refresh auth + CSRF
 					// and retry once, then analyze the retried response.
+					// The unauth/invalid tabs intentionally send no valid auth, so
+					// their 401s are expected results, not refreshable failures.
 					if (sessionRequestResponse != null && sessionRequestResponse.response() != null
+							&& !AutoTabTitles.UNAUTH.equals(session.getName())
+							&& !AutoTabTitles.INVALID.equals(session.getName())
 							&& SessionRegistry.getInstance().getProvider().supportsRefresh()) {
 						try {
 							HttpResponse retried = new AuthRefreshCoordinator(SessionRegistry.getInstance(),

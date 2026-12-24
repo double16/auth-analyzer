@@ -301,10 +301,16 @@ public class SessionRegistry {
 			csrfRefreshPath = null;
 			csrfRefreshRequest = null;
 		}
-		if (isNewSession && hostKey != null) {
-			for (String peerUsername : new ArrayList<>(sessionOrder)) {
-				AuthMaterial peer = sessions.get(peerUsername);
-				if (!peer.hasSameShape(fresh) || !hostKey.equals(peer.getHostKey().orElse(null))) {
+		// Inherit any capture the session still lacks from a peer on the same
+		// host with the same auth/refresh token locations. This runs on every
+		// sighting, not only the first: a session first seen before its refresh
+		// token (or before any peer had refreshed) gains the template as soon
+		// as either condition changes, regardless of CSRF/additional-token
+		// presence differences.
+		if (hostKey != null && (tokenRefreshPath == null || csrfRefreshPath == null)) {
+			for (AuthMaterial peer : new ArrayList<>(sessions.values())) {
+				if (peer.getUsername().equals(fresh.getUsername()) || !hostKey.equals(peer.getHostKey().orElse(null))
+						|| !sameAuthAndRefreshLocations(peer, fresh)) {
 					continue;
 				}
 				if (tokenRefreshPath == null && peer.getTokenRefreshPath().isPresent()) {
@@ -337,7 +343,7 @@ public class SessionRegistry {
 			boolean muchOlder = existing.getLastSeenAt() == null || candidate.getLastSeenAt().getEpochSecond()
 					- existing.getLastSeenAt().getEpochSecond() >= FRESHNESS_NOTIFY_INTERVAL_SECONDS;
 			sessions.put(candidate.getUsername(), candidate);
-			if (muchOlder || propagateRefreshCaptures(candidate, tokenRefreshed, csrfRefreshed)) {
+			if (muchOlder || propagateRefreshCaptures(candidate)) {
 				notifyListeners();
 			}
 			return;
@@ -347,7 +353,7 @@ public class SessionRegistry {
 		if (isNewSession && !sessionOrder.contains(candidate.getUsername())) {
 			sessionOrder.add(candidate.getUsername());
 		}
-		propagateRefreshCaptures(candidate, tokenRefreshed, csrfRefreshed);
+		propagateRefreshCaptures(candidate);
 		ensureBaselineDefault();
 		notifyListeners();
 	}
@@ -594,18 +600,19 @@ public class SessionRegistry {
 	}
 
 	/**
-	 * Copies a newly discovered token/CSRF refresh capture to other sessions with
-	 * the same auth-material shape on the same host. Peers that already have a
-	 * capture of that kind keep it. Returns true when any peer changed.
+	 * Copies a token/CSRF refresh capture to other sessions on the same host with
+	 * the same auth/refresh token locations. Peers that already have a capture of
+	 * that kind keep it. Returns true when any peer changed.
 	 */
-	private boolean propagateRefreshCaptures(AuthMaterial source, boolean tokenRefreshed, boolean csrfRefreshed) {
-		if (!tokenRefreshed && !csrfRefreshed || source.getHostKey().isEmpty()) {
+	private boolean propagateRefreshCaptures(AuthMaterial source) {
+		if (source.getTokenRefreshRequest().isEmpty() && source.getCsrfRefreshRequest().isEmpty()
+				|| source.getHostKey().isEmpty()) {
 			return false;
 		}
 		boolean changed = false;
 		for (AuthMaterial peer : new ArrayList<>(sessions.values())) {
-			if (peer.getUsername().equals(source.getUsername()) || !peer.hasSameShape(source)
-					|| !source.getHostKey().equals(peer.getHostKey())) {
+			if (peer.getUsername().equals(source.getUsername()) || !source.getHostKey().equals(peer.getHostKey())
+					|| !sameAuthAndRefreshLocations(peer, source)) {
 				continue;
 			}
 			String tokenPath = peer.getTokenRefreshPath().orElse(null);
@@ -613,12 +620,12 @@ public class SessionRegistry {
 			String csrfPath = peer.getCsrfRefreshPath().orElse(null);
 			HttpRequest csrfRequest = peer.getCsrfRefreshRequest().orElse(null);
 			boolean filled = false;
-			if (tokenRefreshed && tokenPath == null && source.getTokenRefreshPath().isPresent()) {
+			if (tokenPath == null && source.getTokenRefreshPath().isPresent()) {
 				tokenPath = source.getTokenRefreshPath().orElse(null);
 				tokenRequest = source.getTokenRefreshRequest().orElse(null);
 				filled = true;
 			}
-			if (csrfRefreshed && csrfPath == null && source.getCsrfRefreshPath().isPresent()) {
+			if (csrfPath == null && source.getCsrfRefreshPath().isPresent()) {
 				csrfPath = source.getCsrfRefreshPath().orElse(null);
 				csrfRequest = source.getCsrfRefreshRequest().orElse(null);
 				filled = true;
@@ -630,5 +637,18 @@ public class SessionRegistry {
 			}
 		}
 		return changed;
+	}
+
+	private static boolean sameAuthAndRefreshLocations(AuthMaterial first, AuthMaterial second) {
+		return sameLocation(first.getAuthLocatedToken(), second.getAuthLocatedToken()) && sameLocation(
+				first.getRefreshLocatedToken().orElse(null), second.getRefreshLocatedToken().orElse(null));
+	}
+
+	private static boolean sameLocation(LocatedToken first, LocatedToken second) {
+		if (first == null || second == null) {
+			return first == second;
+		}
+		return first.kind() == second.kind() && first.name().equalsIgnoreCase(second.name())
+				&& first.bearerExpected() == second.bearerExpected();
 	}
 }

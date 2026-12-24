@@ -275,6 +275,149 @@ public class RequestControllerTest extends AbstractTest {
 	}
 
 	@Test
+	public void replayRefreshesAndRetriesOn401ForRegistryBackedSession() {
+		registerSession("alice");
+		SessionRegistry.getInstance()
+				.updateMaterial(new AuthMaterial("bob", LocatedToken.header("Authorization", "bob-old", true),
+						LocatedToken.cookie("refreshToken", "bob-refresh"), null, null, null));
+		final AtomicInteger refreshCalls = new AtomicInteger();
+		SessionRegistry.getInstance().setProvider(new AuthFlowProvider() {
+			@Override
+			public String name() {
+				return "stub";
+			}
+
+			@Override
+			public AuthMaterialConfig config() {
+				return AuthMaterialConfig.defaults();
+			}
+
+			@Override
+			public List<String> csrfNameFragments() {
+				return List.of("CSRF");
+			}
+
+			@Override
+			public Optional<AuthMaterial> extractSession(HttpRequestResponse message) {
+				return Optional.empty();
+			}
+
+			@Override
+			public Optional<String> requestRefreshTokenValue(HttpRequestResponse message) {
+				return Optional.empty();
+			}
+
+			@Override
+			public boolean supportsRefresh() {
+				return true;
+			}
+
+			@Override
+			public boolean isUnauthorized(HttpRequestResponse message) {
+				return message.response() != null && message.response().statusCode() == 401;
+			}
+
+			@Override
+			public Optional<AuthMaterial> refreshAuthToken(HttpRequestResponse failed, AuthMaterial current) {
+				refreshCalls.incrementAndGet();
+				return Optional.of(new AuthMaterial("bob", LocatedToken.header("Authorization", "bob-new", true),
+						LocatedToken.cookie("refreshToken", "bob-refresh"), null, null, null));
+			}
+
+			@Override
+			public Optional<AuthMaterial> refreshCsrfToken(HttpRequestResponse failed, AuthMaterial current) {
+				return Optional.empty();
+			}
+
+			@Override
+			public List<String> refreshPaths() {
+				return List.of("/api/auth/refresh");
+			}
+		});
+		Session session = makeSession("bob");
+		config.addSession(session);
+		HttpService service = HttpService.httpService("example.com", 443, true);
+		api.sendRequestResponses.add(HttpRequestResponse.httpRequestResponse(
+				HttpRequest.httpRequest(service, "GET /protected HTTP/1.1\r\nHost: example.com\r\n\r\n"),
+				HttpResponse.httpResponse("HTTP/1.1 401 Unauthorized\r\n\r\n")));
+		api.sendRequestResponses.add(HttpRequestResponse.httpRequestResponse(
+				HttpRequest.httpRequest(service, "GET /protected HTTP/1.1\r\nHost: example.com\r\n\r\n"),
+				HttpResponse.httpResponse("HTTP/1.1 200 OK\r\nContent-Type: text/html\r\n\r\nOK")));
+
+		new RequestController().analyze(messageWith("token"));
+
+		assertEquals(1, refreshCalls.get());
+		assertTrue(api.sendRequestResponses.isEmpty());
+		List<AnalyzerRequestResponse> results = resultsFor(session);
+		assertEquals(1, results.size());
+		assertEquals(200, results.get(0).statusCode());
+	}
+
+	@Test
+	public void unauthAndInvalidReplaysOn401AreNotRefreshedOrRecorded() {
+		registerSession("alice");
+		final AtomicInteger refreshCalls = new AtomicInteger();
+		SessionRegistry.getInstance().setProvider(new AuthFlowProvider() {
+			@Override
+			public String name() {
+				return "stub";
+			}
+
+			@Override
+			public AuthMaterialConfig config() {
+				return AuthMaterialConfig.defaults();
+			}
+
+			@Override
+			public List<String> csrfNameFragments() {
+				return List.of("CSRF");
+			}
+
+			@Override
+			public Optional<AuthMaterial> extractSession(HttpRequestResponse message) {
+				return Optional.empty();
+			}
+
+			@Override
+			public boolean supportsRefresh() {
+				return true;
+			}
+
+			@Override
+			public boolean isUnauthorized(HttpRequestResponse message) {
+				return message.response() != null && message.response().statusCode() == 401;
+			}
+
+			@Override
+			public Optional<AuthMaterial> refreshAuthToken(HttpRequestResponse failed, AuthMaterial current) {
+				refreshCalls.incrementAndGet();
+				return Optional.empty();
+			}
+
+			@Override
+			public List<String> refreshPaths() {
+				return List.of("/api/auth/refresh");
+			}
+		});
+		HttpService service = HttpService.httpService("example.com", 443, true);
+		for (String name : List.of("unauth", "invalid")) {
+			config.clearSessionList();
+			Session session = makeSession(name);
+			config.addSession(session);
+			api.sendRequestResponses.add(HttpRequestResponse.httpRequestResponse(
+					HttpRequest.httpRequest(service, "GET /protected HTTP/1.1\r\nHost: example.com\r\n\r\n"),
+					HttpResponse.httpResponse("HTTP/1.1 401 Unauthorized\r\n\r\n")));
+			new RequestController().analyze(messageWith("token"));
+			List<AnalyzerRequestResponse> results = resultsFor(session);
+			assertEquals(1, results.size());
+			assertEquals(401, results.get(0).statusCode());
+		}
+		assertEquals(0, refreshCalls.get());
+		assertTrue(SessionRegistry.getInstance().getHistory().snapshot().stream().noneMatch(
+				record -> record.kind() == com.protect7.authanalyzer.auth.ExchangeRecord.Kind.REFRESH_FAILED));
+	}
+
+	@Test
 	public void baselineSessionMakesNoRequest() {
 		// alice is seen first, so she becomes the baseline by default
 		registerSession("alice");
