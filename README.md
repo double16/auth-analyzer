@@ -4,6 +4,16 @@
 - [Why should I use Auth Analyzer?](#why-should-i-use-auth-analyzer)
 - [GUI Overview](#gui-overview)
 - [Session Management](#session-management)
+  * [Keep session for tools](#keep-session-for-tools)
+  * [Shared refresh discovery](#shared-refresh-discovery)
+  * [Manually setting refresh requests (JWT)](#manually-setting-refresh-requests-jwt)
+  * [Related requests/responses](#related-requestsresponses)
+  * [What is extracted](#what-is-extracted)
+  * [Sessions tab](#sessions-tab)
+  * [Analyzer tab: auto tabs](#analyzer-tab-auto-tabs)
+  * [Cookie handling](#cookie-handling)
+  * [Persistence](#persistence)
+- [Semi Automated Authorization Testing](#semi-automated-authorization-testing)
 - [Parameter Extraction](#parameter-extraction)
   * [Auto Extract](#auto-extract)
   * [From To String](#from-to-string)
@@ -11,21 +21,23 @@
   * [Prompt for Input](#prompt-for-input)
 - [Parameter Replacement](#parameter-replacement)
   * [Replacement Location](#replacement-location)
-- [Parameter removement](#parameter-removement)
+- [Parameter Removal](#parameter-removal)
 - [Sample Usage](#sample-usage)
   * [Auto extract session Cookie](#auto-extract-session-cookie)
   * [Session Header and CSRF Token Parameter](#session-header-and-csrf-token-parameter)
   * [Auto extract from JavaScript variable](#auto-extract-from-javascript-variable)
   * [Auto extract and insert a Bearer Token](#auto-extract-and-insert-a-bearer-token)
   * [Test several roles at a time](#test-several-roles-at-a-time)
-  * [Refresh Auto Exracted Parameter Value](#refresh-auto-exracted-parameter-value)
+  * [Refresh Auto-Extracted Parameter Value](#refresh-auto-extracted-parameter-value)
   * [Test idempotent Operations](#test-idempotent-operations)
   * [Test anonymous sessions](#test-anonymous-sessions)
   * [Test CORS configuration](#test-cors-configuration)
   * [Test CSRF Check mechanism](#test-csrf-check-mechanism)
   * [Verify the Bypass Status](#verify-the-bypass-status)
 - [Processing Filter](#processing-filter)
-- [Bypass Detection](#bypass-detection)
+- [PwnFox Container Sessions](#pwnfox-container-sessions)
+- [Automated Response Analysis](#automated-response-analysis)
+  * [Table Columns](#table-columns)
 - [Features](#features)
 
 
@@ -33,7 +45,7 @@
 The Burp extension helps you to find authorization bugs. Just navigate through the web application with a high privileged user and let the Auth Analyzer repeat your requests for any defined non-privileged user. With the possibility to define Parameters the Auth Analyzer is able to extract and replace parameter values automatically. With this for instance, CSRF tokens or even whole session characteristics can be auto extracted from responses and replaced in further requests. Each response will be analyzed and tagged on its bypass status. 
 
 ## Why should I use Auth Analyzer?
-There are other existing Burp Extensions doing basically similar stuff. However, the force of the parameter feature and automatic value extraction is the main reason for choosing Auth Analyzer. With this you don’t have to know the content of the data which must be exchanged. You can easily define your parameters and cookies and Auth Analyzer will catch on the fly the values needed. The Auth Analyzer does not perform any preflight requests. It does basically just the same thing as your web app. With your defined user roles / sessions.
+There are other existing Burp Extensions doing basically similar stuff. However, the force of the parameter feature and automatic value extraction is the main reason for choosing Auth Analyzer. With this you don’t have to know the content of the data which must be exchanged. You can easily define your parameters and cookies and Auth Analyzer will catch on the fly the values needed. The Auth Analyzer does not perform any preflight requests to learn token values. It basically repeats requests the way your web app would, with your defined user roles / sessions — except that, when enabled, it can refresh an expired token and retry a request once instead of requiring a new login.
 
 ## GUI Overview
 
@@ -41,7 +53,7 @@ The main window is split into three tabs:
 
 * **Sessions** — shows the auth sessions extracted from live proxy traffic and lets you configure the auth flow (see [Session Management](#session-management)).
 * **Analyzer** — the original Auth Analyzer view: session tabs, parameters, filters and bypass analysis (see the sections below).
-* **Settings** — global analyzer settings (thread count, request delay, status-similar thresholds, pattern lists, PwnFox options). Edits are staged until you press **Save**; **Revert** restores the last saved values. Settings edited inline on the Sessions tab (auth flow, username claim, Jython file, keep-session tools) are not repeated here.
+* **Settings** — global analyzer settings (auto-set parameter patterns, thread count, request delay, status-comparison options and the `SIMILAR` length deviation, whether filters apply to manual repeats, PwnFox options, and proactive JWT refresh). Edits are staged until you press **Save**; **Revert** restores the last saved values. Settings edited inline on the Sessions tab (auth flow, username claim, Jython file, keep-session tools) are not repeated here.
 
 In the Analyzer tab:
 
@@ -64,14 +76,14 @@ In the Analyzer tab:
 (9) Manually analyze original and repeated requests / responses 
 
 
-![Auth Analyzer](https://github.com/simioni87/auth_analyzer/blob/main/pics/complete_gui.png)
+![Auth Analyzer](pics/complete_gui.png)
 
 ## Session Management
 The Sessions tab keeps an up-to-date registry of the auth sessions discovered from live proxy traffic and derives the Analyzer tabs from that registry.
 
 ### Keep session for tools
 
-The Sessions tab has **Keep session for tools:** checkboxes for Proxy, Repeater, Scanner, Intruder and Sequencer (default: Repeater only on; the choice is persisted). For checked tools, requests about to be sent are rewritten with the current auth/CSRF/refresh material for the session resolved from the request itself (refresh endpoints and disabled sessions are never rewritten), and a response the auth flow considers unauthorized (for Jython flows, the script's `is_unauthorized(request_json, response_json)`; by default 401/403) triggers the existing auth-then-CSRF refresh and a single retry. For the JWT flow, refresh replays the refresh request previously discovered from proxy traffic (see [Shared refresh discovery](#shared-refresh-discovery)) with the session's current refresh token, so an expired JWT is refreshed without a browser refresh or login. Unchecked tools are left untouched: neither their requests nor their unauthorized responses are rewritten, refreshed or retried. A Montoya session-handling action, **Auth Analyzer: keep session valid**, is also registered for use in session-handling rules; it injects the same material into the base request when the rule runs. When the Settings option **Refresh JWT auth token before it expires (within 60 seconds)** is enabled (unchecked by default), checked tools and non-baseline analyzer replays with registry-backed sessions instead refresh an expired or nearly-expired JWT via the configured refresh endpoint before sending.
+The Sessions tab has **Keep session for tools:** checkboxes for Proxy, Repeater, Scanner, Intruder and Sequencer (default: Repeater only on; the choice is persisted). For checked tools, requests about to be sent are rewritten with the current auth/CSRF/refresh material for the session resolved from the request itself (refresh endpoints and disabled sessions are never rewritten), and a response the auth flow considers unauthorized (for Jython flows, the script's `is_unauthorized(request_json, response_json)`; by default 401/403) triggers the existing auth-then-CSRF refresh and a single retry. For the JWT flow, refresh replays the refresh request previously discovered from proxy traffic (see [Shared refresh discovery](#shared-refresh-discovery)) with the session's current refresh token, so an expired JWT is refreshed without a browser refresh or login. Unchecked tools are left untouched: neither their requests nor their unauthorized responses are rewritten, refreshed or retried. A Montoya session-handling action, **Auth Analyzer: keep session valid**, is also registered for use in session-handling rules; it injects the same material into the base request when the rule runs. When the Settings option **Refresh JWT auth token before it expires (within 60 seconds)** is enabled (unchecked by default), checked tools and non-baseline analyzer replays with registry-backed sessions instead refresh an expired or nearly-expired JWT via the session's captured refresh request before sending.
 
 ### Shared refresh discovery
 
@@ -92,12 +104,13 @@ Every request/response that is watched by the proxy is inspected with the curren
 * **Auth token** — a JWT taken from the request headers and cookies listed in the auth flow's configuration (by default the `Authorization: Bearer <jwt>` header; a header entry can flag whether a `Bearer` scheme is expected), or from a top-level JSON string field in a 2xx response (which is treated as the re-issued auth token and located on the first configured header). When several JWTs are present, the first non-refresh candidate carrying the username claim is chosen as the auth token; stray JWTs are ignored.
 * **Username** — a configured JWT claim of the decoded auth-token payload (default `username`).
 * **CSRF token** (optional) — any request or 2xx-response header or cookie whose name contains `CSRF` or `XSRF` (case-insensitive), or a top-level JSON key with such a name (used only when no header/cookie form is present). Both the header and the cookie form are kept when present; response values take precedence over request values.
+* **Additional tokens** (optional) — when a response re-issues a primary token, any other parseable JWTs in the request headers/cookies or the response headers/`Set-Cookie` that are not the auth, refresh, or CSRF token are captured as additional tokens for that session (response values win over request values). They are shown masked in the Sessions table's `Additional tokens` column, updated on refresh, persisted with the session, and applied by the keep-session rewriter; they are not written into Analyzer auto tabs.
 * **Refresh token** (optional) — a JWT from a configured header or cookie (by default the `refreshToken` cookie) that looks like a refresh token: a type claim (`typ`, `token_type`, `type`) containing `refresh`, or a source name containing `refresh`. A configured refresh cookie re-issued via `Set-Cookie` in a 2xx response also updates the refresh token. When a response re-issues only refresh/CSRF material and carries no username, the update is held (in memory only) keyed by the refresh-token value in the request and applied to the next session seen carrying that refresh token.
 
-The tokens are never shown in full in the UI or logged: the Sessions table shows only the first 4 and last 4 characters of each token (tokens too short to mask safely are hidden entirely), so a token can be identified elsewhere without leaking the useful part.
+The tokens are never shown in full in the UI or logged: the Sessions table shows only the first 4 and last 4 characters of each token (tokens of 8 characters or fewer are shown only as a masked length, e.g. `**** (6 chars)`), so a token can be identified elsewhere without leaking the useful part.
 
 ### Sessions tab
-The Sessions tab lists one row per discovered session with a **Baseline** radio column, an **Enabled** checkbox, the username, the masked auth token, the masked CSRF header and CSRF cookie tokens, the masked refresh token (shown as `—` when absent), the `Token refresh` and `CSRF refresh` URL paths and the last-seen time. A masked token that is a JWT with a numeric `exp` claim at or before the current time is followed by a 💀 tombstone marker; replacing the token (from proxy traffic or a refresh) removes the marker when the new token is not expired, and the marker appears without new traffic once a token expires.
+The Sessions tab lists one row per discovered session with a **Baseline** radio column, an **Enabled** checkbox, the username, the masked auth token, the masked CSRF header and CSRF cookie tokens, the masked refresh token (shown as `—` when absent), the masked `Additional tokens` (masked values joined with `; `, `—` when there are none), the `Token refresh` and `CSRF refresh` URL paths and the last-seen time. A masked token that is a JWT with a numeric `exp` claim at or before the current time is followed by a 💀 tombstone marker; replacing the token (from proxy traffic or a refresh) removes the marker when the new token is not expired, and the marker appears without new traffic once a token expires.
 
 The **Baseline** radio identifies the session that is treated as the reference for the Analyzer table. The first session seen is selected by default; once a baseline is selected it is not changed automatically — it is only changed by clicking a different radio button (or when the baseline session is removed/cleared, in which case the first remaining session becomes the baseline). The baseline choice is saved and restored with the setup. Requests are never replayed for the baseline session: the original request already ran as that user, so the Analyzer records an `N/A` placeholder for it instead of sending a duplicate request.
 
@@ -116,8 +129,8 @@ The Analyzer tab always contains the following auto-managed tabs (they are deriv
 * `invalid` — replaces the discovered auth, refresh and CSRF headers and cookies (re-applying `Bearer` where flagged) with an invalid value (`X`).
 
 Both tabs are built only from discovered sessions: they start empty and gain a header or cookie only once a session has carried it (deduplicated, in first-seen order), so configured sources that no session has actually used are never listed. At replay time, any header or cookie whose name matches a CSRF name fragment (`CSRF`/`XSRF`) in the request being replayed is still stripped (`unauth`) or set to `X` (`invalid`) even if that name has not been seen yet.
-* All auto tabs can be edited by hand: the first edit (headers, scope, CORS, parameters, Match and Replace, or toggling **Add if Missing** / **Remove Header(s)**) freezes that tab — it is no longer regenerated from the registry. For `unauth` and `invalid`, replay-time CSRF supplementing also stops. Manual edits are saved and restored with the setup. Click **Revert to auto** on a frozen tab to regenerate it from the current registry. Per-session auto tabs start read-only (only the checkboxes can be toggled before freezing).
-* one tab per discovered session — named after the username, with the auth token written back to the header or cookie it was found in (plus the refresh and CSRF tokens, if any) set as `Header(s) to replace`.
+* The `unauth` and `invalid` tabs can be edited by hand from the start (all panel controls): the first edit (headers, scope, CORS, parameters, Match and Replace, or toggling **Add if Missing** / **Remove Header(s)**) freezes that tab — it is no longer regenerated from the registry, and replay-time CSRF supplementing also stops. Manual edits are saved and restored with the setup. Click **Revert to auto** on a frozen tab to regenerate it from the current registry. Per-session auto tabs are read-only: all controls are disabled and the tab is regenerated from the registry.
+* one tab per discovered session — named after the username, with the auth token written back to the header or cookie it was found in (plus the refresh, CSRF header, and CSRF cookie tokens, if any) set as `Header(s) to replace`. Additional tokens are not written into auto tabs; the keep-session rewriter applies them instead.
 
 Auto tabs are rebuilt as sessions are discovered or removed: new tabs appear when a session is first seen, and disappear when the session is removed from the registry. Custom sessions created in the Analyzer tab are never touched by this sync and keep their own settings. A custom tab with the same name as a discovered session shadows the auto tab.
 
@@ -155,14 +168,14 @@ The parameter value will be extracted if it occurs in a response with one of the
 
 Per default the Auth Analyzer tries to auto extract the parameter value from all locations. However, clicking on the parameter settings icon lets you restrict the auto extract location according to your needs.
 
-![Auth Analyzer](https://github.com/simioni87/auth_analyzer/blob/main/pics/param_auto_extract_location.png)
+![Auth Analyzer](pics/param_auto_extract_location.png)
 
 ### From To String
 The parameter will be extracted if the response contains the specified `From String` and `To String` in a line. The From-To String can be set either manually or directly by the corresponding context menu. Just mark the word you want to extract in any response and set as `From-To Extract` for the parameter you like.
 
-Per default the Auth Analyzer tries to extract the value from header and body at most textual responses. However, clicking on the parameter settings icon lets you restrict the From-To extract location according to your needs.
+By default the Auth Analyzer tries to extract the value from the response header, body, HTML, JSON, XML, and plain-text locations. However, clicking on the parameter settings icon lets you restrict the From-To extract location according to your needs.
 
-![Auth Analyzer](https://github.com/simioni87/auth_analyzer/blob/main/pics/param_fromto_extract_location.png)
+![Auth Analyzer](pics/param_fromto_extract_location.png)
 
 ### Static Value
 A static parameter value can be defined. This can be used for instance for static CSRF tokens or login credentials.
@@ -175,7 +188,7 @@ If a value is set (extracted or defined by the user) it will be replaced if the 
 ### Replacement Location
 The parameter will be replaced if it is present at one of the following locations:
 
-![Auth Analyzer](https://github.com/simioni87/auth_analyzer/blob/main/pics/param_replace_locations.png)
+![Auth Analyzer](pics/param_replace_locations.png)
 
 * `In Path` (e.g. `/api/user/99/profile` --> if a parameter named `user` is present, the value `99` will be replaced)
 
@@ -189,10 +202,10 @@ The parameter will be replaced if it is present at one of the following location
 
 Per default the parameter value will be replaced at each location. However, clicking on the parameter settings icon lets you restrict the location according to your needs.
 
-![Auth Analyzer](https://github.com/simioni87/auth_analyzer/blob/main/pics/param_replace_location.png)
+![Auth Analyzer](pics/param_replace_location.png)
 
 
-## Parameter removement
+## Parameter Removal
 The defined parameter can be removed completely for instance to test CSRF check mechanisms. 
 
 ## Sample Usage
@@ -200,64 +213,64 @@ The defined parameter can be removed completely for instance to test CSRF check 
 ### Auto extract session Cookie
 Define the username and password as a `static value`. The session cookie name must be defined as `auto extract`. Verify that you start navigating through the application with no session cookie set. Login to the web app. The Auth Analyzer will repeat the login request with the static parameters and automatically gets the session by the `Set-Cookie` header. This Cookie will be used for further requests of the given session. The defined Cookie will be treated as a parameter and therefore no Cookie Header must be defined.
 
-![Auth Analyzer](https://github.com/simioni87/auth_analyzer/blob/main/pics/auto_extract_session_id_1.png)
+![Auth Analyzer](pics/auto_extract_session_id_1.png)
 
 Hint: You can restrict the extract and replace conditions for a parameter to avoid malfunction at the extracting / replacing stage.
 
-![Auth Analyzer](https://github.com/simioni87/auth_analyzer/blob/main/pics/parameter_settings_session_cookie.png)
+![Auth Analyzer](pics/parameter_settings_session_cookie.png)
 
 ### Session Header and CSRF Token Parameter
 Define a Cookie header and a CSRF token (with `auto value extract`). The CSRF token value will be extracted if it is present in an `HTML Input Tag`, a `Set-Cookie Header` or a `JSON Response` of the given session.
 
-![Auth Analyzer](https://github.com/simioni87/auth_analyzer/blob/main/pics/session_header_with_csrf_token.png)
+![Auth Analyzer](pics/session_header_with_csrf_token.png)
 
 ### Auto extract from JavaScript variable
 Since the `Auto Extract` method only works on `HTML Input Fields`, `JSON Objects` or `Set-Cookie Headers` we must use the generic extraction method called `From To String`. With this extraction method we can extract any value from a response if it is located between a unique starting and ending string. The Auth Analyzer provides a context menu method to set the `From String` and `To String` automatically. Just mark the String you want to extract and set as `From-To Extract` by the context menu.
 
-![Auth Analyzer](https://github.com/simioni87/auth_analyzer/blob/main/pics/auto_extract_csrftoken_from_js_var.png)
+![Auth Analyzer](pics/auto_extract_csrftoken_from_js_var.png)
 
 ### Auto extract and insert a Bearer Token
 Since the Authorization Header is not treated as a parameter (as it is done with the Cookie Header), we can use a header insertion point to achieve what we want. Just mark and right click the value you want to replace in the specified header. The `defaultvalue` will be used if no parameter value is extracted yet.
 
-![Auth Analyzer](https://github.com/simioni87/auth_analyzer/blob/main/pics/auto_extract_and_insert_bearer_token.png)
+![Auth Analyzer](pics/auto_extract_and_insert_bearer_token.png)
 
 ### Test several roles at a time
 Just create as many sessions as you want to test several roles at a time. 
 
-![Auth Analyzer](https://github.com/simioni87/auth_analyzer/blob/main/pics/several_sessions_1.png)
+![Auth Analyzer](pics/several_sessions_1.png)
 
-### Refresh Auto Exracted Parameter Value
+### Refresh Auto-Extracted Parameter Value
 Just press `Renew` on the session status panel or repeat the affected request by the context menu (mouse right click in the table entry). Hint: The login request(s) can be marked and filtered afterwards.
 
-![Auth Analyzer](https://github.com/simioni87/auth_analyzer/blob/main/pics/renew_session.png)
+![Auth Analyzer](pics/renew_session.png)
 
 ### Test idempotent Operations
-Original Requests can be dropped for testing idempotent operations (e.g. a `DELETE` function).
+Original Requests can be dropped for testing idempotent operations (e.g. a `DELETE` function). Dropping only applies while the Analyzer is running and only to requests that are not filtered and are not known refresh endpoints.
 
-![Auth Analyzer](https://github.com/simioni87/auth_analyzer/blob/main/pics/idempotent_operations.png)
+![Auth Analyzer](pics/idempotent_operations.png)
 
 ### Test anonymous sessions
 If an anonymous user needs a valid characteristic (e.g., a valid cookie value) you have to define the header as usual. Otherwise, you can define a header to remove as follows:
 
-![Auth Analyzer](https://github.com/simioni87/auth_analyzer/blob/main/pics/test_anonymous.png)
+![Auth Analyzer](pics/test_anonymous.png)
 
 ### Test CORS configuration
-You can easily test a large number of endpoints on its individual CORS settings by setting an Origin header at `Header(s) to replace` (replaced only when the request already carries one) and select `Test CORS` on the Session Panel. By selecting `Test CORS` the Auth Analyzer will change the HTTP method to `OPTIONS` before the request is repeated
+You can easily test a large number of endpoints on its individual CORS settings by setting an Origin header at `Header(s) to replace` (replaced only when the request already carries one, unless **Add if Missing** is checked) and select `Test CORS` on the Session Panel. By selecting `Test CORS` the Auth Analyzer will change the HTTP method to `OPTIONS` before the request is repeated
 
-![Auth Analyzer](https://github.com/simioni87/auth_analyzer/blob/main/pics/test_cors.png)
+![Auth Analyzer](pics/test_cors.png)
 
 ### Test CSRF Check mechanism
 A specified parameter can be removed by selecting the `Remove Checkbox`. This can be used for instance to test the CSRF check mechanism.
 
-![Auth Analyzer](https://github.com/simioni87/auth_analyzer/blob/main/pics/remove_csrf.png)
+![Auth Analyzer](pics/remove_csrftoken.png)
 
 ### Verify the Bypass Status
 The Auth Analyzer provides a build in comparison view to verify the differences between two responses. Just mark the message you want to analyze and change the message view `(1)`. You are now able to compare the two requests `(2) (3)`. The built in `Diff` Feature will calculate and show the differences between the two requests in real time `(4)`
-![Auth Analyzer](https://github.com/simioni87/auth_analyzer/blob/main/pics/compare_view.png)
+![Auth Analyzer](pics/compare_view.png)
 
 Expanded Diff view:
 
-![Auth Analyzer](https://github.com/simioni87/auth_analyzer/blob/main/pics/diff_view.png)
+![Auth Analyzer](pics/diff_view.png)
 
 ## Processing Filter
 The Auth Analyzer should process two types of requests / responses:
@@ -273,7 +286,9 @@ For instance, we don’t want to process a static JavaScript file because it is 
 *	Exclude HTTP Methods (specified HTTP Methods can be excluded)
 *	Exclude Status Codes (specified Status Codes can be excluded)
 *	Exclude Paths (specified Paths can be excluded)
-*	Exclude Queries / Params (specified Queries / Params can be excluded) 
+*	Exclude Queries / Params (specified Queries / Params can be excluded)
+
+By default, Only In Scope, Only Proxy Traffic, Exclude Filetypes, Exclude HTTP Methods, and Exclude Status Codes are enabled; Exclude Paths and Exclude Queries / Params are disabled.
 
 Requests to the active auth flow's known token-refresh and CSRF-refresh endpoints are never repeated by the Analyzer: repeating them could consume or rotate refresh material and break authentication. Such requests are reported as filtered (`Refresh endpoint.`) instead of being replayed.
 
@@ -285,40 +300,45 @@ Every proxy request tagged with the `X-PwnFox-Color` header then creates (if the
 New sessions are only created while the Auth Analyzer is stopped, since a running setup can not be extended. Sessions which already exist are updated at any time, running or not.
 
 ## Automated Response Analysis
-*	The Response will be declared as SAME if `Both Responses have same Response Body` and `same Response Code`
-*	The Response will be declared as SIMILAR if `Both Responses have same Response Code` and `Both Responses have +-5% of response body length`
-*	The Response will be declared as DIFFERENT in every other case
+* The response is declared **SAME** if both response bodies are identical and the response codes match — or if the `Respect Response Code to flag with Status SAME` Settings option is off.
+* The response is declared **SIMILAR** if the response codes match — or if the `(Condition 1) Respect Response Code to flag with Status SIMILAR` Settings option is off — and the response body lengths differ by at most the configured deviation (`(Condition 2) Deviation of Content-Length in percent to flag with Status SIMILAR`, default 5%, range 1–100).
+* The response is declared **DIFFERENT** in every other case.
 
 ### Table Columns
 The Analyzer tab table shows the per-request columns `ID`, `Method`, `Host`, `Path`, `Code` and `Comment`, plus one column per tab named `<session> Signal`. For the baseline session (see [Session Management](#session-management)) the table column is hidden and no request is replayed for it — the auto tab for the baseline session is kept and the other columns are untouched. Each signal cell shows the bypass status and the highest-priority signal behind the comparison: the content signal (`content`, when both response bodies are byte-identical) is shown first, then the status code (e.g. `200`, when the status codes match) and then the length signal (`length`, when the body lengths are within the similar-status tolerance). When nothing matches the cell shows `none`; when a session has no response for the row it shows `N/A (—)`.
 
 ## Features
-*	Session Management (Sessions tab, auto `unauth`/`invalid`/per-session Analyzer tabs, JWT-style default auth flow)
-*	Baseline session selection (radio column in the Sessions tab; the Analyzer table hides the baseline session's column and no requests are replayed for it)
-*	Session Creation for each user role
-*	Automatic Session Creation / Update per PwnFox Container Color
-*	Renaming and Removing a Session
-*	Clone a Session
-*	Set any amount of Headers to replace (only headers already present in a request are replaced)
-*	Set Headers to remove
-*	Set any amount of parameters to replace
-*	Define how the parameter value will be discovered (automatic, static, prompt for input, from to string)
-*	Remove a specified parameter
-*	Detailed Filter Rules
-*	Detailed Status Panel for each Session
-*	Pause each Session separately
-*	Renew Auto Extracted Parameter Value automatically
-*	Repeat Request by context menu
-*	Table Data Filter
-*	Table Data Export Functionality
-*	Start / Stop / Pause the "Auth Analyzer"
-*	Pause each Session seperatly
-*	Restrict session to defined scope
-*	Filter Requests with same header(s)
+* Session Management (Sessions tab, auto `unauth`/`invalid`/per-session Analyzer tabs, JWT-style default auth flow, Jython auth flow)
+* Baseline session selection (radio column in the Sessions tab; the Analyzer table hides the baseline session's column and no requests are replayed for it)
+* Enable/disable sessions from the Sessions tab
+* Keep session valid for Proxy, Repeater, Scanner, Intruder and Sequencer (rewrite requests with current auth/CSRF/refresh material and refresh-and-retry once on an unauthorized response), plus a session-handling action for rules
+* Automatic JWT refresh from captured refresh requests, proactive JWT refresh before expiry (optional), and shared refresh discovery across equivalent sessions
+* Additional per-session tokens captured on refresh exchanges, shown masked in the Sessions table and applied on retry
+* Related requests/responses panel showing exchanges that supplied auth material and extension-made refresh requests and retries
+* Session Creation for each user role
+* Automatic Session Creation / Update per PwnFox Container Color
+* Renaming and Removing a Session
+* Clone a Session
+* Set any amount of Headers to replace (only headers already present are replaced, unless **Add if Missing** is checked)
+* Set Headers to remove
+* Set any amount of parameters to replace
+* Define how the parameter value will be discovered (automatic, static, prompt for input, from to string)
+* Remove a specified parameter
+* Match and Replace rules (plain text or regex with capture groups)
+* Detailed Filter Rules
+* Detailed Status Panel for each Session
+* Pause each Session separately
+* Renew Auto Extracted Parameter Value automatically
+* Repeat Request by context menu
+* Table Data Filter
+* Table Data Export Functionality (XML or HTML)
+* Start / Stop / Pause the "Auth Analyzer"
+* Restrict session to defined scope
+* Filter Requests with same header(s)
 * Drop Original Request functionality
-*	Detailed view of all processed Requests and Responses
-*	Send Header(s) and / or Parameter(s) directly to Auth Analyzer by Context Menu
-*	Auto save current configuration
+* Detailed view of all processed Requests and Responses
+* Send Header(s) and / or Parameter(s) directly to Auth Analyzer by Context Menu
+* Auto save current configuration
 * Save to file and load from file current configuration
 * Search function in repeated requests
-* Semi Automated Authoriztaion Testing
+* Semi Automated Authorization Testing
