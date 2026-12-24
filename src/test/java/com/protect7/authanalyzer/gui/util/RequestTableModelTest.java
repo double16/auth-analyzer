@@ -269,6 +269,24 @@ public class RequestTableModelTest extends AbstractTest {
 		assertTrue("EDT threw while applying deferred inserts: " + edtExceptions, edtExceptions.isEmpty());
 	}
 
+	@Test
+	public void refreshBeforeEdtPumpDoesNotThrowOnEdt() throws Exception {
+		List<Throwable> edtExceptions = new CopyOnWriteArrayList<>();
+		captureEdtExceptions(edtExceptions, () -> {
+			JTable table = new JTable(model);
+			table.setRowSorter(new TableRowSorter<>(model));
+			// Both notifications are deferred to the EDT; refresh() must queue
+			// behind the deferred insert instead of firing concurrently with it.
+			model.addNewRequestResponse(original);
+			model.refresh();
+			pumpEdt();
+			assertEquals(1, model.getRowCount());
+			assertEquals(1, table.getRowCount());
+			assertEquals(0, table.convertRowIndexToModel(0));
+		});
+		assertTrue("EDT threw while applying refresh: " + edtExceptions, edtExceptions.isEmpty());
+	}
+
 	private static void pumpEdt() throws Exception {
 		SwingUtilities.invokeAndWait(() -> {
 		});

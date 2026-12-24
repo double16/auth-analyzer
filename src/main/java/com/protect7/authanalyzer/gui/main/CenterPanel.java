@@ -129,7 +129,7 @@ public class CenterPanel extends JPanel implements ThemeAware {
 		filterButton.addActionListener(e -> showTableFilterDialog(tableControlPanel));
 		filterText = new PlaceholderTextField(20);
 		filterText.setPlaceholder("Enter Search Pattern...");
-		searchButton.addActionListener(e -> tableModel.fireTableDataChanged());
+		searchButton.addActionListener(e -> tableModel.refresh());
 		JPanel searchPanel = new JPanel();
 		searchPanel.add(filterText);
 		searchPanel.add(searchButton);

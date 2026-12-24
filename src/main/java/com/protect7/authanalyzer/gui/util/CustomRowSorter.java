@@ -20,13 +20,13 @@ public class CustomRowSorter extends TableRowSorter<RequestTableModel> {
 			JCheckBox showNotBypassed, JCheckBox showNA, PlaceholderTextField filterText, JCheckBox searchInPath,
 			JCheckBox searchInRequest, JCheckBox searchInResponse, JCheckBox negativeSearch) {
 		super(tableModel);
-		showOnlyMarked.addActionListener(e -> tableModel.fireTableDataChanged());
-		showDuplicates.addActionListener(e -> tableModel.fireTableDataChanged());
-		showBypassed.addActionListener(e -> tableModel.fireTableDataChanged());
-		showPotentialBypassed.addActionListener(e -> tableModel.fireTableDataChanged());
-		showNotBypassed.addActionListener(e -> tableModel.fireTableDataChanged());
-		showNA.addActionListener(e -> tableModel.fireTableDataChanged());
-		filterText.addActionListener(e -> tableModel.fireTableDataChanged());
+		showOnlyMarked.addActionListener(e -> tableModel.refresh());
+		showDuplicates.addActionListener(e -> tableModel.refresh());
+		showBypassed.addActionListener(e -> tableModel.refresh());
+		showPotentialBypassed.addActionListener(e -> tableModel.refresh());
+		showNotBypassed.addActionListener(e -> tableModel.refresh());
+		showNA.addActionListener(e -> tableModel.refresh());
+		filterText.addActionListener(e -> tableModel.refresh());
 		setMaxSortKeys(1);
 		setSortKeys(Collections.singletonList(new RowSorter.SortKey(0, SortOrder.DESCENDING)));
 

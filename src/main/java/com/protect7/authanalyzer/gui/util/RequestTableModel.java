@@ -48,6 +48,15 @@ public class RequestTableModel extends AbstractTableModel {
 		return false;
 	}
 
+	/**
+	 * Refreshes all rows, firing the notification on the EDT. Firing directly from
+	 * a non-EDT thread races queued EDT notifications (e.g. a deferred
+	 * rows-inserted event) and corrupts the attached row sorter.
+	 */
+	public void refresh() {
+		fireOnEdt(this::fireTableDataChanged);
+	}
+
 	public void deleteRequestResponse(OriginalRequestResponse requestResponse) {
 		originalRequestResponseList.remove(requestResponse);
 		fireOnEdt(this::fireTableDataChanged);

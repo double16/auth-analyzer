@@ -108,7 +108,8 @@ public class CenterPanelTest extends AbstractTest {
 		// add the row the user will select
 		OriginalRequestResponse original = makeOriginal(1);
 		config.getTableModel().addNewRequestResponse(original);
-		config.getTableModel().fireTableDataChanged();
+		config.getTableModel().refresh();
+		pumpEdt();
 
 		JTable table = (JTable) getField(centerPanel, "table");
 		table.setRowSorter(new TableRowSorter<>((RequestTableModel) table.getModel()));
@@ -181,7 +182,7 @@ public class CenterPanelTest extends AbstractTest {
 				new com.protect7.authanalyzer.entities.AnalyzerRequestResponse(
 						burp.api.montoya.http.message.HttpRequestResponse.httpRequestResponse(request, response),
 						com.protect7.authanalyzer.util.BypassConstants.DIFFERENT, null, 200, 16));
-		config.getTableModel().fireTableDataChanged();
+		config.getTableModel().refresh();
 		pumpEdt();
 
 		assertEquals(1, table.getRowCount());
