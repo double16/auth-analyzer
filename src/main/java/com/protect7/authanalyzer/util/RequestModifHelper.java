@@ -532,7 +532,7 @@ public class RequestModifHelper {
 
 			// Wildcard Replace for standard GET and POST if token name equals '*' and has
 			// static replace
-			if (token.getName().equals("*") && token.isStaticValue()
+			if (token.getName().equals("*") && token.isStaticValue() && token.getValue() != null
 					&& (parameter.type() == HttpParameterType.URL || parameter.type() == HttpParameterType.BODY)) {
 				HttpParameter modifiedParameter = HttpParameter.parameter(parameter.name(), token.getValue(),
 						parameter.type());
@@ -628,6 +628,10 @@ public class RequestModifHelper {
 			} else if (requestType == ContentType.JSON) {
 				return getModifiedJsonRequest(modifiedRequest, token);
 			}
+			if (token.getValue() == null) {
+				// A remove (or value-less) token has nothing to add.
+				return modifiedRequest;
+			}
 			HttpParameter newParameter = HttpParameter.parameter(token.getUrlEncodedName(), token.getValue(),
 					parameterType);
 			modifiedRequest = modifiedRequest.withAddedParameters(newParameter);
@@ -664,10 +668,13 @@ public class RequestModifHelper {
 				if (trimmedCookie.isEmpty()) {
 					continue;
 				}
-				boolean matches = trimmedCookie.startsWith(token.getName() + "=")
-						|| trimmedCookie.startsWith(token.getUrlEncodedName() + "=")
-						|| (!token.isCaseSensitiveTokenName()
-								&& trimmedCookie.toLowerCase().startsWith(token.getName().toLowerCase() + "="));
+				// Match the cookie name exactly (before the first '='): a prefix
+				// match would corrupt a longer cookie such as "sessid" when the
+				// token is "sess".
+				int nameEnd = trimmedCookie.indexOf('=');
+				String cookieName = nameEnd == -1 ? trimmedCookie : trimmedCookie.substring(0, nameEnd).trim();
+				boolean matches = cookieName.equals(token.getName()) || cookieName.equals(token.getUrlEncodedName())
+						|| (!token.isCaseSensitiveTokenName() && cookieName.equalsIgnoreCase(token.getName()));
 				if (matches) {
 					cookieFound = true;
 					if (!token.isRemove() && !alreadyReplaced) {
@@ -743,7 +750,7 @@ public class RequestModifHelper {
 			return request;
 		}
 		boolean modified = modifyJsonTokenValue(jsonElement, token);
-		if (!modified && token.isAddIfNotExists()) {
+		if (!modified && token.isAddIfNotExists() && !token.isRemove() && token.getValue() != null) {
 			addJsonToken(jsonElement, token);
 		}
 		String jsonBody = jsonElement.toString();

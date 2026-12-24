@@ -567,6 +567,28 @@ public class JwtAuthFlowProviderTest extends AbstractTest {
 	}
 
 	@Test
+	public void refreshAuthTokenPreservesRefreshCapture() {
+		String oldAuth = jwt("{\"username\":\"alice\"}");
+		String newAuth = jwt("{\"username\":\"alice\",\"exp\":9999999999}");
+		String currentRefresh = jwt("{\"typ\":\"refresh\",\"id\":\"current\"}");
+		String newRefresh = jwt("{\"typ\":\"refresh\",\"id\":\"new\"}");
+		HttpRequest template = HttpRequest.httpRequest(HttpService.httpService(HOST, 443, true),
+				"POST /api/auth/refresh HTTP/1.1\r\nHost: " + HOST + "\r\nCookie: refreshToken=stale-template\r\n\r\n");
+		AuthMaterial current = new AuthMaterial("alice", LocatedToken.header("Authorization", oldAuth, true),
+				LocatedToken.cookie("refreshToken", currentRefresh), null, null, null, "/api/auth/refresh", template,
+				null, null);
+		JwtAuthFlowProvider provider = new JwtAuthFlowProvider(AuthMaterialConfig.defaults(),
+				request -> HttpRequestResponse.httpRequestResponse(request,
+						HttpResponse.httpResponse(
+								"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nSet-Cookie: refreshToken="
+										+ newRefresh + "; Path=/\r\n\r\n{\"token\":\"" + newAuth + "\"}")));
+		var refreshed = provider.refreshAuthToken(message("Authorization: Bearer " + oldAuth), current);
+		assertTrue(refreshed.isPresent());
+		assertEquals("/api/auth/refresh", refreshed.get().getTokenRefreshPath().orElse(null));
+		assertTrue(refreshed.get().getTokenRefreshRequest().isPresent());
+	}
+
+	@Test
 	public void refreshAuthTokenEmptyWithoutSenderOrCapture() {
 		String auth = jwt("{\"username\":\"alice\"}");
 		AuthMaterial current = new AuthMaterial("alice", LocatedToken.header("Authorization", auth, true),
