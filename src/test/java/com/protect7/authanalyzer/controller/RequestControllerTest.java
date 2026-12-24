@@ -121,6 +121,12 @@ public class RequestControllerTest extends AbstractTest {
 	}
 
 	@Test
+	public void analyzeDoesNotThrowWhenTableModelIsNull() {
+		config.setTableModel(null);
+		new RequestController().analyze(messageWith("token"));
+	}
+
+	@Test
 	public void disabledSessionMakesNoRequest() {
 		Session session = makeSession("bob");
 		session.setDisabled(true);

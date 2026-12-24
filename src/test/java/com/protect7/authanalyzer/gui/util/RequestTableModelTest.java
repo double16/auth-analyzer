@@ -207,4 +207,19 @@ public class RequestTableModelTest extends AbstractTest {
 		assertNull(model.getValueAt(1, 0));
 		assertNull(model.getValueAt(-1, 0));
 	}
+
+	@Test
+	public void staleColumnIndexesDoNotThrowWhenSessionsShrink() {
+		config.addSession(makeSession("one"));
+		config.addSession(makeSession("two"));
+		addRow();
+		assertEquals(String.class, model.getColumnClass(7));
+		config.clearSessionList();
+		assertEquals(6, model.getColumnCount());
+		assertEquals(String.class, model.getColumnClass(6));
+		assertEquals(String.class, model.getColumnClass(99));
+		assertEquals("", model.getColumnName(6));
+		assertNull(model.getValueAt(0, 6));
+		assertNull(model.getValueAt(0, 99));
+	}
 }

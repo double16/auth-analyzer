@@ -21,6 +21,7 @@ import com.protect7.authanalyzer.entities.TokenPriority;
 import com.protect7.authanalyzer.auth.AuthRefreshCoordinator;
 import com.protect7.authanalyzer.auth.RefreshEndpointMatcher;
 import com.protect7.authanalyzer.auth.SessionRegistry;
+import com.protect7.authanalyzer.gui.util.RequestTableModel;
 import com.protect7.authanalyzer.util.BypassConstants;
 import com.protect7.authanalyzer.util.CurrentConfig;
 import com.protect7.authanalyzer.util.ExtractionHelper;
@@ -208,7 +209,10 @@ public class RequestController {
 			}
 			OriginalRequestResponse requestResponse = new OriginalRequestResponse(mapId, originalRequestResponse,
 					originalRequest.method(), url, infoText, originalStatusCode, originalResponseContentLength);
-			CurrentConfig.getCurrentConfig().getTableModel().addNewRequestResponse(requestResponse);
+			RequestTableModel tableModel = CurrentConfig.getCurrentConfig().getTableModel();
+			if (tableModel != null) {
+				tableModel.addNewRequestResponse(requestResponse);
+			}
 			GenericHelper.animateBurpExtensionTab();
 		}
 	}

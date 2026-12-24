@@ -872,7 +872,7 @@ public class ConfigurationPanel extends JPanel implements ThemeAware {
 	}
 
 	private boolean doModify() {
-		if (config.getTableModel().getRowCount() > 0 && !sessionListChanged) {
+		if (config.getTableModel() != null && config.getTableModel().getRowCount() > 0 && !sessionListChanged) {
 			int selection = JOptionPane.showConfirmDialog(this,
 					"You are going to modify your session setup." + "\nTable data will be lost.",
 					"Change Session Setup", JOptionPane.OK_CANCEL_OPTION);

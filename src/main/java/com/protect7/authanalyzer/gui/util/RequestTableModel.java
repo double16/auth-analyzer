@@ -8,6 +8,7 @@ import javax.swing.SwingUtilities;
 import javax.swing.table.AbstractTableModel;
 import com.protect7.authanalyzer.entities.AnalyzerRequestResponse;
 import com.protect7.authanalyzer.entities.OriginalRequestResponse;
+import com.protect7.authanalyzer.entities.Session;
 import com.protect7.authanalyzer.util.BypassConstants;
 import com.protect7.authanalyzer.util.CurrentConfig;
 
@@ -146,15 +147,21 @@ public class RequestTableModel extends AbstractTableModel {
 		if (column == 4) {
 			return originalRequestResponse.getStatusCode();
 		}
-		if (column >= FIRST_SESSION_COLUMN && column < commentColumn()) {
-			AnalyzerRequestResponse response = config.getSessions().get(column - FIRST_SESSION_COLUMN)
-					.getRequestResponseMap().get(originalRequestResponse.getId());
+		int comment = commentColumn();
+		if (column >= FIRST_SESSION_COLUMN && column < comment) {
+			java.util.List<Session> sessions = config.getSessions();
+			int sessionIndex = column - FIRST_SESSION_COLUMN;
+			if (sessionIndex >= sessions.size()) {
+				return null;
+			}
+			AnalyzerRequestResponse response = sessions.get(sessionIndex).getRequestResponseMap()
+					.get(originalRequestResponse.getId());
 			return buildSignalCell(originalRequestResponse, response);
 		}
-		if (column == commentColumn()) {
+		if (column == comment) {
 			return originalRequestResponse.getComment();
 		}
-		throw new IndexOutOfBoundsException("Column index out of bounds: " + column);
+		return null;
 	}
 
 	@Override
@@ -174,13 +181,16 @@ public class RequestTableModel extends AbstractTableModel {
 		if (column == 4) {
 			return Column.Code.toString();
 		}
-		if (column >= FIRST_SESSION_COLUMN && column < commentColumn()) {
-			return config.getSessions().get(column - FIRST_SESSION_COLUMN).getName();
+		int comment = commentColumn();
+		if (column >= FIRST_SESSION_COLUMN && column < comment) {
+			java.util.List<Session> sessions = config.getSessions();
+			int sessionIndex = column - FIRST_SESSION_COLUMN;
+			return sessionIndex < sessions.size() ? sessions.get(sessionIndex).getName() : "";
 		}
-		if (column == commentColumn()) {
+		if (column == comment) {
 			return Column.Comment.toString();
 		}
-		throw new IndexOutOfBoundsException("Column index out of bounds: " + column);
+		return "";
 	}
 
 	@Override
@@ -200,13 +210,7 @@ public class RequestTableModel extends AbstractTableModel {
 		if (columnIndex == 4) {
 			return Integer.class;
 		}
-		if (columnIndex >= FIRST_SESSION_COLUMN && columnIndex < commentColumn()) {
-			return String.class;
-		}
-		if (columnIndex == commentColumn()) {
-			return String.class;
-		}
-		throw new IndexOutOfBoundsException("Column index out of bounds: " + columnIndex);
+		return String.class;
 	}
 
 	public enum Column {
