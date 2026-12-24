@@ -3,6 +3,7 @@ package com.protect7.authanalyzer.gui.main;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNotSame;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
@@ -642,6 +643,41 @@ public class ConfigurationPanelTest extends AbstractTest {
 		assertFalse(panel.getAutoSessionNames().contains("user1"));
 		assertNotNull(panel.getSessionPanelByName("user1"));
 		assertNull(panel.getAutoSessionPanelByName("user1"));
+	}
+
+	@Test
+	public void startingRebuildsComparePanesWhenOutOfSyncEvenIfSessionListUnchanged() throws Exception {
+		panel.sessionListChanged = true;
+		panel.createSessionObjects(false);
+		CenterPanel centerPanel = AuthAnalyzerExtension.mainPanel.getCenterPanel();
+		centerPanel.initCenterPanel();
+		assertFalse(centerPanel.comparePanesOutOfSync());
+		var tableModelBefore = config.getTableModel();
+		assertNotNull(tableModelBefore);
+
+		// Simulate a compare pane that missed a session: drop one pane entry
+		// without touching the config or the sessionListChanged flag.
+		Field tabbedPanelField = CenterPanel.class.getDeclaredField("tabbedPanel1");
+		tabbedPanelField.setAccessible(true);
+		RequestResponsePanel tabbedPanel1 = (RequestResponsePanel) tabbedPanelField.get(centerPanel);
+		Field paneMapField = RequestResponsePanel.class.getDeclaredField("sessionTabbedPaneMap");
+		paneMapField.setAccessible(true);
+		@SuppressWarnings("unchecked")
+		var panes = (java.util.Map<String, javax.swing.JTabbedPane>) paneMapField.get(tabbedPanel1);
+		panes.remove("user1");
+		int index = tabbedPanel1.indexOfTab("user1");
+		if (index >= 0) {
+			tabbedPanel1.removeTabAt(index);
+		}
+		assertTrue(centerPanel.comparePanesOutOfSync());
+
+		panel.sessionListChanged = false;
+		panel.startStopButtonPressed();
+
+		assertFalse(centerPanel.comparePanesOutOfSync());
+		assertTrue(config.isRunning());
+		assertNotSame(tableModelBefore, config.getTableModel());
+		assertTrue(tabbedPanel1.indexOfTab("user1") >= 0);
 	}
 
 	@Test

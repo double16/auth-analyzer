@@ -26,6 +26,7 @@
 - Add PwnFox container session support: auto create/update sessions from `X-PwnFox-Color` headers (or Burp highlight fallback) with configurable headers to take over.
 
 ## Fixes
+- Fix compare panes not gaining a tab for a session discovered while the analyzer is running (and not rebuilding it on stop/start).
 - Fix token values being URL-encoded/decoded again every time a session was rebuilt from its panel, corrupting extracted and static values.
 - Fix JSON token replacement/removal silently skipping fields explicitly set to `null`, and large integer JSON values being written as strings.
 - Fix auto-extraction ignoring the case-insensitive parameter-name setting for JSON, cookie, and HTML fields.

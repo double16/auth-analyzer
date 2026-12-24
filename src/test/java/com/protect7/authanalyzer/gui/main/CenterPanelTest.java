@@ -1,7 +1,9 @@
 package com.protect7.authanalyzer.gui.main;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 
 import java.lang.reflect.Field;
@@ -378,18 +380,127 @@ public class CenterPanelTest extends AbstractTest {
 			assertEquals("Original", tabbedPanel(centerPanel, "tabbedPanel1").getSelectedSession());
 			assertEquals("Original", tabbedPanel(centerPanel, "tabbedPanel2").getSelectedSession());
 
-			// clearing the registry removes the baseline, re-showing every tab
+			// clearing the registry drops the discovered sessions from the config,
+			// so their compare panes are pruned too
 			registry.clear();
 			pumpEdt();
-			assertEquals(List.of("Original", "unauth", "invalid", "alice", "bob", "carol"),
+			assertEquals(List.of("Original", "unauth", "invalid"),
 					visibleTitles(tabbedPanel(centerPanel, "tabbedPanel1")));
-			assertEquals(List.of("Original", "unauth", "invalid", "alice", "bob", "carol"),
+			assertEquals(List.of("Original", "unauth", "invalid"),
 					visibleTitles(tabbedPanel(centerPanel, "tabbedPanel2")));
 		} finally {
 			SessionRegistry.getInstance().clear();
 			mainPanel.dispose();
 			AuthAnalyzerExtension.mainPanel = null;
 		}
+	}
+
+	@Test
+	public void newSessionAppearsInBothComparePanesWithoutReinit() throws Exception {
+		mainPanel = new MainPanel();
+		try {
+			SessionRegistry registry = SessionRegistry.getInstance();
+			registry.replaceAll(
+					java.util.List.of(new AuthMaterial("alice", "token-alice", null, null, java.time.Instant.now()),
+							new AuthMaterial("bob", "token-bob", null, null, java.time.Instant.now())));
+			pumpEdt();
+			CenterPanel centerPanel = mainPanel.getCenterPanel();
+			centerPanel.initCenterPanel();
+			assertEquals(List.of("Original", "unauth", "invalid", "bob"),
+					visibleTitles(tabbedPanel(centerPanel, "tabbedPanel1")));
+			Object bobPane = sessionTabbedPaneMap(tabbedPanel(centerPanel, "tabbedPanel1")).get("bob");
+
+			// A new user arrives while running: no manual initCenterPanel().
+			registry.replaceAll(
+					java.util.List.of(new AuthMaterial("alice", "token-alice", null, null, java.time.Instant.now()),
+							new AuthMaterial("bob", "token-bob", null, null, java.time.Instant.now()),
+							new AuthMaterial("carol", "token-carol", null, null, java.time.Instant.now())));
+			pumpEdt();
+
+			assertEquals(List.of("Original", "unauth", "invalid", "bob", "carol"),
+					visibleTitles(tabbedPanel(centerPanel, "tabbedPanel1")));
+			assertEquals(List.of("Original", "unauth", "invalid", "bob", "carol"),
+					visibleTitles(tabbedPanel(centerPanel, "tabbedPanel2")));
+			assertSame(bobPane, sessionTabbedPaneMap(tabbedPanel(centerPanel, "tabbedPanel1")).get("bob"));
+
+			// A duplicate notification adds no duplicate tab.
+			registry.updateMaterial(new AuthMaterial("carol", "token-carol", null, null, java.time.Instant.now()));
+			pumpEdt();
+			assertEquals(List.of("Original", "unauth", "invalid", "bob", "carol"),
+					visibleTitles(tabbedPanel(centerPanel, "tabbedPanel1")));
+
+			// Clearing the registry prunes the discovered sessions' panes.
+			registry.clear();
+			pumpEdt();
+			assertEquals(List.of("Original", "unauth", "invalid"),
+					visibleTitles(tabbedPanel(centerPanel, "tabbedPanel1")));
+			assertEquals(List.of("Original", "unauth", "invalid"),
+					visibleTitles(tabbedPanel(centerPanel, "tabbedPanel2")));
+			assertFalse(sessionTabbedPaneMap(tabbedPanel(centerPanel, "tabbedPanel1")).containsKey("carol"));
+			assertFalse(sessionTabbedPaneMap(tabbedPanel(centerPanel, "tabbedPanel2")).containsKey("bob"));
+		} finally {
+			SessionRegistry.getInstance().clear();
+			mainPanel.dispose();
+			AuthAnalyzerExtension.mainPanel = null;
+		}
+	}
+
+	@Test
+	public void newBaselineSessionIsRetainedButHiddenInBothComparePanes() throws Exception {
+		mainPanel = new MainPanel();
+		try {
+			SessionRegistry registry = SessionRegistry.getInstance();
+			registry.replaceAll(
+					java.util.List.of(new AuthMaterial("alice", "token-alice", null, null, java.time.Instant.now())));
+			pumpEdt();
+			CenterPanel centerPanel = mainPanel.getCenterPanel();
+			centerPanel.initCenterPanel();
+
+			registry.setBaselineUsername("alice");
+			pumpEdt();
+			registry.replaceAll(
+					java.util.List.of(new AuthMaterial("alice", "token-alice", null, null, java.time.Instant.now()),
+							new AuthMaterial("bob", "token-bob", null, null, java.time.Instant.now())));
+			pumpEdt();
+
+			// bob is discovered live; alice is the baseline, so only bob is visible
+			// beyond the shared tabs, but both panes retain the baseline pane.
+			assertEquals(List.of("Original", "unauth", "invalid", "bob"),
+					visibleTitles(tabbedPanel(centerPanel, "tabbedPanel1")));
+			assertEquals(List.of("Original", "unauth", "invalid", "bob"),
+					visibleTitles(tabbedPanel(centerPanel, "tabbedPanel2")));
+			assertTrue(sessionTabbedPaneMap(tabbedPanel(centerPanel, "tabbedPanel1")).containsKey("alice"));
+			assertTrue(sessionTabbedPaneMap(tabbedPanel(centerPanel, "tabbedPanel2")).containsKey("alice"));
+		} finally {
+			SessionRegistry.getInstance().clear();
+			mainPanel.dispose();
+			AuthAnalyzerExtension.mainPanel = null;
+		}
+	}
+
+	@Test
+	public void comparePanesOutOfSyncUntilInitRebuildsStalePanes() throws Exception {
+		mainPanel = newMainPanelWithSession("user1");
+		pumpEdt();
+		CenterPanel centerPanel = mainPanel.getCenterPanel();
+		assertFalse(centerPanel.comparePanesOutOfSync());
+
+		config.addSession(makeSession("user2"));
+		assertTrue(centerPanel.comparePanesOutOfSync());
+
+		centerPanel.initCenterPanel();
+		assertFalse(centerPanel.comparePanesOutOfSync());
+		assertTrue(sessionTabbedPaneMap(tabbedPanel(centerPanel, "tabbedPanel1")).containsKey("user2"));
+
+		config.getSessions().removeIf(session -> session.getName().equals("user2"));
+		centerPanel.initCenterPanel();
+		assertFalse(centerPanel.comparePanesOutOfSync());
+		java.util.Set<String> expected = new java.util.LinkedHashSet<>();
+		expected.add("Original");
+		for (Session session : config.getSessions()) {
+			expected.add(session.getName());
+		}
+		assertEquals(expected, sessionTabbedPaneMap(tabbedPanel(centerPanel, "tabbedPanel1")).keySet());
 	}
 
 	@Test

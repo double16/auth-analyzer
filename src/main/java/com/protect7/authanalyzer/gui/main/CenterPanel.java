@@ -11,6 +11,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
@@ -685,8 +686,26 @@ public class CenterPanel extends JPanel implements ThemeAware {
 			return;
 		}
 		updateColumnWidths();
+		tabbedPanel1.syncSessions();
+		tabbedPanel2.syncSessions();
 		tabbedPanel1.applyBaselineVisibility();
 		tabbedPanel2.applyBaselineVisibility();
+	}
+
+	/**
+	 * True when either compare pane does not yet have a pane for every configured
+	 * session.
+	 */
+	public boolean comparePanesOutOfSync() {
+		Set<String> expected = new LinkedHashSet<>();
+		for (Session session : config.getSessions()) {
+			if (session != null && session.getName() != null
+					&& !tabbedPanel1.TITLE_ORIGINAL.equals(session.getName())) {
+				expected.add(session.getName());
+			}
+		}
+		return !tabbedPanel1.getSessionPaneNames().equals(expected)
+				|| !tabbedPanel2.getSessionPaneNames().equals(expected);
 	}
 
 	private void updateColumnWidths() {

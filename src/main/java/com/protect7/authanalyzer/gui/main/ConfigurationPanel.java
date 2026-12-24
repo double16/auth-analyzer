@@ -992,7 +992,7 @@ public class ConfigurationPanel extends JPanel implements ThemeAware {
 						filter.resetFilteredAmount();
 					}
 
-					if (sessionListChanged) {
+					if (sessionListChanged || mainPanel.getCenterPanel().comparePanesOutOfSync()) {
 						mainPanel.getCenterPanel().initCenterPanel();
 					}
 					sessionTabbedPane.setModifEnabled(false);

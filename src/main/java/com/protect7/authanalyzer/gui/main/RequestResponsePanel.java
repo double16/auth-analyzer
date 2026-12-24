@@ -3,7 +3,10 @@ package com.protect7.authanalyzer.gui.main;
 import java.awt.Component;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.Iterator;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 import javax.swing.JPanel;
 import javax.swing.JTabbedPane;
 
@@ -41,6 +44,7 @@ public class RequestResponsePanel extends JTabbedPane {
 	public void init() {
 		removeAll();
 		sessionOrder.clear();
+		sessionTabbedPaneMap.clear();
 		SessionTabbedPane originalSessionTabbedPane = new SessionTabbedPane(TITLE_ORIGINAL);
 		add(TITLE_ORIGINAL, originalSessionTabbedPane);
 		sessionTabbedPaneMap.put(TITLE_ORIGINAL, originalSessionTabbedPane);
@@ -54,6 +58,68 @@ public class RequestResponsePanel extends JTabbedPane {
 			setSelectedIndex(1);
 		}
 		applyBaselineVisibility();
+	}
+
+	/**
+	 * Reconciles this pane with {@link CurrentConfig}: creates a pane for each
+	 * configured session that has none yet and drops panes for sessions that are no
+	 * longer configured. Existing panes are reused so rendered request/response
+	 * content is preserved. Visibility (baseline hiding) is left to
+	 * {@link #applyBaselineVisibility()}.
+	 */
+	public void syncSessions() {
+		Set<String> desired = new LinkedHashSet<>();
+		for (Session session : CurrentConfig.getCurrentConfig().getSessions()) {
+			if (session != null && session.getName() != null && !TITLE_ORIGINAL.equals(session.getName())) {
+				desired.add(session.getName());
+			}
+		}
+		for (String name : desired) {
+			if (!sessionTabbedPaneMap.containsKey(name)) {
+				sessionTabbedPaneMap.put(name, new SessionTabbedPane(name));
+			}
+		}
+		Iterator<String> iterator = sessionTabbedPaneMap.keySet().iterator();
+		while (iterator.hasNext()) {
+			String name = iterator.next();
+			if (!TITLE_ORIGINAL.equals(name) && !desired.contains(name)) {
+				int index = indexOfTab(name);
+				if (index >= 0) {
+					removeTabAt(index);
+				}
+				iterator.remove();
+			}
+		}
+		sessionOrder.clear();
+		sessionOrder.addAll(desired);
+	}
+
+	public Set<String> getSessionPaneNames() {
+		Set<String> names = new LinkedHashSet<>();
+		for (String name : sessionOrder) {
+			if (sessionTabbedPaneMap.containsKey(name)) {
+				names.add(name);
+			}
+		}
+		return Set.copyOf(names);
+	}
+
+	private SessionTabbedPane ensureSessionPane(String sessionName) {
+		if (sessionName == null) {
+			return null;
+		}
+		SessionTabbedPane existing = sessionTabbedPaneMap.get(sessionName);
+		if (existing != null) {
+			return existing;
+		}
+		if (CurrentConfig.getCurrentConfig().getSessionByName(sessionName) == null) {
+			return null;
+		}
+		SessionTabbedPane created = new SessionTabbedPane(sessionName);
+		sessionTabbedPaneMap.put(sessionName, created);
+		sessionOrder.add(sessionName);
+		applyBaselineVisibility();
+		return created;
 	}
 
 	/**
@@ -99,14 +165,16 @@ public class RequestResponsePanel extends JTabbedPane {
 	}
 
 	public void setRequestMessage(String sessionName, Component component, RawEditor messageEditor) {
-		if (sessionTabbedPaneMap.containsKey(sessionName)) {
-			sessionTabbedPaneMap.get(sessionName).setRequestMessage(component, messageEditor);
+		SessionTabbedPane sessionTabbedPane = ensureSessionPane(sessionName);
+		if (sessionTabbedPane != null) {
+			sessionTabbedPane.setRequestMessage(component, messageEditor);
 		}
 	}
 
 	public void setResponseMessage(String sessionName, Component component, RawEditor messageEditor) {
-		if (sessionTabbedPaneMap.containsKey(sessionName)) {
-			sessionTabbedPaneMap.get(sessionName).setResponseMessage(component, messageEditor);
+		SessionTabbedPane sessionTabbedPane = ensureSessionPane(sessionName);
+		if (sessionTabbedPane != null) {
+			sessionTabbedPane.setResponseMessage(component, messageEditor);
 		}
 	}
 
