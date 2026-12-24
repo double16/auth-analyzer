@@ -2,6 +2,7 @@ package com.protect7.authanalyzer.gui.entity;
 
 import java.awt.Component;
 import java.awt.Desktop;
+import java.awt.FlowLayout;
 import java.awt.GridBagConstraints;
 import java.awt.GridBagLayout;
 import java.awt.Insets;
@@ -68,6 +69,9 @@ public class SessionPanel extends JPanel {
 	public SessionPanel(String sessionName, MainPanel mainPanel) {
 		this.sessionName = sessionName;
 		this.mainPanel = mainPanel;
+		// Left-align the form instead of FlowLayout's default centring, so widening
+		// the Sessions tab does not push the form away from the left edge.
+		setLayout(new FlowLayout(FlowLayout.LEFT, 0, 0));
 		sessionPanel.setLayout(new GridBagLayout());
 		c.gridx = 0;
 		c.anchor = GridBagConstraints.WEST;

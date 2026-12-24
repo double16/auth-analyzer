@@ -256,16 +256,25 @@ public class ConfigurationPanel extends JPanel implements ThemeAware {
 		c.gridx = 0;
 		c.gridy = 0;
 		c.anchor = GridBagConstraints.PAGE_START;
+		c.fill = GridBagConstraints.NONE;
+		c.weightx = 0.0;
 		c.insets = new Insets(10, 20, 20, 20);
 
 		add(startStopButtonPanel, c);
 		c.gridx = 1;
 		c.insets = new Insets(5, 20, 20, 20);
+		// The Sessions pane absorbs all spare width so the controls stay pinned
+		// to the left edge and the Filters to the right edge instead of the
+		// whole three-column grid being centred with empty gutters either side.
+		c.fill = GridBagConstraints.BOTH;
+		c.weightx = 1.0;
 		sessionTabbedPane.setBorder(
 				new CompoundBorder(BorderFactory.createTitledBorder("Sessions"), new EmptyBorder(3, 3, 3, 3)));
 		add(sessionTabbedPane, c);
 		c.insets = new Insets(5, 20, 20, 25);
 		c.gridx = 2;
+		c.fill = GridBagConstraints.NONE;
+		c.weightx = 0.0;
 		filterPanel.setBorder(
 				new CompoundBorder(BorderFactory.createTitledBorder("Filters"), new EmptyBorder(3, 3, 3, 3)));
 		add(filterPanel, c);

@@ -23,6 +23,8 @@ import burp.api.montoya.http.message.HttpRequestResponse;
 import burp.api.montoya.http.message.requests.HttpRequest;
 import burp.api.montoya.http.message.responses.HttpResponse;
 import javax.swing.SwingUtilities;
+import javax.swing.JComponent;
+import javax.swing.JPanel;
 
 import java.lang.reflect.Field;
 import java.nio.charset.StandardCharsets;
@@ -893,5 +895,46 @@ public class ConfigurationPanelTest extends AbstractTest {
 	private static void flushEvents() throws Exception {
 		SwingUtilities.invokeAndWait(() -> {
 		});
+	}
+
+	@Test
+	public void topRowPinsControlsLeftFiltersRightAndSessionsAbsorbSpareWidth() throws Exception {
+		Field filterField = ConfigurationPanel.class.getDeclaredField("filterPanel");
+		filterField.setAccessible(true);
+		JPanel filterPanel = (JPanel) filterField.get(panel);
+		Field sessionsField = ConfigurationPanel.class.getDeclaredField("sessionTabbedPane");
+		sessionsField.setAccessible(true);
+		JComponent sessionsPane = (JComponent) sessionsField.get(panel);
+		JComponent controlsPanel = (JComponent) panel.getComponent(0);
+
+		panel.setSize(1600, 500);
+		panel.doLayout();
+
+		assertEquals("controls must sit at the left inset, not centred with a gutter", 20, controlsPanel.getX());
+		assertEquals("filters must sit at the right inset, not centred with a gutter", 1600 - 25,
+				filterPanel.getX() + filterPanel.getWidth());
+		assertEquals(40, sessionsPane.getX() - (controlsPanel.getX() + controlsPanel.getWidth()));
+		assertEquals(40, filterPanel.getX() - (sessionsPane.getX() + sessionsPane.getWidth()));
+
+		int wideSessionsWidth = sessionsPane.getWidth();
+		panel.setSize(1200, 500);
+		panel.doLayout();
+		assertTrue("widening the panel must widen the Sessions pane, not create gutters",
+				sessionsPane.getWidth() < wideSessionsWidth);
+		assertEquals(20, controlsPanel.getX());
+		assertEquals(1200 - 25, filterPanel.getX() + filterPanel.getWidth());
+	}
+
+	@Test
+	public void sessionPanelFormStaysLeftAlignedWhenTabWidened() throws Exception {
+		com.protect7.authanalyzer.gui.entity.SessionPanel sessionPanel = new com.protect7.authanalyzer.gui.entity.SessionPanel(
+				"layout-check", AuthAnalyzerExtension.mainPanel);
+		sessionPanel.setSize(1200, 400);
+		sessionPanel.doLayout();
+
+		Field formField = com.protect7.authanalyzer.gui.entity.SessionPanel.class.getDeclaredField("sessionPanel");
+		formField.setAccessible(true);
+		JComponent form = (JComponent) formField.get(sessionPanel);
+		assertEquals(0, form.getX());
 	}
 }
