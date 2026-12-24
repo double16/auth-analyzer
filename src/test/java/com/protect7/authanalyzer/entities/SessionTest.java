@@ -33,6 +33,7 @@ public class SessionTest extends AbstractTest {
 		assertFalse(session.isFilterRequestsWithSameHeader());
 		assertFalse(session.isRestrictToScope());
 		assertFalse(session.isTestCors());
+		assertFalse(session.isAddIfMissing());
 		assertEquals(null, session.getScopeUrl());
 		assertEquals(0, session.getTabbedPaneRequestIndex());
 		assertEquals(0, session.getTabbedPaneResponseIndex());
@@ -54,6 +55,9 @@ public class SessionTest extends AbstractTest {
 
 		session.setTestCors(true);
 		assertTrue(session.isTestCors());
+
+		session.setAddIfMissing(true);
+		assertTrue(session.isAddIfMissing());
 
 		session.setTabbedPaneRequestIndex(2);
 		assertEquals(2, session.getTabbedPaneRequestIndex());
@@ -173,7 +177,7 @@ public class SessionTest extends AbstractTest {
 		ExclusionStrategy strategy = session.getExclusionStrategy();
 
 		java.util.Set<String> skippedSessionFields = java.util.Set.of("tabbedPaneRequestIndex",
-				"tabbedPaneResponseIndex", "requestResponseMap", "statusPanel");
+				"tabbedPaneResponseIndex", "requestResponseMap", "statusPanel", "disabled", "manualOverride");
 		for (java.lang.reflect.Field field : Session.class.getDeclaredFields()) {
 			FieldAttributes fa = new FieldAttributes(field);
 			assertEquals("skip behavior for " + field.getName(), skippedSessionFields.contains(field.getName()),

@@ -13,11 +13,19 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Optional;
 import com.protect7.authanalyzer.entities.AnalyzerRequestResponse;
 import com.protect7.authanalyzer.entities.OriginalRequestResponse;
 import com.protect7.authanalyzer.entities.Session;
 import com.protect7.authanalyzer.entities.Token;
 import com.protect7.authanalyzer.entities.TokenPriority;
+import com.protect7.authanalyzer.auth.AuthRefreshCoordinator;
+import com.protect7.authanalyzer.auth.AuthMaterial;
+import com.protect7.authanalyzer.auth.AuthRequestRewriter;
+import com.protect7.authanalyzer.auth.AutoTabTitles;
+import com.protect7.authanalyzer.auth.RefreshEndpointMatcher;
+import com.protect7.authanalyzer.auth.SessionRegistry;
+import com.protect7.authanalyzer.gui.util.RequestTableModel;
 import com.protect7.authanalyzer.util.BypassConstants;
 import com.protect7.authanalyzer.util.CurrentConfig;
 import com.protect7.authanalyzer.util.ExtractionHelper;
@@ -54,6 +62,8 @@ public class RequestController {
 			HttpRequest originalRequest = originalRequestResponse.request();
 			HttpResponse originalResponse = originalRequestResponse.response();
 			List<String> originalHeaderLines = toHeaderLines(originalRequest);
+			boolean refreshEndpoint = RefreshEndpointMatcher
+					.isRefreshEndpoint(SessionRegistry.getInstance().getProvider(), originalRequest);
 			for (Session session : CurrentConfig.getCurrentConfig().getSessions()) {
 				boolean isFiltered = false;
 				if (!session.getStatusPanel().isRunning()) {
@@ -71,6 +81,28 @@ public class RequestController {
 				} else if (session.isRestrictToScope() && !scopeMatches(originalRequest, session)) {
 					AnalyzerRequestResponse analyzerRequestResponse = new AnalyzerRequestResponse(null,
 							BypassConstants.NA, "Filtered due to scope restriction.", -1, -1);
+					session.putRequestResponse(mapId, analyzerRequestResponse);
+					session.getStatusPanel().incrementAmountOfFitleredRequests();
+					isFiltered = true;
+				} else if (session.isDisabled()) {
+					AnalyzerRequestResponse analyzerRequestResponse = new AnalyzerRequestResponse(null,
+							BypassConstants.NA, "Session disabled.", -1, -1);
+					session.putRequestResponse(mapId, analyzerRequestResponse);
+					session.getStatusPanel().incrementAmountOfFitleredRequests();
+					isFiltered = true;
+				} else if (SessionRegistry.getInstance().isBaseline(session.getName())) {
+					// The baseline session is the reference: the original request
+					// already ran as that user, so replaying it would be redundant.
+					AnalyzerRequestResponse analyzerRequestResponse = new AnalyzerRequestResponse(null,
+							BypassConstants.NA, "Baseline session.", -1, -1);
+					session.putRequestResponse(mapId, analyzerRequestResponse);
+					session.getStatusPanel().incrementAmountOfFitleredRequests();
+					isFiltered = true;
+				} else if (refreshEndpoint) {
+					// Repeating a token/CSRF refresh could consume or rotate the
+					// refresh material, breaking authentication.
+					AnalyzerRequestResponse analyzerRequestResponse = new AnalyzerRequestResponse(null,
+							BypassConstants.NA, "Refresh endpoint.", -1, -1);
 					session.putRequestResponse(mapId, analyzerRequestResponse);
 					session.getStatusPanel().incrementAmountOfFitleredRequests();
 					isFiltered = true;
@@ -94,8 +126,46 @@ public class RequestController {
 							ByteArray.byteArray(messageBytes));
 
 					// Perform modified request
+					// Proactively refresh an expiring JWT (registry-backed,
+					// non-baseline sessions only; baseline is filtered above)
+					// and overlay the refreshed material before sending.
+					try {
+						Optional<AuthMaterial> refreshed = new AuthRefreshCoordinator(SessionRegistry.getInstance(),
+								SessionRegistry.getInstance()::getProvider,
+								req -> AuthAnalyzerExtension.api.http().sendRequest(req),
+								SessionRegistry.getInstance().getHistory())
+								.refreshExpiringForSession(session.getName(), requestToSend);
+						if (refreshed.isPresent()) {
+							requestToSend = AuthRequestRewriter.apply(requestToSend, refreshed.get());
+						}
+					} catch (Exception ignored) {
+						// Keep the modified request as built.
+					}
 					HttpRequestResponse sessionRequestResponse = AuthAnalyzerExtension.api.http()
 							.sendRequest(requestToSend);
+
+					// Unauthorized detection for replayed requests: refresh auth + CSRF
+					// and retry once, then analyze the retried response.
+					// The unauth/invalid tabs intentionally send no valid auth, so
+					// their 401s are expected results, not refreshable failures.
+					if (sessionRequestResponse != null && sessionRequestResponse.response() != null
+							&& !AutoTabTitles.UNAUTH.equals(session.getName())
+							&& !AutoTabTitles.INVALID.equals(session.getName())
+							&& SessionRegistry.getInstance().getProvider().supportsRefresh()) {
+						try {
+							HttpResponse retried = new AuthRefreshCoordinator(SessionRegistry.getInstance(),
+									SessionRegistry.getInstance()::getProvider,
+									req -> AuthAnalyzerExtension.api.http().sendRequest(req),
+									SessionRegistry.getInstance().getHistory())
+									.handleUnauthorized(sessionRequestResponse, null, session.getName());
+							if (retried != sessionRequestResponse.response()) {
+								sessionRequestResponse = HttpRequestResponse.httpRequestResponse(requestToSend,
+										retried);
+							}
+						} catch (Exception ignored) {
+							// Keep the original replayed response.
+						}
+					}
 
 					// Analyze Response of modified Request
 					HttpResponse sessionResponse = sessionRequestResponse == null
@@ -107,10 +177,11 @@ public class RequestController {
 						for (Token token : session.getTokens()) {
 							boolean success = false;
 							if (token.isAutoExtract()) {
-								success = ExtractionHelper.extractCurrentTokenValue(sessionResponse, token);
+								success = success || ExtractionHelper.extractCurrentTokenValue(sessionResponse, token);
 							}
 							if (token.isFromToString()) {
-								success = ExtractionHelper.extractTokenWithFromToString(sessionResponse, token);
+								success = success
+										|| ExtractionHelper.extractTokenWithFromToString(sessionResponse, token);
 							}
 							if (success) {
 								session.getStatusPanel().updateTokenStatus(token);
@@ -163,7 +234,10 @@ public class RequestController {
 			}
 			OriginalRequestResponse requestResponse = new OriginalRequestResponse(mapId, originalRequestResponse,
 					originalRequest.method(), url, infoText, originalStatusCode, originalResponseContentLength);
-			CurrentConfig.getCurrentConfig().getTableModel().addNewRequestResponse(requestResponse);
+			RequestTableModel tableModel = CurrentConfig.getCurrentConfig().getTableModel();
+			if (tableModel != null) {
+				tableModel.addNewRequestResponse(requestResponse);
+			}
 			GenericHelper.animateBurpExtensionTab();
 		}
 	}
@@ -173,7 +247,12 @@ public class RequestController {
 		if (scopeUrl != null) {
 			burp.api.montoya.http.HttpService service = request.httpService();
 			String protocol = service.secure() ? "https" : "http";
-			return service.host().equals(scopeUrl.getHost()) && protocol.equals(scopeUrl.getScheme())
+			int scopePort = scopeUrl.getPort();
+			if (scopePort == -1) {
+				scopePort = "https".equalsIgnoreCase(scopeUrl.getScheme()) ? 443 : 80;
+			}
+			return service.host().equalsIgnoreCase(scopeUrl.getHost())
+					&& protocol.equalsIgnoreCase(scopeUrl.getScheme()) && service.port() == scopePort
 					&& (request.pathWithoutQuery().equals(scopeUrl.getPath()) || scopeUrl.getPath().isEmpty()
 							|| scopeUrl.getPath().equals("/"));
 		}
@@ -207,9 +286,9 @@ public class RequestController {
 		}
 		if (originalResponse.statusCode() == sessionResponse.statusCode()
 				|| !CurrentConfig.getCurrentConfig().isRespectResponseCodeForSimilarStatus()) {
-			int range = originalResponseBody.length
-					/ (100 / CurrentConfig.getCurrentConfig().getDerivationForSimilarStatus());
-			int difference = originalResponseBody.length - sessionResponseBody.length;
+			long range = CurrentConfig.similarLengthRange(originalResponseBody.length,
+					CurrentConfig.getCurrentConfig().getDerivationForSimilarStatus());
+			long difference = (long) originalResponseBody.length - sessionResponseBody.length;
 			// Check if difference is in range
 			if (difference <= range && difference >= -range) {
 				return BypassConstants.SIMILAR;

@@ -1,6 +1,5 @@
 package com.protect7.authanalyzer.gui.util;
 
-import java.awt.Color;
 import java.awt.Component;
 
 import javax.swing.JTable;
@@ -18,20 +17,14 @@ public class BypassCellRenderer extends DefaultTableCellRenderer {
 	public Component getTableCellRendererComponent(JTable table, Object value, boolean isSelected, boolean hasFocus,
 			int row, int column) {
 		Component c = super.getTableCellRendererComponent(table, value, isSelected, hasFocus, row, column);
-		if (value instanceof BypassConstants bypassConstant
-				&& !value.toString().equals(BypassConstants.NA.toString())) {
-			if (bypassConstant == BypassConstants.SAME) {
-				if (!isSelected) {
+		String statusPrefix = statusPrefix(value);
+		if (statusPrefix != null) {
+			if (!isSelected) {
+				if (BypassConstants.SAME.toString().equals(statusPrefix)) {
 					c.setBackground(ThemeHelper.getStatusTint(255, 51, 51));
-				}
-			}
-			if (bypassConstant == BypassConstants.SIMILAR) {
-				if (!isSelected) {
+				} else if (BypassConstants.SIMILAR.toString().equals(statusPrefix)) {
 					c.setBackground(ThemeHelper.getStatusTint(255, 153, 0));
-				}
-			}
-			if (bypassConstant == BypassConstants.DIFFERENT) {
-				if (!isSelected) {
+				} else if (BypassConstants.DIFFERENT.toString().equals(statusPrefix)) {
 					c.setBackground(ThemeHelper.getStatusTint(0, 255, 51));
 				}
 			}
@@ -39,7 +32,7 @@ public class BypassCellRenderer extends DefaultTableCellRenderer {
 			RequestTableModel tableModel = (RequestTableModel) table.getModel();
 			final OriginalRequestResponse requestResponse = tableModel
 					.getOriginalRequestResponse(table.convertRowIndexToModel(row));
-			if (requestResponse.isMarked()) {
+			if (requestResponse != null && requestResponse.isMarked()) {
 				if (!isSelected) {
 					c.setBackground(ThemeHelper.getMarkedTint());
 				} else {
@@ -56,5 +49,17 @@ public class BypassCellRenderer extends DefaultTableCellRenderer {
 			}
 		}
 		return c;
+	}
+
+	private String statusPrefix(Object value) {
+		if (value instanceof String s) {
+			int index = s.indexOf(" (");
+			String prefix = index == -1 ? s : s.substring(0, index);
+			if (BypassConstants.SAME.toString().equals(prefix) || BypassConstants.SIMILAR.toString().equals(prefix)
+					|| BypassConstants.DIFFERENT.toString().equals(prefix)) {
+				return prefix;
+			}
+		}
+		return null;
 	}
 }

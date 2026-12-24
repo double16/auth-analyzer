@@ -20,13 +20,13 @@ public class CustomRowSorter extends TableRowSorter<RequestTableModel> {
 			JCheckBox showNotBypassed, JCheckBox showNA, PlaceholderTextField filterText, JCheckBox searchInPath,
 			JCheckBox searchInRequest, JCheckBox searchInResponse, JCheckBox negativeSearch) {
 		super(tableModel);
-		showOnlyMarked.addActionListener(e -> tableModel.fireTableDataChanged());
-		showDuplicates.addActionListener(e -> tableModel.fireTableDataChanged());
-		showBypassed.addActionListener(e -> tableModel.fireTableDataChanged());
-		showPotentialBypassed.addActionListener(e -> tableModel.fireTableDataChanged());
-		showNotBypassed.addActionListener(e -> tableModel.fireTableDataChanged());
-		showNA.addActionListener(e -> tableModel.fireTableDataChanged());
-		filterText.addActionListener(e -> tableModel.fireTableDataChanged());
+		showOnlyMarked.addActionListener(e -> tableModel.refresh());
+		showDuplicates.addActionListener(e -> tableModel.refresh());
+		showBypassed.addActionListener(e -> tableModel.refresh());
+		showPotentialBypassed.addActionListener(e -> tableModel.refresh());
+		showNotBypassed.addActionListener(e -> tableModel.refresh());
+		showNA.addActionListener(e -> tableModel.refresh());
+		filterText.addActionListener(e -> tableModel.refresh());
 		setMaxSortKeys(1);
 		setSortKeys(Collections.singletonList(new RowSorter.SortKey(0, SortOrder.DESCENDING)));
 
@@ -44,45 +44,49 @@ public class CustomRowSorter extends TableRowSorter<RequestTableModel> {
 						}
 					}
 					if (searchInRequest.isSelected() && !doShow) {
-						try {
-							int id = Integer.parseInt(entry.getStringValue(0));
-							for (Session session : CurrentConfig.getCurrentConfig().getSessions()) {
-								AnalyzerRequestResponse analyzerRequestResponse = session.getRequestResponseMap()
-										.get(id);
-								if (analyzerRequestResponse.requestResponse().request() != null) {
-									String response = new String(analyzerRequestResponse.requestResponse().request()
-											.toByteArray().getBytes());
-									boolean contained = response.contains(filterText.getText());
-									if ((contained && !negativeSearch.isSelected())
-											|| (!contained && negativeSearch.isSelected())) {
-										doShow = true;
-										break;
-									}
-								}
+						int id = Integer.parseInt(entry.getStringValue(0));
+						for (Session session : CurrentConfig.getCurrentConfig().getSessions()) {
+							AnalyzerRequestResponse analyzerRequestResponse = session.getRequestResponseMap().get(id);
+							// Sessions without a replayed message (paused, disabled,
+							// filtered, ...) must not abort the search for other sessions.
+							if (analyzerRequestResponse == null || analyzerRequestResponse.requestResponse() == null
+									|| analyzerRequestResponse.requestResponse().request() == null) {
+								continue;
 							}
-						} catch (Exception e) {
-							e.printStackTrace();
+							try {
+								String response = new String(
+										analyzerRequestResponse.requestResponse().request().toByteArray().getBytes());
+								boolean contained = response.contains(filterText.getText());
+								if ((contained && !negativeSearch.isSelected())
+										|| (!contained && negativeSearch.isSelected())) {
+									doShow = true;
+									break;
+								}
+							} catch (Exception e) {
+								// A single unreadable message must not hide other matches.
+							}
 						}
 					}
 					if (searchInResponse.isSelected() && !doShow) {
-						try {
-							int id = Integer.parseInt(entry.getStringValue(0));
-							for (Session session : CurrentConfig.getCurrentConfig().getSessions()) {
-								AnalyzerRequestResponse analyzerRequestResponse = session.getRequestResponseMap()
-										.get(id);
-								if (analyzerRequestResponse.requestResponse().response() != null) {
-									String response = new String(analyzerRequestResponse.requestResponse().response()
-											.toByteArray().getBytes());
-									boolean contained = response.contains(filterText.getText());
-									if ((contained && !negativeSearch.isSelected())
-											|| (!contained && negativeSearch.isSelected())) {
-										doShow = true;
-										break;
-									}
-								}
+						int id = Integer.parseInt(entry.getStringValue(0));
+						for (Session session : CurrentConfig.getCurrentConfig().getSessions()) {
+							AnalyzerRequestResponse analyzerRequestResponse = session.getRequestResponseMap().get(id);
+							if (analyzerRequestResponse == null || analyzerRequestResponse.requestResponse() == null
+									|| analyzerRequestResponse.requestResponse().response() == null) {
+								continue;
 							}
-						} catch (Exception e) {
-							e.printStackTrace();
+							try {
+								String response = new String(
+										analyzerRequestResponse.requestResponse().response().toByteArray().getBytes());
+								boolean contained = response.contains(filterText.getText());
+								if ((contained && !negativeSearch.isSelected())
+										|| (!contained && negativeSearch.isSelected())) {
+									doShow = true;
+									break;
+								}
+							} catch (Exception e) {
+								// A single unreadable message must not hide other matches.
+							}
 						}
 					}
 					centerPanel.toggleSearchButtonText();
@@ -105,38 +109,33 @@ public class CustomRowSorter extends TableRowSorter<RequestTableModel> {
 						return false;
 					}
 				}
-				if (showBypassed.isSelected()) {
-					for (int i = entry.getValueCount() - 1; i > 3; i--) {
-						if (entry.getStringValue(i).equals(BypassConstants.SAME.toString())) {
-							return true;
-						}
-					}
+				int id = Integer.parseInt(entry.getStringValue(0));
+				if (showBypassed.isSelected() && statusFor(id, BypassConstants.SAME)) {
+					return true;
 				}
-				if (showPotentialBypassed.isSelected()) {
-					for (int i = entry.getValueCount() - 1; i > 3; i--) {
-						if (entry.getStringValue(i).equals(BypassConstants.SIMILAR.toString())) {
-							return true;
-						}
-					}
+				if (showPotentialBypassed.isSelected() && statusFor(id, BypassConstants.SIMILAR)) {
+					return true;
 				}
-				if (showNotBypassed.isSelected()) {
-					for (int i = entry.getValueCount() - 1; i > 3; i--) {
-						if (entry.getStringValue(i).equals(BypassConstants.DIFFERENT.toString())) {
-							return true;
-						}
-					}
+				if (showNotBypassed.isSelected() && statusFor(id, BypassConstants.DIFFERENT)) {
+					return true;
 				}
-				if (showNA.isSelected()) {
-					for (int i = entry.getValueCount() - 1; i > 3; i--) {
-						if (entry.getStringValue(i).equals(BypassConstants.NA.toString())) {
-							return true;
-						}
-					}
+				if (showNA.isSelected() && statusFor(id, BypassConstants.NA)) {
+					return true;
 				}
 				return false;
 			}
 		};
 
 		setRowFilter(filter);
+	}
+
+	private boolean statusFor(int id, BypassConstants status) {
+		for (Session session : CurrentConfig.getCurrentConfig().getSessions()) {
+			AnalyzerRequestResponse response = session.getRequestResponseMap().get(id);
+			if (response != null && response.status() == status) {
+				return true;
+			}
+		}
+		return false;
 	}
 }

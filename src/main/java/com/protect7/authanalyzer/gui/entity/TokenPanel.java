@@ -29,12 +29,12 @@ public class TokenPanel extends JPanel implements ThemeAware {
 	public final String OPTION_PROMPT_FOR_INPUT = "Prompt for Input";
 	private final String PLACEHOLDER_STATIC_VALUE = "Enter Static Value...";
 	private final String PLACEHOLDER_FROM_TO_STRING = "from [] to []";
-	private final String TOOLTIP_EXTRACT_TOKEN_NAME = "<html>Name of the Parameter for which the static / extracted value will be replaced.<br>Respected Parameter locations: <strong>Path, URL, Body, Cookie</strong>.</html>";
-	private final String TOOLTIP_VALUE_EXTRACTION = "<html>Defines how the Parameter value will be discovered</html>";
-	private final String TOOLTIP_EXTRACT_FIELD_NAME = "<html>Parameter Name will be used as Extract Field Name.</html>";
-	private final String TOOLTIP_STATIC_VALUE = "<html>The defined value will be used</html>";
-	private final String TOOLTIP_FROM_TO_STRING = "<html>The value between the \"From\" and \"To\" String will be extracted.<br>The desired value can be marked in message editor and directly<br>set as From-To String by the context menu.</html>";
-	private final String TOOLTIP_PROMPT_FOR_INPUT = "<html>Value can be entered manually if request has a Parameter with corresponding name</html>";
+	private final String TOOLTIP_EXTRACT_TOKEN_NAME = "Name of the Parameter for which the static / extracted value will be replaced.\nRespected Parameter locations: Path, URL, Body, Cookie";
+	private final String TOOLTIP_VALUE_EXTRACTION = "Defines how the Parameter value will be discovered";
+	private final String TOOLTIP_EXTRACT_FIELD_NAME = "Parameter Name will be used as Extract Field Name.";
+	private final String TOOLTIP_STATIC_VALUE = "The defined value will be used";
+	private final String TOOLTIP_FROM_TO_STRING = "The value between the \"From\" and \"To\" String will be extracted.\nThe desired value can be marked in message editor and directly\nset as From-To String by the context menu.";
+	private final String TOOLTIP_PROMPT_FOR_INPUT = "Value can be entered manually if request has a Parameter with corresponding name";
 	private final PlaceholderTextArea nameTextField;
 	private final JButton removeButton;
 	private final JButton settingsButton;
@@ -64,7 +64,6 @@ public class TokenPanel extends JPanel implements ThemeAware {
 		addHeader("Parameter Name", c);
 		nameTextField = new PlaceholderTextArea(1, 20);
 		nameTextField.setToolTipText(TOOLTIP_EXTRACT_TOKEN_NAME);
-		nameTextField.putClientProperty("html.disable", null);
 		nameTextField.setPlaceholder("Enter Parameter Name (Wildcard *)...");
 		add(nameTextField, c);
 
@@ -74,14 +73,12 @@ public class TokenPanel extends JPanel implements ThemeAware {
 				OPTION_PROMPT_FOR_INPUT};
 		tokenValueComboBox = new JComboBox<>(tokenValueItems);
 		tokenValueComboBox.setToolTipText(TOOLTIP_VALUE_EXTRACTION);
-		tokenValueComboBox.putClientProperty("html.disable", null);
 		add(tokenValueComboBox, c);
 
 		c.gridx++;
 		addHeader("Static Value / From To String", c);
 		genericTextField = new PlaceholderTextArea(1, 27);
 		genericTextField.setToolTipText(TOOLTIP_EXTRACT_FIELD_NAME);
-		genericTextField.putClientProperty("html.disable", null);
 		genericTextField.setPlaceholder("");
 		genericTextField.setEnabled(false);
 		add(genericTextField, c);
@@ -121,17 +118,14 @@ public class TokenPanel extends JPanel implements ThemeAware {
 			genericTextField.setEnabled(false);
 			genericTextField.setPlaceholder("");
 			genericTextField.setToolTipText(TOOLTIP_EXTRACT_FIELD_NAME);
-			genericTextField.putClientProperty("html.disable", null);
 		}
 		if (newOption.equals(OPTION_STATIC_VALUE)) {
 			genericTextField.setPlaceholder(PLACEHOLDER_STATIC_VALUE);
 			genericTextField.setToolTipText(TOOLTIP_STATIC_VALUE);
-			genericTextField.putClientProperty("html.disable", null);
 		}
 		if (newOption.equals(OPTION_FROM_TO_STRING)) {
 			genericTextField.setPlaceholder(PLACEHOLDER_FROM_TO_STRING);
 			genericTextField.setToolTipText(TOOLTIP_FROM_TO_STRING);
-			genericTextField.putClientProperty("html.disable", null);
 			// Set Default Value for generic Text Field from to option
 			if (genericTextField.getText().isEmpty()) {
 				genericTextField.setText("from [] to []");
@@ -141,7 +135,6 @@ public class TokenPanel extends JPanel implements ThemeAware {
 			genericTextField.setEnabled(false);
 			genericTextField.setPlaceholder("");
 			genericTextField.setToolTipText(TOOLTIP_PROMPT_FOR_INPUT);
-			genericTextField.putClientProperty("html.disable", null);
 		}
 		genericTextField.repaint();
 	}

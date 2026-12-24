@@ -28,7 +28,6 @@ public class PlaceholderTextArea extends JTextArea implements ThemeAware {
 	public JToolTip createToolTip() {
 		JToolTip tip = new JToolTip();
 		tip.setComponent(this);
-		tip.putClientProperty("html.disable", null);
 		return tip;
 	}
 

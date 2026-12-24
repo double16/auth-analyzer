@@ -9,6 +9,7 @@ import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Locale;
 
 import com.google.gson.Strictness;
 import org.jsoup.Jsoup;
@@ -55,7 +56,8 @@ public class ExtractionHelper {
 	public static boolean extractCurrentTokenValue(HttpResponse response, Token token) {
 		if (token.doAutoExtractAtLocation(AutoExtractLocation.COOKIE)) {
 			for (Cookie cookie : response.cookies()) {
-				if (cookie.name().equals(token.getExtractName())) {
+				if (cookie.name().equals(token.getExtractName()) || (!token.isCaseSensitiveTokenName()
+						&& cookie.name().equalsIgnoreCase(token.getExtractName()))) {
 					token.setValue(cookie.value());
 					return true;
 				}
@@ -67,7 +69,8 @@ public class ExtractionHelper {
 				&& (statedMimeLabel.equals("HTML") || inferredMimeLabel.equals("HTML"))) {
 			try {
 				String bodyAsString = response.bodyToString();
-				String value = getTokenValueFromInputField(bodyAsString, token.getExtractName());
+				String value = getTokenValueFromInputField(bodyAsString, token.getExtractName(),
+						token.isCaseSensitiveTokenName());
 				if (value != null) {
 					token.setValue(value);
 					return true;
@@ -92,17 +95,32 @@ public class ExtractionHelper {
 	}
 
 	public static String getTokenValueFromInputField(String document, String name) {
+		return getTokenValueFromInputField(document, name, true);
+	}
+
+	public static String getTokenValueFromInputField(String document, String name, boolean caseSensitive) {
 		Document doc = Jsoup.parse(document);
-		Elements csrfFields = doc.getElementsByAttributeValue("name", name);
+		Elements csrfFields = caseSensitive ? doc.getElementsByAttributeValue("name", name) : doc.select("[name]");
 		for (Element element : csrfFields) {
-			String csrfValue = element.attr("value");
-			if (csrfValue != null && !csrfValue.isEmpty()) {
-				return csrfValue;
+			if (!caseSensitive && !element.attr("name").equalsIgnoreCase(name)) {
+				continue;
 			}
-			csrfValue = element.attr("content");
-			if (csrfValue != null && !csrfValue.isEmpty()) {
-				return csrfValue;
+			String value = fieldValue(element);
+			if (value != null) {
+				return value;
 			}
+		}
+		return null;
+	}
+
+	private static String fieldValue(Element element) {
+		String csrfValue = element.attr("value");
+		if (csrfValue != null && !csrfValue.isEmpty()) {
+			return csrfValue;
+		}
+		csrfValue = element.attr("content");
+		if (csrfValue != null && !csrfValue.isEmpty()) {
+			return csrfValue;
 		}
 		return null;
 	}
@@ -131,15 +149,19 @@ public class ExtractionHelper {
 			if (doExtract) {
 				String responseAsString = null;
 				byte[] raw = response.toByteArray().getBytes();
-				if (token.doFromToExtractAtLocation(FromToExtractLocation.HEADER)
-						&& token.doFromToExtractAtLocation(FromToExtractLocation.BODY)) {
-					responseAsString = new String(raw);
-				} else if (token.doFromToExtractAtLocation(FromToExtractLocation.HEADER)
-						&& !token.doFromToExtractAtLocation(FromToExtractLocation.BODY)) {
-					responseAsString = new String(Arrays.copyOfRange(raw, 0, response.bodyOffset()));
-				} else if (!token.doFromToExtractAtLocation(FromToExtractLocation.HEADER)
-						&& token.doFromToExtractAtLocation(FromToExtractLocation.BODY)) {
-					responseAsString = new String(Arrays.copyOfRange(raw, response.bodyOffset(), raw.length));
+				boolean header = token.doFromToExtractAtLocation(FromToExtractLocation.HEADER);
+				boolean body = token.doFromToExtractAtLocation(FromToExtractLocation.BODY);
+				if (header && body || !header && !body) {
+					// Both scopes, or neither: with ALL (or a MIME-type-only
+					// selection such as JSON) the marker may be anywhere in the
+					// raw response, so search the whole thing instead of nothing.
+					responseAsString = new String(raw, StandardCharsets.UTF_8);
+				} else if (header) {
+					responseAsString = new String(Arrays.copyOfRange(raw, 0, response.bodyOffset()),
+							StandardCharsets.UTF_8);
+				} else {
+					responseAsString = new String(Arrays.copyOfRange(raw, response.bodyOffset(), raw.length),
+							StandardCharsets.UTF_8);
 				}
 				if (responseAsString != null) {
 					int beginIndex = responseAsString.indexOf(token.getGrepFromString());
@@ -177,7 +199,8 @@ public class ExtractionHelper {
 			JsonObject jsonObject = jsonElement.getAsJsonObject();
 			for (Map.Entry<String, JsonElement> entry : jsonObject.entrySet()) {
 				if (entry.getValue().isJsonPrimitive()) {
-					if (entry.getKey().equals(token.getExtractName())) {
+					if (entry.getKey().equals(token.getExtractName()) || (!token.isCaseSensitiveTokenName()
+							&& entry.getKey().equalsIgnoreCase(token.getExtractName()))) {
 						return entry.getValue().getAsString();
 					}
 				} else if (entry.getValue().isJsonArray() || entry.getValue().isJsonObject()) {
@@ -225,13 +248,13 @@ public class ExtractionHelper {
 					boolean process = false;
 					boolean isDynamic = false;
 					for (String pattern : staticPatterns) {
-						if (param.name().toLowerCase().contains(pattern)) {
+						if (matchesPattern(param.name(), pattern)) {
 							process = true;
 							break;
 						}
 					}
 					for (String pattern : dynamicPatterns) {
-						if (param.name().toLowerCase().contains(pattern)) {
+						if (matchesPattern(param.name(), pattern)) {
 							isDynamic = true;
 							break;
 						}
@@ -242,10 +265,8 @@ public class ExtractionHelper {
 							autoExtract = tokenMap.get(param.name()).isAutoExtract();
 						}
 						Token token = null;
-						String urlDecodedName;
-						urlDecodedName = URLDecoder.decode(param.name(), StandardCharsets.UTF_8);
-						String urlDecodedValue;
-						urlDecodedValue = URLDecoder.decode(param.value(), StandardCharsets.UTF_8);
+						String urlDecodedName = safeUrlDecode(param.name());
+						String urlDecodedValue = safeUrlDecode(param.value());
 						if (param.type() == HttpParameterType.COOKIE) {
 							// Create Token with dynamic value
 							token = new TokenBuilder().setName(urlDecodedName)
@@ -315,7 +336,7 @@ public class ExtractionHelper {
 				if (entry.getValue().isJsonPrimitive()) {
 					String[] staticPatterns = Setting.getValueAsArray(Setting.Item.AUTOSET_PARAM_STATIC_PATTERNS);
 					for (String pattern : staticPatterns) {
-						if (entry.getKey().toLowerCase().contains(pattern)) {
+						if (matchesPattern(entry.getKey(), pattern)) {
 							Token token = new TokenBuilder().setName(entry.getKey())
 									.setTokenLocationSet(EnumSet.of(TokenLocation.JSON))
 									.setAutoExtractLocationSet(EnumSet.of(AutoExtractLocation.JSON))
@@ -332,5 +353,23 @@ public class ExtractionHelper {
 				createTokensFromJson(arrayJsonEl, tokenMap);
 			}
 		}
+	}
+
+	/** Decodes a form value, keeping it verbatim when it is not decodable. */
+	private static String safeUrlDecode(String value) {
+		if (value == null) {
+			return null;
+		}
+		try {
+			return URLDecoder.decode(value, StandardCharsets.UTF_8);
+		} catch (IllegalArgumentException e) {
+			return value;
+		}
+	}
+
+	/** Case-insensitive substring match; null and empty patterns never match. */
+	private static boolean matchesPattern(String name, String pattern) {
+		return name != null && pattern != null && !pattern.isEmpty()
+				&& name.toLowerCase(Locale.ROOT).contains(pattern.toLowerCase(Locale.ROOT));
 	}
 }

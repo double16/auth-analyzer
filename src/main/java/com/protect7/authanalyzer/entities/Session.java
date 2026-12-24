@@ -13,8 +13,6 @@ import com.protect7.authanalyzer.gui.entity.StatusPanel;
 
 /**
  * This Entity holds a session.
- *
- * @author Simon Reinhart
  */
 public class Session {
 
@@ -27,6 +25,7 @@ public class Session {
 	private volatile boolean filterRequestsWithSameHeader;
 	private volatile boolean restrictToScope = false;
 	private volatile boolean testCors = false;
+	private volatile boolean addIfMissing = false;
 	private volatile URI scopeUrl;
 	private volatile int tabbedPaneRequestIndex;
 	private volatile int tabbedPaneResponseIndex;
@@ -34,6 +33,8 @@ public class Session {
 	private volatile List<Token> tokens = new CopyOnWriteArrayList<>();
 	private volatile List<MatchAndReplace> matchAndReplaceList = new CopyOnWriteArrayList<>();
 	private final StatusPanel statusPanel;
+	private volatile boolean disabled = false;
+	private volatile boolean manualOverride = false;
 
 	public Session(String name, String headersToReplace, boolean removeHeaders, String headersToRemove,
 			boolean filterRequestsWithSameHeader, boolean restrictToScope, URI scopeUrl, boolean testCors,
@@ -103,6 +104,30 @@ public class Session {
 		return statusPanel;
 	}
 
+	/**
+	 * True when the session is disabled (no requests are made for it). Not
+	 * persisted.
+	 */
+	public boolean isDisabled() {
+		return disabled;
+	}
+
+	public void setDisabled(boolean disabled) {
+		this.disabled = disabled;
+	}
+
+	/**
+	 * True when an auto tab ({@code unauth}/{@code invalid}) has been edited by the
+	 * user and must no longer be regenerated from the registry.
+	 */
+	public boolean isManualOverride() {
+		return manualOverride;
+	}
+
+	public void setManualOverride(boolean manualOverride) {
+		this.manualOverride = manualOverride;
+	}
+
 	public List<Token> getTokens() {
 		return Collections.unmodifiableList(tokens);
 	}
@@ -126,6 +151,12 @@ public class Session {
 					return true;
 				}
 				if (field.getDeclaringClass() == Session.class && field.getName().equals("statusPanel")) {
+					return true;
+				}
+				if (field.getDeclaringClass() == Session.class && field.getName().equals("disabled")) {
+					return true;
+				}
+				if (field.getDeclaringClass() == Session.class && field.getName().equals("manualOverride")) {
 					return true;
 				}
 				return field.getDeclaringClass() == Token.class && field.getName().equals("requestResponse");
@@ -186,6 +217,18 @@ public class Session {
 
 	public void setTestCors(boolean testCors) {
 		this.testCors = testCors;
+	}
+
+	/**
+	 * True when headers/cookies in {@code headersToReplace} that are absent from a
+	 * request should be added instead of only being replaced when present.
+	 */
+	public boolean isAddIfMissing() {
+		return addIfMissing;
+	}
+
+	public void setAddIfMissing(boolean addIfMissing) {
+		this.addIfMissing = addIfMissing;
 	}
 
 	public List<MatchAndReplace> getMatchAndReplaceList() {

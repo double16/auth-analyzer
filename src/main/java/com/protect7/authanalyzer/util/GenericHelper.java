@@ -111,8 +111,11 @@ public class GenericHelper {
 		StringBuilder arrayAsString = new StringBuilder();
 		if (array != null) {
 			for (String arrayPart : array) {
-				if (arrayAsString.toString().isEmpty()) {
-					arrayAsString = new StringBuilder(arrayPart);
+				if (arrayPart == null) {
+					continue;
+				}
+				if (arrayAsString.length() == 0) {
+					arrayAsString.append(arrayPart);
 				} else {
 					arrayAsString.append(", ").append(arrayPart);
 				}
@@ -133,6 +136,6 @@ public class GenericHelper {
 	// Package-private for unit testing: the frame matching logic is decoupled from
 	// the live frame list
 	static boolean isBurpSuiteFrame(boolean visible, String title) {
-		return visible && title.startsWith("Burp Suite");
+		return visible && title != null && title.startsWith("Burp Suite");
 	}
 }

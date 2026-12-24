@@ -9,9 +9,14 @@ import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.LinkedList;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 import javax.swing.BorderFactory;
 import javax.swing.ImageIcon;
 import javax.swing.BoxLayout;
@@ -31,7 +36,9 @@ import javax.swing.JTextArea;
 import javax.swing.ListSelectionModel;
 import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
+import javax.swing.table.TableColumn;
 
+import com.protect7.authanalyzer.auth.SessionRegistry;
 import com.protect7.authanalyzer.entities.AnalyzerRequestResponse;
 import com.protect7.authanalyzer.entities.OriginalRequestResponse;
 import com.protect7.authanalyzer.entities.Session;
@@ -61,6 +68,13 @@ public class CenterPanel extends JPanel implements ThemeAware {
 	private final MainPanel mainPanel;
 	private final String TABLE_SETTINGS = "TABLE_SETTINGS";
 	private final CurrentConfig config = CurrentConfig.getCurrentConfig();
+	private final SessionRegistry registry = SessionRegistry.getInstance();
+	private boolean disposed = false;
+	private final SessionRegistry.Listener baselineListener = () -> {
+		if (!disposed) {
+			SwingUtilities.invokeLater(this::applyBaselineChanges);
+		}
+	};
 	private ImageIcon loaderImageIcon = IconLoader.getIcon("loader.gif");
 	private final JButton filterButton;
 	private final JButton settingsButton;
@@ -115,7 +129,7 @@ public class CenterPanel extends JPanel implements ThemeAware {
 		filterButton.addActionListener(e -> showTableFilterDialog(tableControlPanel));
 		filterText = new PlaceholderTextField(20);
 		filterText.setPlaceholder("Enter Search Pattern...");
-		searchButton.addActionListener(e -> tableModel.fireTableDataChanged());
+		searchButton.addActionListener(e -> tableModel.refresh());
 		JPanel searchPanel = new JPanel();
 		searchPanel.add(filterText);
 		searchPanel.add(searchButton);
@@ -126,7 +140,6 @@ public class CenterPanel extends JPanel implements ThemeAware {
 		settingsButton.addActionListener(e -> showTableSettingsDialog(tableControlPanel));
 		tableControlPanel.add(settingsButton);
 		topPanel.add(tableControlPanel, BorderLayout.NORTH);
-		tableFilterInfoLabel.putClientProperty("html.disable", null);
 		topPanel.add(tableFilterInfoLabel, BorderLayout.CENTER);
 		pendingRequestsLabel.setForeground(ThemeHelper.getPendingRequestsColor());
 		pendingRequestsLabel.setVisible(false);
@@ -139,7 +152,6 @@ public class CenterPanel extends JPanel implements ThemeAware {
 		initTableWithModel();
 		table.setDefaultRenderer(Integer.class, new BypassCellRenderer());
 		table.setDefaultRenderer(String.class, new BypassCellRenderer());
-		table.setDefaultRenderer(BypassConstants.class, new BypassCellRenderer());
 		tablePanel.add(new JScrollPane(table), BorderLayout.CENTER);
 
 		JPanel tableConfigPanel = new JPanel();
@@ -251,6 +263,14 @@ public class CenterPanel extends JPanel implements ThemeAware {
 		selectionModel = table.getSelectionModel();
 		selectionModel.addListSelectionListener(e -> changeRequestResponseView(false));
 		setupTableContextMenu();
+
+		registry.addListener(baselineListener);
+	}
+
+	/** Unregisters from the registry so no stale callbacks fire. */
+	public void dispose() {
+		disposed = true;
+		registry.removeListener(baselineListener);
 	}
 
 	private void loadTableSettings() {
@@ -496,9 +516,9 @@ public class CenterPanel extends JPanel implements ThemeAware {
 
 	private void updateTableFilterInfo() {
 		if (table.getRowCount() < tableModel.getRowCount()) {
-			String text = "<html><h3 style='color:" + ThemeHelper.getHtmlStatusColor("red") + ";'>Table Filtered: "
-					+ table.getRowCount() + "/" + tableModel.getRowCount() + " Entries Visible...</h3></html>";
-			tableFilterInfoLabel.setText(text);
+			tableFilterInfoLabel.setText(
+					"Table Filtered: " + table.getRowCount() + "/" + tableModel.getRowCount() + " Entries Visible...");
+			tableFilterInfoLabel.setForeground(ThemeHelper.getStatusForegroundColor("red"));
 			tableFilterInfoLabel.setVisible(true);
 		} else {
 			tableFilterInfoLabel.setVisible(false);
@@ -661,6 +681,33 @@ public class CenterPanel extends JPanel implements ThemeAware {
 		return new JLabel(labelText, JLabel.CENTER);
 	}
 
+	private void applyBaselineChanges() {
+		if (disposed) {
+			return;
+		}
+		updateColumnWidths();
+		tabbedPanel1.syncSessions();
+		tabbedPanel2.syncSessions();
+		tabbedPanel1.applyBaselineVisibility();
+		tabbedPanel2.applyBaselineVisibility();
+	}
+
+	/**
+	 * True when either compare pane does not yet have a pane for every configured
+	 * session.
+	 */
+	public boolean comparePanesOutOfSync() {
+		Set<String> expected = new LinkedHashSet<>();
+		for (Session session : config.getSessions()) {
+			if (session != null && session.getName() != null
+					&& !tabbedPanel1.TITLE_ORIGINAL.equals(session.getName())) {
+				expected.add(session.getName());
+			}
+		}
+		return !tabbedPanel1.getSessionPaneNames().equals(expected)
+				|| !tabbedPanel2.getSessionPaneNames().equals(expected);
+	}
+
 	private void updateColumnWidths() {
 		for (Column column : Column.values()) {
 			if (!columnSet.contains(column)) {
@@ -690,6 +737,38 @@ public class CenterPanel extends JPanel implements ThemeAware {
 						}
 					}
 				}
+			}
+		}
+		applyBaselineColumnVisibility();
+	}
+
+	/**
+	 * Hides the request-table column for the baseline session (if any) and for
+	 * disabled sessions. The auto tabs are kept; only the columns are hidden.
+	 * Columns of other sessions are restored to their normal width when they stop
+	 * being baseline or disabled.
+	 */
+	private void applyBaselineColumnVisibility() {
+		Set<String> sessionNames = new HashSet<>();
+		Map<String, Boolean> disabledByName = new HashMap<>();
+		for (Session session : config.getSessions()) {
+			sessionNames.add(session.getName());
+			disabledByName.put(session.getName(), session.isDisabled());
+		}
+		Optional<String> baseline = registry.getBaselineUsername();
+		for (int i = 0; i < table.getColumnModel().getColumnCount(); i++) {
+			TableColumn column = table.getColumnModel().getColumn(i);
+			String header = String.valueOf(column.getHeaderValue());
+			if (!sessionNames.contains(header)) {
+				continue;
+			}
+			if ((baseline.isPresent() && header.equals(baseline.get())) || registry.isDisabled(header)
+					|| Boolean.TRUE.equals(disabledByName.get(header))) {
+				column.setMinWidth(0);
+				column.setMaxWidth(0);
+			} else {
+				column.setMaxWidth(10000);
+				column.setPreferredWidth(80);
 			}
 		}
 	}

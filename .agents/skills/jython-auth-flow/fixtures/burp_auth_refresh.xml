@@ -1,0 +1,11 @@
+<?xml version="1.0"?>
+<!DOCTYPE items [<!ELEMENT items (item*)><!ELEMENT item (time, url, host, port, protocol, method, path, extension, request, status, responselength, mimetype, response, comment)>]>
+<items burpVersion="test" exportTime="test">
+  <item>
+    <time>test</time><url><![CDATA[https://example.com/protected]]></url><host>example.com</host><port>443</port><protocol>https</protocol><method><![CDATA[GET]]></method><path><![CDATA[/protected]]></path><extension></extension>
+    <request base64="true"><![CDATA[R0VUIC9wcm90ZWN0ZWQgSFRUUC8xLjENCkhvc3Q6IGV4YW1wbGUuY29tDQpBdXRob3JpemF0aW9uOiBCZWFyZXIgU1lOVEhFVElDLU9MRC1BVVRIDQpYLUNTUkYtVG9rZW46IFNZTlRIRVRJQy1PTEQtQ1NSRg0KQ29va2llOiByZWZyZXNoVG9rZW49U1lOVEhFVElDLU9MRC1SRUZSRVNIOyBjc3JmVG9rZW49U1lOVEhFVElDLU9MRC1DU1JGLUNPT0tJRQ0KDQo=]]></request>
+    <status>200</status><responselength>10</responselength><mimetype>JSON</mimetype>
+    <response base64="true"><![CDATA[SFRUUC8xLjEgMjAwIE9LDQpDb250ZW50LVR5cGU6IGFwcGxpY2F0aW9uL2pzb24NClNldC1Db29raWU6IHJlZnJlc2hUb2tlbj1TWU5USEVUSUMtTkVXLVJFRlJFU0g7IFBhdGg9LzsgSHR0cE9ubHkNCg0KeyJ0b2tlbiI6ICJTWU5USEVUSUMtTkVXLUFVVEgifQ==]]></response>
+    <comment></comment>
+  </item>
+</items>

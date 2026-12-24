@@ -1,0 +1,11 @@
+<?xml version="1.0"?>
+<!DOCTYPE items [<!ELEMENT items (item*)><!ELEMENT item (time, url, host, port, protocol, method, path, extension, request, status, responselength, mimetype, response, comment)>]>
+<items burpVersion="test" exportTime="test">
+  <item>
+    <time>test</time><url><![CDATA[https://example.com/api/auth/csrf]]></url><host>example.com</host><port>443</port><protocol>https</protocol><method><![CDATA[POST]]></method><path><![CDATA[/api/auth/csrf]]></path><extension></extension>
+    <request base64="true"><![CDATA[UE9TVCAvYXBpL2F1dGgvY3NyZiBIVFRQLzEuMQ0KSG9zdDogZXhhbXBsZS5jb20NCkF1dGhvcml6YXRpb246IEJlYXJlciBTWU5USEVUSUMtT0xELUFVVEgNCkNvb2tpZTogcmVmcmVzaFRva2VuPVNZTlRIRVRJQy1PTEQtUkVGUkVTSA0KDQo=]]></request>
+    <status>200</status><responselength>10</responselength><mimetype>JSON</mimetype>
+    <response base64="true"><![CDATA[SFRUUC8xLjEgMjAwIE9LDQpDb250ZW50LVR5cGU6IGFwcGxpY2F0aW9uL2pzb24NClNldC1Db29raWU6IGNzcmZUb2tlbj1TWU5USEVUSUMtTkVXLUNTUkY7IFBhdGg9Lw0KDQp7ImNzcmZUb2tlbiI6ICJTWU5USEVUSUMtTkVXLUNTUkYifQ==]]></response>
+    <comment></comment>
+  </item>
+</items>

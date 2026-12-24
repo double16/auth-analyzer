@@ -2,6 +2,7 @@ package com.protect7.authanalyzer.filter;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Locale;
 import burp.api.montoya.core.ToolType;
 import burp.api.montoya.http.message.MimeType;
 import burp.api.montoya.http.message.requests.HttpRequest;
@@ -40,13 +41,15 @@ public class FileTypeFilter extends RequestFilter {
 				mimeLabels = MIME_TYPE_LABELS.get(response.inferredMimeType());
 			}
 			for (String fileType : stringLiterals) {
-				if (url.endsWith(fileType.toLowerCase()) && !fileType.isEmpty()) {
+				// Require a dot before the literal so a path merely ending in the
+				// same letters (e.g. "/description" for "script") is not filtered.
+				if (!fileType.isEmpty() && url.endsWith("." + fileType.toLowerCase(Locale.ROOT))) {
 					incrementFiltered();
 					return true;
 				}
 				if (mimeLabels != null) {
 					for (String mimeLabel : mimeLabels) {
-						if (mimeLabel.equals(fileType.toLowerCase())) {
+						if (mimeLabel.equals(fileType.toLowerCase(Locale.ROOT))) {
 							incrementFiltered();
 							return true;
 						}

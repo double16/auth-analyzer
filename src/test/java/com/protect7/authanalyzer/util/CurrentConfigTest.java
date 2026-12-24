@@ -261,4 +261,48 @@ public class CurrentConfigTest extends AbstractTest {
 		}
 		assertEquals(threadCount * sessionsPerThread, config.getSessions().size());
 	}
+
+	@Test
+	public void setDerivationForSimilarStatusClampsToPercentRange() {
+		CurrentConfig config = CurrentConfig.getCurrentConfig();
+		config.setDerivationForSimilarStatus(0);
+		assertEquals(1, config.getDerivationForSimilarStatus());
+		config.setDerivationForSimilarStatus(200);
+		assertEquals(100, config.getDerivationForSimilarStatus());
+		config.setDerivationForSimilarStatus(5);
+		assertEquals(5, config.getDerivationForSimilarStatus());
+	}
+
+	@Test
+	public void similarLengthRangeUsesPercentDirectly() {
+		assertEquals(510L, CurrentConfig.similarLengthRange(1000, 51));
+		assertEquals(340L, CurrentConfig.similarLengthRange(1000, 34));
+		assertEquals(990L, CurrentConfig.similarLengthRange(1000, 99));
+		assertEquals(5L, CurrentConfig.similarLengthRange(100, 5));
+		assertEquals(1L, CurrentConfig.similarLengthRange(20, 5));
+		assertEquals(0L, CurrentConfig.similarLengthRange(0, 50));
+		assertEquals(30_000_000L, CurrentConfig.similarLengthRange(30_000_000, 100));
+	}
+
+	@Test
+	public void setRunningTrueTwiceShutsDownPreviousExecutor() {
+		CurrentConfig config = CurrentConfig.getCurrentConfig();
+		config.setRunning(true);
+		java.util.concurrent.ExecutorService first = config.getAnalyzerThreadExecutor();
+		config.setRunning(true);
+		assertTrue(first.isShutdown());
+		assertNotSame(first, config.getAnalyzerThreadExecutor());
+		assertTrue(config.isRunning());
+	}
+
+	@Test
+	public void performAuthAnalyzerRequestAfterShutdownDoesNotThrow() {
+		CurrentConfig config = CurrentConfig.getCurrentConfig();
+		config.setRunning(true);
+		config.setRunning(false);
+		// Executor is shut down; the call must be dropped, not throw
+		// RejectedExecutionException into the Burp handler thread.
+		config.performAuthAnalyzerRequest(null);
+	}
+
 }

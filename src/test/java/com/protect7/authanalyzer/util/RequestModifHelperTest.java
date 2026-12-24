@@ -2,6 +2,7 @@ package com.protect7.authanalyzer.util;
 
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.assertEquals;
 
@@ -17,6 +18,8 @@ import burp.api.montoya.core.ByteArray;
 import burp.api.montoya.http.HttpService;
 import burp.api.montoya.http.message.requests.HttpRequest;
 
+import com.protect7.authanalyzer.auth.JwtAuthFlowProvider;
+import com.protect7.authanalyzer.auth.SessionRegistry;
 import com.protect7.authanalyzer.entities.MatchAndReplace;
 import com.protect7.authanalyzer.entities.Session;
 import com.protect7.authanalyzer.entities.Token;
@@ -34,6 +37,7 @@ public class RequestModifHelperTest extends AbstractTest {
 	@Before
 	public void setUp() {
 		AuthAnalyzerExtension.api = new StubMontoyaApi();
+		SessionRegistry.getInstance().setProvider(new JwtAuthFlowProvider());
 	}
 
 	private static HttpRequest makeRequest(String raw) {
@@ -51,23 +55,22 @@ public class RequestModifHelperTest extends AbstractTest {
 	}
 
 	@Test
-	public void getModifiedHeadersKeepsDuplicateKeyedLines() {
+	public void getModifiedHeadersReplacesOnlyPresentCookiesPreservingOtherCookies() {
 		Session session = makeSession("s", new ArrayList<>(), new ArrayList<>());
-		session.setHeadersToReplace("Cookie: a=1\nCookie: b=2");
+		session.setHeadersToReplace("Cookie: session=new\nCookie: a=1");
 
 		List<String> lines = new ArrayList<>();
 		lines.add("GET / HTTP/1.1");
-		lines.add("Cookie: session=original");
+		lines.add("Cookie: session=original; theme=dark");
 
 		List<String> modified = RequestModifHelper.getModifiedHeaders(lines, session);
-		assertEquals(3, modified.size());
+		assertEquals(2, modified.size());
 		assertEquals("GET / HTTP/1.1", modified.get(0));
-		assertEquals("Cookie: a=1", modified.get(1));
-		assertEquals("Cookie: b=2", modified.get(2));
+		assertEquals("Cookie: session=new; theme=dark", modified.get(1));
 	}
 
 	@Test
-	public void getModifiedHeadersAppendsDuplicateLinesWhenKeyMissing() {
+	public void getModifiedHeadersLeavesCookiesAbsentWhenNoCookieHeaderExists() {
 		Session session = makeSession("s", new ArrayList<>(), new ArrayList<>());
 		session.setHeadersToReplace("Cookie: a=1\nCookie: b=2");
 
@@ -75,9 +78,260 @@ public class RequestModifHelperTest extends AbstractTest {
 		lines.add("GET / HTTP/1.1");
 
 		List<String> modified = RequestModifHelper.getModifiedHeaders(lines, session);
+		assertEquals(1, modified.size());
+		assertEquals("GET / HTTP/1.1", modified.get(0));
+	}
+
+	@Test
+	public void getModifiedHeadersLeavesAbsentNonCookieHeaderAbsent() {
+		Session session = makeSession("s", new ArrayList<>(), new ArrayList<>());
+		session.setHeadersToReplace("Authorization: Bearer new");
+
+		List<String> lines = new ArrayList<>();
+		lines.add("GET / HTTP/1.1");
+		lines.add("X-Keep: 1");
+
+		List<String> modified = RequestModifHelper.getModifiedHeaders(lines, session);
+		assertEquals(2, modified.size());
+		assertEquals("X-Keep: 1", modified.get(1));
+	}
+
+	@Test
+	public void getModifiedHeadersAddsAbsentHeaderWhenAddIfMissing() {
+		Session session = makeSession("s", new ArrayList<>(), new ArrayList<>());
+		session.setAddIfMissing(true);
+		session.setHeadersToReplace("Authorization: Bearer new\nX-Keep: changed");
+
+		List<String> lines = new ArrayList<>();
+		lines.add("GET / HTTP/1.1");
+		lines.add("X-Keep: 1");
+
+		List<String> modified = RequestModifHelper.getModifiedHeaders(lines, session);
 		assertEquals(3, modified.size());
+		assertEquals("X-Keep: changed", modified.get(1));
+		assertEquals("Authorization: Bearer new", modified.get(2));
+	}
+
+	@Test
+	public void getModifiedHeadersAppendsSurplusLinesWhenAddIfMissing() {
+		Session session = makeSession("s", new ArrayList<>(), new ArrayList<>());
+		session.setAddIfMissing(true);
+		session.setHeadersToReplace("X-Test: a\nX-Test: b");
+
+		List<String> lines = new ArrayList<>();
+		lines.add("GET / HTTP/1.1");
+		lines.add("X-Test: old");
+
+		List<String> modified = RequestModifHelper.getModifiedHeaders(lines, session);
+		assertEquals(3, modified.size());
+		assertEquals("X-Test: a", modified.get(1));
+		assertEquals("X-Test: b", modified.get(2));
+	}
+
+	@Test
+	public void getModifiedHeadersAddsCookiesWhenAddIfMissing() {
+		Session session = makeSession("s", new ArrayList<>(), new ArrayList<>());
+		session.setAddIfMissing(true);
+		session.setHeadersToReplace("Cookie: a=1\nCookie: b=2");
+
+		List<String> lines = new ArrayList<>();
+		lines.add("GET / HTTP/1.1");
+
+		List<String> modified = RequestModifHelper.getModifiedHeaders(lines, session);
+		assertEquals(2, modified.size());
+		assertEquals("Cookie: a=1; b=2", modified.get(1));
+	}
+
+	@Test
+	public void getModifiedHeadersAddsMissingCookiesPreservingExistingWhenAddIfMissing() {
+		Session session = makeSession("s", new ArrayList<>(), new ArrayList<>());
+		session.setAddIfMissing(true);
+		session.setHeadersToReplace("Cookie: session=new; added=1");
+
+		List<String> lines = new ArrayList<>();
+		lines.add("GET / HTTP/1.1");
+		lines.add("Cookie: session=original; theme=dark");
+
+		List<String> modified = RequestModifHelper.getModifiedHeaders(lines, session);
+		assertEquals("Cookie: session=new; theme=dark; added=1", modified.get(1));
+	}
+
+	@Test
+	public void getModifiedHeadersDoesNotAddBareCookieRemovalWhenAddIfMissing() {
+		Session session = makeSession("s", new ArrayList<>(), new ArrayList<>());
+		session.setAddIfMissing(true);
+		session.setHeadersToReplace("Cookie: absent");
+
+		List<String> lines = new ArrayList<>();
+		lines.add("GET / HTTP/1.1");
+		lines.add("Cookie: keep=1");
+
+		List<String> modified = RequestModifHelper.getModifiedHeaders(lines, session);
+		assertEquals("Cookie: keep=1", modified.get(1));
+	}
+
+	@Test
+	public void getModifiedHeadersReplacesOnlyNamedCookies() {
+		Session session = makeSession("s", new ArrayList<>(), new ArrayList<>());
+		session.setHeadersToReplace("Cookie: csrf=new");
+
+		List<String> lines = new ArrayList<>();
+		lines.add("GET / HTTP/1.1");
+		lines.add("Cookie: session=old; csrf=old; theme=dark");
+
+		List<String> modified = RequestModifHelper.getModifiedHeaders(lines, session);
+		assertEquals("Cookie: session=old; csrf=new; theme=dark", modified.get(1));
+	}
+
+	@Test
+	public void getModifiedHeadersRemovesCookiesByBareName() {
+		Session session = makeSession("s", new ArrayList<>(), new ArrayList<>());
+		session.setHeadersToReplace("Cookie: csrf");
+
+		List<String> lines = new ArrayList<>();
+		lines.add("GET / HTTP/1.1");
+		lines.add("Cookie: session=old; csrf=old");
+
+		List<String> modified = RequestModifHelper.getModifiedHeaders(lines, session);
+		assertEquals("Cookie: session=old", modified.get(1));
+	}
+
+	@Test
+	public void getModifiedHeadersMergesMultipleExistingCookieHeaders() {
+		Session session = makeSession("s", new ArrayList<>(), new ArrayList<>());
+		session.setHeadersToReplace("Cookie: c=new");
+
+		List<String> lines = new ArrayList<>();
+		lines.add("GET / HTTP/1.1");
+		lines.add("Cookie: a=1");
+		lines.add("Cookie: c=3");
+
+		List<String> modified = RequestModifHelper.getModifiedHeaders(lines, session);
+		assertEquals("Cookie: a=1; c=new", modified.get(1));
+		assertEquals(2, modified.size());
+	}
+
+	@Test
+	public void getModifiedHeadersMatchesCookieHeaderNamesCaseInsensitively() {
+		Session session = makeSession("s", new ArrayList<>(), new ArrayList<>());
+		session.setHeadersToReplace("cookie: csrf=new");
+
+		List<String> lines = new ArrayList<>();
+		lines.add("GET / HTTP/1.1");
+		lines.add("COOKIE: session=old; csrf=old");
+
+		List<String> modified = RequestModifHelper.getModifiedHeaders(lines, session);
+		assertEquals("Cookie: session=old; csrf=new", modified.get(1));
+	}
+
+	@Test
+	public void getModifiedHeadersKeepsOriginalCookiesOrder() {
+		Session session = makeSession("s", new ArrayList<>(), new ArrayList<>());
+		session.setHeadersToReplace("Cookie: b=2\nCookie: a=1");
+
+		List<String> lines = new ArrayList<>();
+		lines.add("GET / HTTP/1.1");
+		lines.add("Cookie: a=old; c=3");
+
+		List<String> modified = RequestModifHelper.getModifiedHeaders(lines, session);
+		assertEquals("Cookie: a=1; c=3", modified.get(1));
+	}
+
+	@Test
+	public void getModifiedHeadersDropsDuplicateExistingCookies() {
+		Session session = makeSession("s", new ArrayList<>(), new ArrayList<>());
+		session.setHeadersToReplace("Cookie: a=5");
+
+		List<String> lines = new ArrayList<>();
+		lines.add("GET / HTTP/1.1");
+		lines.add("Cookie: a=1; a=2; b=3");
+
+		List<String> modified = RequestModifHelper.getModifiedHeaders(lines, session);
+		assertEquals("Cookie: a=5; b=3", modified.get(1));
+	}
+
+	@Test
+	public void getModifiedHeadersRemovesOnlyCookieLine() {
+		Session session = makeSession("s", new ArrayList<>(), new ArrayList<>());
+		session.setHeadersToReplace("Cookie: a");
+
+		List<String> lines = new ArrayList<>();
+		lines.add("GET / HTTP/1.1");
+		lines.add("Cookie: a=1");
+
+		List<String> modified = RequestModifHelper.getModifiedHeaders(lines, session);
+		assertEquals(1, modified.size());
+		assertEquals("GET / HTTP/1.1", modified.get(0));
+	}
+
+	@Test
+	public void getModifiedHeadersIgnoresConfiguredRemovalWhenCookieDoesNotExist() {
+		Session session = makeSession("s", new ArrayList<>(), new ArrayList<>());
+		session.setHeadersToReplace("Cookie: a");
+
+		List<String> lines = new ArrayList<>();
+		lines.add("GET / HTTP/1.1");
+		lines.add("Cookie: b=2");
+
+		List<String> modified = RequestModifHelper.getModifiedHeaders(lines, session);
+		assertEquals("Cookie: b=2", modified.get(1));
+	}
+
+	@Test
+	public void getModifiedHeadersKeepsExistingCookiesWhenCookieLineIsEmpty() {
+		Session session = makeSession("s", new ArrayList<>(), new ArrayList<>());
+		session.setHeadersToReplace("Cookie:");
+
+		List<String> lines = new ArrayList<>();
+		lines.add("GET / HTTP/1.1");
+		lines.add("Cookie: a=1");
+
+		List<String> modified = RequestModifHelper.getModifiedHeaders(lines, session);
 		assertEquals("Cookie: a=1", modified.get(1));
-		assertEquals("Cookie: b=2", modified.get(2));
+	}
+
+	@Test
+	public void getModifiedHeadersKeepsTrailingSegmentsAndBareNamedSegments() {
+		Session session = makeSession("s", new ArrayList<>(), new ArrayList<>());
+		session.setHeadersToReplace("Cookie: a=2");
+
+		List<String> lines = new ArrayList<>();
+		lines.add("GET / HTTP/1.1");
+		lines.add("Cookie: a=1; barecookie;");
+
+		List<String> modified = RequestModifHelper.getModifiedHeaders(lines, session);
+		assertEquals("Cookie: a=2; barecookie", modified.get(1));
+	}
+
+	@Test
+	public void getModifiedHeadersKeepsNonCookieHeaders() {
+		Session session = makeSession("s", new ArrayList<>(), new ArrayList<>());
+		session.setHeadersToReplace("Cookie: other=1\nX-Custom: 2");
+
+		List<String> lines = new ArrayList<>();
+		lines.add("GET / HTTP/1.1");
+		lines.add("X-Custom: old");
+		lines.add("Cookie: other=old");
+
+		List<String> modified = RequestModifHelper.getModifiedHeaders(lines, session);
+		assertEquals("X-Custom: 2", modified.get(1));
+		assertEquals("Cookie: other=1", modified.get(2));
+	}
+
+	@Test
+	public void getModifiedHeadersUsesInsertionPointValuesInCookieLines() {
+		ArrayList<Token> tokens = new ArrayList<>();
+		Token token = token("mytoken", "abc", EnumSet.of(TokenLocation.BODY));
+		tokens.add(token);
+		Session session = new Session("s", "", false, "", false, false, null, false, tokens, new ArrayList<>(), null);
+		session.setHeadersToReplace("Cookie: csrf=$$mytoken$$");
+
+		List<String> lines = new ArrayList<>();
+		lines.add("GET / HTTP/1.1");
+		lines.add("Cookie: csrf=x");
+
+		List<String> modified = RequestModifHelper.getModifiedHeaders(lines, session);
+		assertEquals("Cookie: csrf=abc", modified.get(1));
 	}
 
 	@Test
@@ -318,6 +572,52 @@ public class RequestModifHelperTest extends AbstractTest {
 	}
 
 	@Test
+	public void getModifiedRequestReplacesJsonFieldWithNullValue() {
+		ArrayList<Token> tokens = new ArrayList<>();
+		Token token = new TokenBuilder().setName("csrf").setValue("secret")
+				.setTokenLocationSet(EnumSet.of(TokenLocation.JSON)).setIsUrlEncoded(false).build();
+		tokens.add(token);
+		Session session = makeSession("s", tokens, new ArrayList<>());
+		HttpRequest request = makeRequest(
+				"POST / HTTP/1.1\r\nContent-Type: application/json\r\nContent-Length: 30\r\n\r\n{\"csrf\":null,\"other\":\"x\"}");
+		HttpRequest modified = RequestModifHelper.getModifiedRequest(request, session, new TokenPriority());
+		assertNotNull(modified);
+		assertTrue(modified.bodyToString().contains("\"csrf\":\"secret\""));
+		assertTrue(modified.bodyToString().contains("\"other\":\"x\""));
+	}
+
+	@Test
+	public void getModifiedRequestRemovesJsonFieldWithNullValue() {
+		ArrayList<Token> tokens = new ArrayList<>();
+		Token token = new TokenBuilder().setName("csrf").setValue(null)
+				.setTokenLocationSet(EnumSet.of(TokenLocation.JSON)).setIsUrlEncoded(false).setIsRemove(true).build();
+		tokens.add(token);
+		Session session = makeSession("s", tokens, new ArrayList<>());
+		HttpRequest request = makeRequest(
+				"POST / HTTP/1.1\r\nContent-Type: application/json\r\nContent-Length: 30\r\n\r\n{\"csrf\":null,\"other\":\"x\"}");
+		HttpRequest modified = RequestModifHelper.getModifiedRequest(request, session, new TokenPriority());
+		assertNotNull(modified);
+		assertFalse(modified.bodyToString().contains("\"csrf\""));
+		assertTrue(modified.bodyToString().contains("\"other\""));
+	}
+
+	@Test
+	public void getModifiedJsonRequestWritesLargeIntegerAsNumber() {
+		ArrayList<Token> tokens = new ArrayList<>();
+		Token token = new TokenBuilder().setName("num").setValue("2147483648")
+				.setTokenLocationSet(EnumSet.of(TokenLocation.JSON)).setIsUrlEncoded(false).build();
+		tokens.add(token);
+		Session session = makeSession("s", tokens, new ArrayList<>());
+		HttpRequest request = makeRequest(
+				"POST / HTTP/1.1\r\nContent-Type: application/json\r\nContent-Length: 30\r\n\r\n{\"num\":0}");
+		HttpRequest modified = RequestModifHelper.getModifiedRequest(request, session, new TokenPriority());
+		assertNotNull(modified);
+		JsonObject body = JsonParser.parseString(modified.bodyToString()).getAsJsonObject();
+		assertTrue(body.get("num").getAsJsonPrimitive().isNumber());
+		assertEquals(2147483648L, body.get("num").getAsLong());
+	}
+
+	@Test
 	public void getModifiedJsonRequestNumbersAndBooleansAndNull() {
 		// int value
 		Token intToken = new TokenBuilder().setName("num").setValue("42")
@@ -424,7 +724,7 @@ public class RequestModifHelperTest extends AbstractTest {
 	}
 
 	@Test
-	public void getModifiedHeadersKeepsOriginalHeaderForInsertionPointWithNullValue() {
+	public void getModifiedHeadersLeavesHeaderAbsentForInsertionPointWithNullValue() {
 		ArrayList<Token> tokens = new ArrayList<>();
 		tokens.add(new TokenBuilder().setName("mytoken").setValue(null)
 				.setTokenLocationSet(EnumSet.of(TokenLocation.BODY)).setIsUrlEncoded(false).build());
@@ -435,11 +735,12 @@ public class RequestModifHelperTest extends AbstractTest {
 		lines.add("GET / HTTP/1.1");
 
 		List<String> modified = RequestModifHelper.getModifiedHeaders(lines, session);
-		assertEquals("X-Test: $$mytoken$$", modified.get(1));
+		assertEquals(1, modified.size());
+		assertEquals("GET / HTTP/1.1", modified.get(0));
 	}
 
 	@Test
-	public void getModifiedHeadersReplacesDuplicateKeyHeadersByFirstOccurrence() {
+	public void getModifiedHeadersReplacesDuplicateKeyHeadersDroppingSurplusLines() {
 		ArrayList<Token> tokens = new ArrayList<>();
 		Session session = makeSession("s", tokens, new ArrayList<>());
 		session.setHeadersToReplace("X-Test: a\r\nX-Test: b");
@@ -447,6 +748,21 @@ public class RequestModifHelperTest extends AbstractTest {
 		List<String> lines = new ArrayList<>();
 		lines.add("GET / HTTP/1.1");
 		lines.add("X-Test: old");
+
+		List<String> modified = RequestModifHelper.getModifiedHeaders(lines, session);
+		assertEquals(2, modified.size());
+		assertEquals("X-Test: a", modified.get(1));
+	}
+
+	@Test
+	public void getModifiedHeadersReplacesEachDuplicateKeyOccurrenceInOrder() {
+		Session session = makeSession("s", new ArrayList<>(), new ArrayList<>());
+		session.setHeadersToReplace("X-Test: a\nX-Test: b");
+
+		List<String> lines = new ArrayList<>();
+		lines.add("GET / HTTP/1.1");
+		lines.add("X-Test: old1");
+		lines.add("X-Test: old2");
 
 		List<String> modified = RequestModifHelper.getModifiedHeaders(lines, session);
 		assertEquals(3, modified.size());
@@ -765,6 +1081,39 @@ public class RequestModifHelperTest extends AbstractTest {
 	}
 
 	@Test
+	public void getModifiedRequestRemovesSoleCookieAndDropsCookieHeader() {
+		ArrayList<Token> tokens = new ArrayList<>();
+		tokens.add(new TokenBuilder().setName("session").setValue(null)
+				.setTokenLocationSet(EnumSet.of(TokenLocation.COOKIE)).setIsRemove(true).setIsUrlEncoded(false)
+				.build());
+		Session session = makeSession("s", tokens, new ArrayList<>());
+
+		HttpRequest request = makeRequest("GET /path HTTP/1.1\r\nCookie: session=abc\r\n\r\n");
+		HttpRequest modified = RequestModifHelper.getModifiedRequest(request, session, new TokenPriority());
+		assertNotNull(modified);
+		assertNull(modified.headerValue("Cookie"));
+		assertFalse(modified.toString().contains("Cookie:"));
+	}
+
+	@Test
+	public void getModifiedRequestReplacesCookieInEveryCookieHeader() {
+		String longValue = "v".repeat(500);
+		ArrayList<Token> tokens = new ArrayList<>();
+		tokens.add(new TokenBuilder().setName("session").setValue(longValue)
+				.setTokenLocationSet(EnumSet.of(TokenLocation.COOKIE)).setIsUrlEncoded(false).build());
+		Session session = makeSession("s", tokens, new ArrayList<>());
+
+		HttpRequest request = makeRequest(
+				"GET /path HTTP/1.1\r\nCookie: session=short; other=1\r\nCookie: session=short2; second=2\r\n\r\n");
+		HttpRequest modified = RequestModifHelper.getModifiedRequest(request, session, new TokenPriority());
+		assertNotNull(modified);
+		assertFalse(modified.toString().contains("session=short"));
+		assertFalse(modified.toString().contains("session=short2"));
+		assertTrue(modified.toString().contains("other=1"));
+		assertTrue(modified.toString().contains("second=2"));
+	}
+
+	@Test
 	public void getModifiedRequestReplacesLongCookieValueWhenNotFirst() {
 		String longValue = "v".repeat(500);
 		ArrayList<Token> tokens = new ArrayList<>();
@@ -955,7 +1304,8 @@ public class RequestModifHelperTest extends AbstractTest {
 		lines.add("GET / HTTP/1.1");
 
 		List<String> modified = RequestModifHelper.getModifiedHeaders(lines, session);
-		assertEquals("Cookie: a=1", modified.get(1));
+		assertEquals(1, modified.size());
+		assertEquals("GET / HTTP/1.1", modified.get(0));
 	}
 
 	@Test
@@ -1196,4 +1546,238 @@ public class RequestModifHelperTest extends AbstractTest {
 		assertEquals(1, body.getAsJsonArray("items").get(0).getAsInt());
 		assertEquals(2, body.getAsJsonArray("items").get(1).getAsInt());
 	}
+
+	@Test
+	public void unauthRemovesUnseenCsrfHeaderAndCookie() {
+		Session session = makeSession("unauth", new ArrayList<>(), new ArrayList<>());
+		session.setRemoveHeaders(true);
+		session.setHeadersToRemove("Authorization:\nCookie: refreshToken");
+
+		List<String> lines = new ArrayList<>();
+		lines.add("GET / HTTP/1.1");
+		lines.add("Authorization: Bearer token");
+		lines.add("X-Secret-CSRF: secret");
+		lines.add("Cookie: session=keep; XSRF_TOKEN=secret; refreshToken=old; theme=dark");
+
+		List<String> modified = RequestModifHelper.getModifiedHeaders(lines, session);
+		assertEquals(2, modified.size());
+		assertEquals("GET / HTTP/1.1", modified.get(0));
+		assertEquals("Cookie: session=keep; theme=dark", modified.get(1));
+	}
+
+	@Test
+	public void manualUnauthSkipsReplayTimeCsrfAdjustment() {
+		Session session = makeSession("unauth", new ArrayList<>(), new ArrayList<>());
+		session.setRemoveHeaders(true);
+		session.setHeadersToRemove("Authorization:\nCookie: refreshToken");
+		session.setManualOverride(true);
+
+		List<String> lines = new ArrayList<>();
+		lines.add("GET / HTTP/1.1");
+		lines.add("Authorization: Bearer token");
+		lines.add("X-Secret-CSRF: secret");
+		lines.add("Cookie: session=keep; XSRF_TOKEN=secret; refreshToken=old; theme=dark");
+
+		List<String> modified = RequestModifHelper.getModifiedHeaders(lines, session);
+		// Only the configured headers are removed; unseen CSRF entries stay untouched
+		assertEquals(3, modified.size());
+		assertEquals("X-Secret-CSRF: secret", modified.get(1));
+		assertEquals("Cookie: session=keep; XSRF_TOKEN=secret; theme=dark", modified.get(2));
+	}
+
+	@Test
+	public void manualInvalidSkipsReplayTimeCsrfAdjustment() {
+		Session session = makeSession("invalid", new ArrayList<>(), new ArrayList<>());
+		session.setHeadersToReplace("Authorization: Bearer X\nCookie: refreshToken=X");
+		session.setManualOverride(true);
+
+		List<String> lines = new ArrayList<>();
+		lines.add("GET / HTTP/1.1");
+		lines.add("Authorization: Bearer token");
+		lines.add("X-Custom-CSRF: secret");
+		lines.add("Cookie: session=keep; xsrf=secret; refreshToken=old");
+
+		List<String> modified = RequestModifHelper.getModifiedHeaders(lines, session);
+		assertEquals(4, modified.size());
+		assertEquals("X-Custom-CSRF: secret", modified.get(2));
+		assertEquals("Cookie: session=keep; xsrf=secret; refreshToken=X", modified.get(3));
+	}
+
+	@Test
+	public void headersToRemoveRemovesOnlyNamedCookies() {
+		Session session = makeSession("s", new ArrayList<>(), new ArrayList<>());
+		session.setRemoveHeaders(true);
+		session.setHeadersToRemove("X-Auth:\nCookie: SessionCookie\nCookie: csrfCookie=ignored");
+
+		List<String> lines = new ArrayList<>();
+		lines.add("GET / HTTP/1.1");
+		lines.add("X-Auth: token");
+		lines.add("cookie: sessionCookie=abc; theme=dark; csrfCookie=xyz");
+
+		List<String> modified = RequestModifHelper.getModifiedHeaders(lines, session);
+		assertEquals(2, modified.size());
+		assertEquals("GET / HTTP/1.1", modified.get(0));
+		assertEquals("Cookie: theme=dark", modified.get(1));
+	}
+
+	@Test
+	public void headersToRemoveSemicolonCookieListRemovesOnlyNamedCookies() {
+		Session session = makeSession("s", new ArrayList<>(), new ArrayList<>());
+		session.setRemoveHeaders(true);
+		session.setHeadersToRemove("Cookie: a; b");
+
+		List<String> lines = new ArrayList<>();
+		lines.add("GET / HTTP/1.1");
+		lines.add("Cookie: a=1; keep=yes; b=2");
+
+		List<String> modified = RequestModifHelper.getModifiedHeaders(lines, session);
+		assertEquals(2, modified.size());
+		assertEquals("Cookie: keep=yes", modified.get(1));
+	}
+
+	@Test
+	public void headersToRemoveRemovingAllNamedCookiesDropsCookieHeader() {
+		Session session = makeSession("s", new ArrayList<>(), new ArrayList<>());
+		session.setRemoveHeaders(true);
+		session.setHeadersToRemove("Cookie: a\nCookie: b");
+
+		List<String> lines = new ArrayList<>();
+		lines.add("GET / HTTP/1.1");
+		lines.add("Cookie: a=1; b=2");
+
+		List<String> modified = RequestModifHelper.getModifiedHeaders(lines, session);
+		assertEquals(1, modified.size());
+		assertEquals("GET / HTTP/1.1", modified.get(0));
+	}
+
+	@Test
+	public void headersToRemoveBareCookieLineRemovesWholeCookieHeader() {
+		Session session = makeSession("s", new ArrayList<>(), new ArrayList<>());
+		session.setRemoveHeaders(true);
+		session.setHeadersToRemove("Cookie:");
+
+		List<String> lines = new ArrayList<>();
+		lines.add("GET / HTTP/1.1");
+		lines.add("X-Other: keep");
+		lines.add("Cookie: a=1; b=2");
+
+		List<String> modified = RequestModifHelper.getModifiedHeaders(lines, session);
+		assertEquals(2, modified.size());
+		assertEquals("GET / HTTP/1.1", modified.get(0));
+		assertEquals("X-Other: keep", modified.get(1));
+	}
+
+	@Test
+	public void invalidReplacesUnseenCsrfHeaderAndCookieWithX() {
+		Session session = makeSession("invalid", new ArrayList<>(), new ArrayList<>());
+		session.setHeadersToReplace("Authorization: Bearer X\nCookie: refreshToken=X");
+
+		List<String> lines = new ArrayList<>();
+		lines.add("GET / HTTP/1.1");
+		lines.add("Authorization: Bearer token");
+		lines.add("X-Custom-CSRF: secret");
+		lines.add("Cookie: session=keep; xsrf=secret; refreshToken=old");
+
+		List<String> modified = RequestModifHelper.getModifiedHeaders(lines, session);
+		assertEquals(4, modified.size());
+		assertEquals("Authorization: Bearer X", modified.get(1));
+		assertEquals("X-Custom-CSRF: X", modified.get(2));
+		assertEquals("Cookie: session=keep; xsrf=X; refreshToken=X", modified.get(3));
+	}
+
+	@Test
+	public void csrfAdjustmentDoesNotApplyToCustomSessions() {
+		Session session = makeSession("custom", new ArrayList<>(), new ArrayList<>());
+		session.setHeadersToReplace("Authorization: X");
+
+		List<String> lines = new ArrayList<>();
+		lines.add("GET / HTTP/1.1");
+		lines.add("Authorization: Bearer token");
+		lines.add("X-Custom-CSRF: secret");
+		lines.add("Cookie: xsrf=secret");
+
+		List<String> modified = RequestModifHelper.getModifiedHeaders(lines, session);
+		assertEquals("X-Custom-CSRF: secret", modified.get(2));
+		assertEquals("Cookie: xsrf=secret", modified.get(3));
+	}
+
+	@Test
+	public void getModifiedHeadersReplacesHeaderCaseInsensitively() {
+		Session session = makeSession("s", new ArrayList<>(), new ArrayList<>());
+		session.setHeadersToReplace("Authorization: Bearer new");
+
+		List<String> lines = new ArrayList<>();
+		lines.add("GET / HTTP/1.1");
+		lines.add("authorization: Bearer old");
+
+		List<String> modified = RequestModifHelper.getModifiedHeaders(lines, session);
+		assertEquals(2, modified.size());
+		assertEquals("Authorization: Bearer new", modified.get(1));
+	}
+
+	@Test
+	public void getModifiedHeadersRemovesConfiguredHeadersCaseInsensitively() {
+		ArrayList<Token> tokens = new ArrayList<>();
+		Session session = new Session("s", "", true, "x-remove: x", false, false, null, false, tokens,
+				new ArrayList<>(), null);
+		session.setRemoveHeaders(true);
+
+		List<String> lines = new ArrayList<>();
+		lines.add("GET / HTTP/1.1");
+		lines.add("X-Remove: 1");
+		lines.add("X-Keep: 3");
+
+		List<String> modified = RequestModifHelper.getModifiedHeaders(lines, session);
+		assertEquals(2, modified.size());
+		assertEquals("X-Keep: 3", modified.get(1));
+	}
+
+	@Test
+	public void getModifiedHeadersDoesNotMutateInputList() {
+		Session session = makeSession("s", new ArrayList<>(), new ArrayList<>());
+		session.setHeadersToReplace("X-Test: new");
+
+		List<String> lines = new ArrayList<>();
+		lines.add("GET / HTTP/1.1");
+		lines.add("X-Test: old");
+		List<String> snapshot = new ArrayList<>(lines);
+
+		RequestModifHelper.getModifiedHeaders(lines, session);
+
+		assertEquals(snapshot, lines);
+	}
+
+	@Test
+	public void getModifiedRequestReplacesEveryDuplicateJsonKey() {
+		ArrayList<Token> tokens = new ArrayList<>();
+		tokens.add(new TokenBuilder().setName("csrf").setValue("secret")
+				.setTokenLocationSet(EnumSet.of(TokenLocation.JSON)).setIsUrlEncoded(false).build());
+		Session session = makeSession("s", tokens, new ArrayList<>());
+
+		HttpRequest request = makeRequest("POST / HTTP/1.1\r\nContent-Type: application/json\r\n\r\n"
+				+ "{\"csrf\":\"old\",\"nested\":{\"csrf\":\"old\"}}");
+		HttpRequest modified = RequestModifHelper.getModifiedRequest(request, session, new TokenPriority());
+		assertNotNull(modified);
+		JsonObject body = JsonParser.parseString(modified.bodyToString()).getAsJsonObject();
+		assertEquals("secret", body.get("csrf").getAsString());
+		assertEquals("secret", body.getAsJsonObject("nested").get("csrf").getAsString());
+	}
+
+	@Test
+	public void getModifiedRequestRemovesEveryDuplicateJsonKey() {
+		ArrayList<Token> tokens = new ArrayList<>();
+		tokens.add(new TokenBuilder().setName("csrf").setValue(null).setTokenLocationSet(EnumSet.of(TokenLocation.JSON))
+				.setIsUrlEncoded(false).setIsRemove(true).build());
+		Session session = makeSession("s", tokens, new ArrayList<>());
+
+		HttpRequest request = makeRequest("POST / HTTP/1.1\r\nContent-Type: application/json\r\n\r\n"
+				+ "{\"csrf\":\"old\",\"nested\":{\"csrf\":\"old\",\"keep\":1}}");
+		HttpRequest modified = RequestModifHelper.getModifiedRequest(request, session, new TokenPriority());
+		assertNotNull(modified);
+		JsonObject body = JsonParser.parseString(modified.bodyToString()).getAsJsonObject();
+		assertFalse(body.has("csrf"));
+		assertFalse(body.getAsJsonObject("nested").has("csrf"));
+		assertEquals(1, body.getAsJsonObject("nested").get("keep").getAsInt());
+	}
+
 }

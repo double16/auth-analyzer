@@ -8,6 +8,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import burp.api.montoya.core.Annotations;
+import burp.api.montoya.http.handler.ResponseAction;
 import burp.api.montoya.core.ByteArray;
 import burp.api.montoya.core.HighlightColor;
 import burp.api.montoya.core.Marker;
@@ -1128,7 +1129,7 @@ public final class TestObjectFactory implements MontoyaObjectFactory {
 	// HttpResponse
 	// ================================================================
 
-	static final class TestHttpResponse implements HttpResponse {
+	public static final class TestHttpResponse implements HttpResponse {
 		private final String httpVersion;
 		private final short statusCode;
 		private final String reasonPhrase;
@@ -1502,9 +1503,90 @@ public final class TestObjectFactory implements MontoyaObjectFactory {
 		}
 	}
 
+	record TestResponseReceivedAction(HttpResponse response,
+			Annotations annotations) implements burp.api.montoya.http.handler.ResponseReceivedAction {
+		TestResponseReceivedAction(HttpResponse response, Annotations annotations) {
+			this.response = response;
+			this.annotations = annotations == null ? new TestAnnotations() : annotations;
+		}
+
+		@Override
+		public ResponseAction action() {
+			return ResponseAction.CONTINUE;
+		}
+
+		@Override
+		public HttpResponse response() {
+			return response;
+		}
+
+		@Override
+		public Annotations annotations() {
+			return annotations;
+		}
+	}
+
 	// ================================================================
 	// Cookie helper
 	// ================================================================
+
+	record TestRequestToBeSentAction(HttpRequest request,
+			Annotations annotations) implements burp.api.montoya.http.handler.RequestToBeSentAction {
+		@Override
+		public burp.api.montoya.http.handler.RequestAction action() {
+			return burp.api.montoya.http.handler.RequestAction.CONTINUE;
+		}
+
+		@Override
+		public HttpRequest request() {
+			return request;
+		}
+
+		@Override
+		public Annotations annotations() {
+			return annotations == null ? new TestAnnotations() : annotations;
+		}
+	}
+
+	record TestProxyRequestToBeSentAction(HttpRequest request, Annotations annotations,
+			burp.api.montoya.proxy.MessageToBeSentAction action)
+			implements
+				burp.api.montoya.proxy.http.ProxyRequestToBeSentAction {
+		@Override
+		public burp.api.montoya.proxy.MessageToBeSentAction action() {
+			return action;
+		}
+
+		@Override
+		public HttpRequest request() {
+			return request;
+		}
+
+		@Override
+		public Annotations annotations() {
+			return annotations == null ? new TestAnnotations() : annotations;
+		}
+	}
+
+	record TestProxyRequestReceivedAction(HttpRequest request, Annotations annotations,
+			burp.api.montoya.proxy.MessageReceivedAction action)
+			implements
+				burp.api.montoya.proxy.http.ProxyRequestReceivedAction {
+		@Override
+		public burp.api.montoya.proxy.MessageReceivedAction action() {
+			return action;
+		}
+
+		@Override
+		public HttpRequest request() {
+			return request;
+		}
+
+		@Override
+		public Annotations annotations() {
+			return annotations == null ? new TestAnnotations() : annotations;
+		}
+	}
 
 	record TestCookie(String name, String value) implements Cookie {
 
@@ -1765,12 +1847,12 @@ public final class TestObjectFactory implements MontoyaObjectFactory {
 	@Override
 	public burp.api.montoya.proxy.http.ProxyRequestReceivedAction proxyRequestReceivedAction(HttpRequest request,
 			Annotations annotations, burp.api.montoya.proxy.MessageReceivedAction messageReceivedAction) {
-		throw new UnsupportedOperationException();
+		return new TestProxyRequestReceivedAction(request, annotations, messageReceivedAction);
 	}
 	@Override
 	public burp.api.montoya.proxy.http.ProxyRequestToBeSentAction proxyRequestToBeSentAction(HttpRequest request,
 			Annotations annotations, burp.api.montoya.proxy.MessageToBeSentAction messageToBeSentAction) {
-		throw new UnsupportedOperationException();
+		return new TestProxyRequestToBeSentAction(request, annotations, messageToBeSentAction);
 	}
 	@Override
 	public burp.api.montoya.proxy.http.ProxyResponseToBeSentAction proxyResponseToReturnAction(HttpResponse response,
@@ -1785,12 +1867,12 @@ public final class TestObjectFactory implements MontoyaObjectFactory {
 	@Override
 	public burp.api.montoya.http.handler.RequestToBeSentAction requestResult(HttpRequest request,
 			Annotations annotations) {
-		throw new UnsupportedOperationException();
+		return new TestRequestToBeSentAction(request, annotations);
 	}
 	@Override
 	public burp.api.montoya.http.handler.ResponseReceivedAction responseResult(HttpResponse response,
 			Annotations annotations) {
-		throw new UnsupportedOperationException();
+		return new TestResponseReceivedAction(response, annotations);
 	}
 	@Override
 	public burp.api.montoya.intruder.HttpRequestTemplate httpRequestTemplate(ByteArray bytes,
@@ -1992,16 +2074,17 @@ public final class TestObjectFactory implements MontoyaObjectFactory {
 	@Override
 	public burp.api.montoya.proxy.http.ProxyRequestToBeSentAction requestFinalInterceptResultContinueWith(
 			HttpRequest request) {
-		throw new UnsupportedOperationException();
+		return new TestProxyRequestToBeSentAction(request, null, burp.api.montoya.proxy.MessageToBeSentAction.CONTINUE);
 	}
 	@Override
 	public burp.api.montoya.proxy.http.ProxyRequestToBeSentAction requestFinalInterceptResultContinueWith(
 			HttpRequest request, Annotations annotations) {
-		throw new UnsupportedOperationException();
+		return new TestProxyRequestToBeSentAction(request, annotations,
+				burp.api.montoya.proxy.MessageToBeSentAction.CONTINUE);
 	}
 	@Override
 	public burp.api.montoya.proxy.http.ProxyRequestToBeSentAction requestFinalInterceptResultDrop() {
-		throw new UnsupportedOperationException();
+		return new TestProxyRequestToBeSentAction(null, null, burp.api.montoya.proxy.MessageToBeSentAction.DROP);
 	}
 	@Override
 	public burp.api.montoya.proxy.http.ProxyResponseToBeSentAction responseFinalInterceptResultDrop() {
@@ -2027,22 +2110,25 @@ public final class TestObjectFactory implements MontoyaObjectFactory {
 	@Override
 	public burp.api.montoya.proxy.http.ProxyRequestReceivedAction requestInitialInterceptResultDoNotIntercept(
 			HttpRequest request) {
-		throw new UnsupportedOperationException();
+		return new TestProxyRequestReceivedAction(request, null,
+				burp.api.montoya.proxy.MessageReceivedAction.DO_NOT_INTERCEPT);
 	}
 	@Override
 	public burp.api.montoya.proxy.http.ProxyRequestReceivedAction requestInitialInterceptResultDoNotIntercept(
 			HttpRequest request, Annotations annotations) {
-		throw new UnsupportedOperationException();
+		return new TestProxyRequestReceivedAction(request, annotations,
+				burp.api.montoya.proxy.MessageReceivedAction.DO_NOT_INTERCEPT);
 	}
 	@Override
 	public burp.api.montoya.proxy.http.ProxyRequestReceivedAction requestInitialInterceptResultFollowUserRules(
 			HttpRequest request) {
-		throw new UnsupportedOperationException();
+		return new TestProxyRequestReceivedAction(request, null, burp.api.montoya.proxy.MessageReceivedAction.CONTINUE);
 	}
 	@Override
 	public burp.api.montoya.proxy.http.ProxyRequestReceivedAction requestInitialInterceptResultFollowUserRules(
 			HttpRequest request, Annotations annotations) {
-		throw new UnsupportedOperationException();
+		return new TestProxyRequestReceivedAction(request, annotations,
+				burp.api.montoya.proxy.MessageReceivedAction.CONTINUE);
 	}
 	@Override
 	public burp.api.montoya.proxy.http.ProxyRequestReceivedAction requestInitialInterceptResultDrop() {
@@ -2091,7 +2177,7 @@ public final class TestObjectFactory implements MontoyaObjectFactory {
 	// Result / action factories
 	@Override
 	public burp.api.montoya.http.handler.RequestToBeSentAction requestResult(HttpRequest request) {
-		throw new UnsupportedOperationException();
+		return new TestRequestToBeSentAction(request, null);
 	}
 	@Override
 	public burp.api.montoya.http.handler.RequestToBeSentAction requestResult(
@@ -2101,19 +2187,27 @@ public final class TestObjectFactory implements MontoyaObjectFactory {
 	}
 	@Override
 	public burp.api.montoya.http.handler.ResponseReceivedAction responseResult(HttpResponse response) {
-		throw new UnsupportedOperationException();
+		return new TestResponseReceivedAction(response, null);
 	}
 	@Override
 	public HighlightColor highlightColor(String hexColor) {
 		throw new UnsupportedOperationException();
 	}
+	record TestActionResult(HttpRequest request,
+			Annotations annotations) implements burp.api.montoya.http.sessions.ActionResult {
+		@Override
+		public Annotations annotations() {
+			return annotations;
+		}
+	}
+
 	@Override
 	public burp.api.montoya.http.sessions.ActionResult actionResult(HttpRequest request) {
-		throw new UnsupportedOperationException();
+		return new TestActionResult(request, new TestAnnotations());
 	}
 	@Override
 	public burp.api.montoya.http.sessions.ActionResult actionResult(HttpRequest request, Annotations annotations) {
-		throw new UnsupportedOperationException();
+		return new TestActionResult(request, annotations == null ? new TestAnnotations() : annotations);
 	}
 
 	// UI / options / JSON / settings

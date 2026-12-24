@@ -88,8 +88,24 @@ public class Token {
 			return URLEncoder.encode(value, StandardCharsets.UTF_8);
 		}
 		if (urlDecoded && value != null) {
-			return URLDecoder.decode(value, StandardCharsets.UTF_8);
+			try {
+				return URLDecoder.decode(value, StandardCharsets.UTF_8);
+			} catch (IllegalArgumentException e) {
+				// A value with a stray '%' (e.g. "100%") is not decodable; use it
+				// verbatim instead of failing the whole request rewrite.
+				return value;
+			}
 		}
+		return value;
+	}
+	/**
+	 * The value exactly as stored, without the URL encode/decode transform applied
+	 * by {@link #getValue()}. Use this when copying a token value into another
+	 * token or a panel field, which must then apply the transform itself on read;
+	 * copying via {@link #getValue()} would re-encode/decode an already transformed
+	 * value on every rebuild.
+	 */
+	public String getRawValue() {
 		return value;
 	}
 	public void setValue(String value) {
@@ -154,6 +170,14 @@ public class Token {
 
 	public boolean isAddIfNotExists() {
 		return addIfNotExists;
+	}
+
+	public boolean isUrlEncoded() {
+		return urlEncoded;
+	}
+
+	public boolean isUrlDecoded() {
+		return urlDecoded;
 	}
 
 	public HttpRequestResponse getRequestResponse() {

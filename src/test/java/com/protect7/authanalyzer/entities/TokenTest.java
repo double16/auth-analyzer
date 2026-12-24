@@ -91,6 +91,13 @@ public class TokenTest extends AbstractTest {
 	}
 
 	@Test
+	public void malformedUrlDecodedValueIsReturnedVerbatim() {
+		Token token = new TokenBuilder().setName("token").setValue("100% coverage").setIsUrlEncoded(false)
+				.setIsUrlDecoded(true).build();
+		assertEquals("100% coverage", token.getValue());
+	}
+
+	@Test
 	public void urlEncodedNameIsEncoded() {
 		Token token = new TokenBuilder().setName("user name").build();
 		assertEquals("user+name", token.getUrlEncodedName());
@@ -163,6 +170,21 @@ public class TokenTest extends AbstractTest {
 		Token both = new TokenBuilder().setName("token").setValue(null).setIsUrlEncoded(true).setIsUrlDecoded(true)
 				.build();
 		assertNull(both.getValue());
+	}
+
+	@Test
+	public void getRawValueReturnsStoredValueUntransformed() {
+		Token encoded = new TokenBuilder().setName("token").setValue("a b&c").setIsUrlEncoded(true).build();
+		assertEquals("a+b%26c", encoded.getValue());
+		assertEquals("a b&c", encoded.getRawValue());
+
+		Token decoded = new TokenBuilder().setName("token").setValue("a+b%26c").setIsUrlEncoded(false)
+				.setIsUrlDecoded(true).build();
+		assertEquals("a b&c", decoded.getValue());
+		assertEquals("a+b%26c", decoded.getRawValue());
+
+		Token nullValue = new TokenBuilder().setName("token").setValue(null).build();
+		assertNull(nullValue.getRawValue());
 	}
 
 	@Test

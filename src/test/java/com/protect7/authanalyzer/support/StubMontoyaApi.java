@@ -1,8 +1,12 @@
 package com.protect7.authanalyzer.support;
 
 import java.io.PrintStream;
+import java.lang.reflect.InvocationHandler;
+import java.lang.reflect.Method;
+import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -13,6 +17,7 @@ import burp.api.montoya.extension.Extension;
 import burp.api.montoya.http.Http;
 import burp.api.montoya.logging.Logging;
 import burp.api.montoya.persistence.Persistence;
+import burp.api.montoya.persistence.PersistedObject;
 import burp.api.montoya.persistence.Preferences;
 import burp.api.montoya.sitemap.SiteMap;
 import burp.api.montoya.scope.Scope;
@@ -28,13 +33,22 @@ import burp.api.montoya.http.message.requests.HttpRequest;
 public class StubMontoyaApi implements MontoyaApi {
 
 	public final Map<String, String> preferencesMap = new HashMap<>();
+	public final Map<String, String> extensionDataMap = new HashMap<>();
+	public boolean extensionDataUnavailable;
 	public final List<String> logOutput = new ArrayList<>();
 	public final List<String> logError = new ArrayList<>();
 	public final List<HttpRequestResponse> siteMapEntries = new ArrayList<>();
 	public boolean[] scopeInScope = {true};
 	public List<HttpRequestResponse> sendRequestResponses = new ArrayList<>();
+	public burp.api.montoya.ui.editor.HttpRequestEditor lastHttpRequestEditor;
+	public burp.api.montoya.ui.editor.HttpResponseEditor lastHttpResponseEditor;
 	/** All registrations created by the stub, keyed by label. */
 	public final Map<String, StubRegistration> registrations = new LinkedHashMap<>();
+	/**
+	 * Labels whose Registration.deregister() throws, to exercise unload error
+	 * handling.
+	 */
+	public final Set<String> deregisterThrowingLabels = new HashSet<>();
 
 	/** Registration whose deregistration state is observable from tests. */
 	public static class StubRegistration implements Registration {
@@ -52,7 +66,15 @@ public class StubMontoyaApi implements MontoyaApi {
 	}
 
 	private StubRegistration register(String label) {
-		StubRegistration registration = new StubRegistration();
+		StubRegistration registration = new StubRegistration() {
+			@Override
+			public void deregister() {
+				if (deregisterThrowingLabels.contains(label)) {
+					throw new RuntimeException("deregister boom for " + label);
+				}
+				super.deregister();
+			}
+		};
 		registrations.put(label, registration);
 		return registration;
 	}
@@ -177,7 +199,37 @@ public class StubMontoyaApi implements MontoyaApi {
 
 			@Override
 			public burp.api.montoya.persistence.PersistedObject extensionData() {
-				throw new UnsupportedOperationException();
+				if (extensionDataUnavailable) {
+					throw new UnsupportedOperationException("extensionData unavailable");
+				}
+				InvocationHandler handler = (proxy, method, args) -> {
+					switch (method.getName()) {
+						case "getString" :
+							return extensionDataMap.get(args[0]);
+						case "setString" :
+							if (args[1] == null) {
+								extensionDataMap.remove(args[0]);
+							} else {
+								extensionDataMap.put((String) args[0], (String) args[1]);
+							}
+							return null;
+						case "deleteString" :
+							extensionDataMap.remove(args[0]);
+							return null;
+						case "stringKeys" :
+							return new HashSet<>(extensionDataMap.keySet());
+						case "toString" :
+							return "StubPersistedObject";
+						case "hashCode" :
+							return System.identityHashCode(proxy);
+						case "equals" :
+							return proxy == args[0];
+						default :
+							throw new UnsupportedOperationException(method.getName());
+					}
+				};
+				return (PersistedObject) Proxy.newProxyInstance(PersistedObject.class.getClassLoader(),
+						new Class<?>[]{PersistedObject.class}, handler);
 			}
 		};
 	}
@@ -638,12 +690,96 @@ public class StubMontoyaApi implements MontoyaApi {
 			@Override
 			public burp.api.montoya.ui.editor.HttpRequestEditor createHttpRequestEditor(
 					burp.api.montoya.ui.editor.EditorOptions... options) {
-				throw new UnsupportedOperationException();
+				burp.api.montoya.ui.editor.HttpRequestEditor editor = new burp.api.montoya.ui.editor.HttpRequestEditor() {
+					private HttpRequest request;
+
+					@Override
+					public HttpRequest getRequest() {
+						return request;
+					}
+
+					@Override
+					public void setRequest(HttpRequest request) {
+						this.request = request;
+					}
+
+					@Override
+					public void setSearchExpression(String expression) {
+					}
+
+					@Override
+					public boolean isModified() {
+						return false;
+					}
+
+					@Override
+					public int caretPosition() {
+						return 0;
+					}
+
+					@Override
+					public void setCaretPosition(int position) {
+					}
+
+					@Override
+					public java.util.Optional<burp.api.montoya.ui.Selection> selection() {
+						return java.util.Optional.empty();
+					}
+
+					@Override
+					public java.awt.Component uiComponent() {
+						return new javax.swing.JLabel();
+					}
+				};
+				lastHttpRequestEditor = editor;
+				return editor;
 			}
 			@Override
 			public burp.api.montoya.ui.editor.HttpResponseEditor createHttpResponseEditor(
 					burp.api.montoya.ui.editor.EditorOptions... options) {
-				throw new UnsupportedOperationException();
+				burp.api.montoya.ui.editor.HttpResponseEditor editor = new burp.api.montoya.ui.editor.HttpResponseEditor() {
+					private burp.api.montoya.http.message.responses.HttpResponse response;
+
+					@Override
+					public burp.api.montoya.http.message.responses.HttpResponse getResponse() {
+						return response;
+					}
+
+					@Override
+					public void setResponse(burp.api.montoya.http.message.responses.HttpResponse response) {
+						this.response = response;
+					}
+
+					@Override
+					public void setSearchExpression(String expression) {
+					}
+
+					@Override
+					public boolean isModified() {
+						return false;
+					}
+
+					@Override
+					public int caretPosition() {
+						return 0;
+					}
+
+					@Override
+					public void setCaretPosition(int position) {
+					}
+
+					@Override
+					public java.util.Optional<burp.api.montoya.ui.Selection> selection() {
+						return java.util.Optional.empty();
+					}
+
+					@Override
+					public java.awt.Component uiComponent() {
+						return new javax.swing.JLabel();
+					}
+				};
+				lastHttpResponseEditor = editor;
+				return editor;
 			}
 			@Override
 			public void openSettingsWindow() {

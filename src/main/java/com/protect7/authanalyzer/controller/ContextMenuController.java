@@ -6,6 +6,8 @@ import java.util.Arrays;
 import java.util.List;
 import javax.swing.JMenu;
 import javax.swing.JMenuItem;
+import com.protect7.authanalyzer.auth.ManualRefreshService;
+import com.protect7.authanalyzer.auth.SessionRegistry;
 import com.protect7.authanalyzer.entities.Token;
 import com.protect7.authanalyzer.gui.dialog.RepeatRequestFilterDialog;
 import com.protect7.authanalyzer.gui.entity.SessionPanel;
@@ -22,13 +24,19 @@ import burp.api.montoya.ui.contextmenu.MessageEditorHttpRequestResponse;
 public class ContextMenuController implements ContextMenuItemsProvider {
 
 	private final ConfigurationPanel configurationPanel;
+	private final ManualRefreshService manualRefreshService;
 	private static final int MAX_CHAR_AMOUNT = 60;
 	private static final int MIN_CHAR_AMOUNT_FROM = 10;
 	private static final int MIN_CHAR_AMOUNT_TO = 1;
 	private static final String[] DELIMITERS = {";", "&", ",", "\"", "\n", ":"};
 
 	public ContextMenuController(ConfigurationPanel configurationPanel) {
+		this(configurationPanel, new ManualRefreshService(SessionRegistry.getInstance()));
+	}
+
+	public ContextMenuController(ConfigurationPanel configurationPanel, ManualRefreshService manualRefreshService) {
 		this.configurationPanel = configurationPanel;
+		this.manualRefreshService = manualRefreshService;
 	}
 
 	@Override
@@ -48,6 +56,8 @@ public class ContextMenuController implements ContextMenuItemsProvider {
 			authAnalyzerMenu.addSeparator();
 			// Set Token Auto Add Menu
 			addAutoSetTokenMenu(authAnalyzerMenu, selectedMessages);
+			// Manual JWT refresh using the first selected request as template
+			addManualRefreshMenu(authAnalyzerMenu, selectedMessages);
 		}
 
 		int selectionStart = -1;
@@ -64,7 +74,8 @@ public class ContextMenuController implements ContextMenuItemsProvider {
 			if (selectionContext == MessageEditorHttpRequestResponse.SelectionContext.REQUEST) {
 				authAnalyzerMenu.addSeparator();
 				httpRequestResponseRequest(authAnalyzerMenu, selectionMessage, selectionStart, selectionEnd);
-			} else if (selectionContext == MessageEditorHttpRequestResponse.SelectionContext.RESPONSE) {
+			} else if (selectionContext == MessageEditorHttpRequestResponse.SelectionContext.RESPONSE
+					&& selectionMessage != null && selectionMessage.response() != null) {
 				authAnalyzerMenu.addSeparator();
 				String selectedText = new String(Arrays.copyOfRange(
 						selectionMessage.response().toByteArray().getBytes(), selectionStart, selectionEnd));
@@ -111,6 +122,31 @@ public class ContextMenuController implements ContextMenuItemsProvider {
 			}
 		}
 		return true;
+	}
+
+	private void addManualRefreshMenu(JMenu authAnalyzerMenu, List<HttpRequestResponse> messages) {
+		if (messages == null || messages.isEmpty() || manualRefreshService == null) {
+			return;
+		}
+		HttpRequestResponse selected = messages.get(0);
+		if (selected == null || !manualRefreshService.hasMatchingSessions(selected)) {
+			return;
+		}
+		String host = selected.request().httpService().host();
+		String title = "Refresh Sessions for " + host + ":" + selected.request().httpService().port()
+				+ (selected.request().httpService().secure() ? " (TLS)" : "");
+		JMenu refreshMenu = new JMenu(title);
+		addRefreshItem(refreshMenu, "Refresh Token", selected, ManualRefreshService.Kind.TOKEN);
+		addRefreshItem(refreshMenu, "Refresh CSRF Token", selected, ManualRefreshService.Kind.CSRF);
+		addRefreshItem(refreshMenu, "Refresh Token and CSRF Token", selected, ManualRefreshService.Kind.BOTH);
+		authAnalyzerMenu.add(refreshMenu);
+	}
+
+	private void addRefreshItem(JMenu parent, String text, HttpRequestResponse selected,
+			ManualRefreshService.Kind kind) {
+		JMenuItem item = new JMenuItem(text);
+		item.addActionListener(e -> manualRefreshService.submit(selected, kind));
+		parent.add(item);
 	}
 
 	private void addRepeatRequestMenu(JMenu authAnalyzerMenu, List<HttpRequestResponse> messages) {

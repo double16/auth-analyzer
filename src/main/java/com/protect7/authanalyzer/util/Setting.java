@@ -45,15 +45,23 @@ public class Setting {
 			value = settingItem.defaultValue;
 		}
 		if (settingItem.getType() == Type.INTEGER) {
+			int parsed;
 			try {
-				return Integer.parseInt(value.trim());
+				parsed = Integer.parseInt(value.trim());
 			} catch (NumberFormatException e) {
 				try {
-					return Integer.parseInt(settingItem.getDefaultValue().trim());
+					parsed = Integer.parseInt(settingItem.getDefaultValue().trim());
 				} catch (NumberFormatException ignored) {
 					return -1;
 				}
 			}
+			// Persisted values may predate a range or have been edited outside
+			// the dialog; clamp so callers never see an out-of-range value
+			// (e.g. 0 threads or a 0% deviation, both of which crash).
+			if (settingItem.getRange() != null) {
+				parsed = Math.max(settingItem.getRange().minimum(), Math.min(settingItem.getRange().maximum(), parsed));
+			}
+			return parsed;
 		}
 		return -1;
 	}
@@ -101,7 +109,22 @@ public class Setting {
 																								"Authorization,Cookie",
 																								Type.ARRAY,
 																								"Header(s) to take over for PwnFox Sessions",
-																								null);
+																								null), USERNAME_CLAIM(
+																										"", Type.STRING,
+																										"JWT claim used to identify the user (auth flow); blank enables auto-discovery",
+																										null), JYTHON_AUTH_FLOW_FILE(
+																												"",
+																												Type.STRING,
+																												"Path to the Jython auth flow file used by the Jython flow",
+																												null), SESSION_KEEPER_TOOLS(
+																														"REPEATER",
+																														Type.ARRAY,
+																														"Tools the session keeper rewrites / refresh-retries for",
+																														null), PROACTIVE_JWT_REFRESH(
+																																"false",
+																																Type.BOOLEAN,
+																																"Refresh JWT auth token before it expires (within 60 seconds) for keep-session tools and analyzer replays",
+																																null);
 
 		private final String defaultValue;
 		private final Type type;

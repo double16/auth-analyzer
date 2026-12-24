@@ -150,6 +150,39 @@ public class ExtractionHelperTest extends AbstractTest {
 	}
 
 	@Test
+	public void extractCurrentTokenValueMatchesJsonKeyCaseInsensitivelyWhenConfigured() {
+		HttpResponse response = responseFromRaw(
+				"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n{\"CSRF\":\"tok456\"}");
+		Token token = new TokenBuilder().setName("csrf").setExtractName("csrf")
+				.setAutoExtractLocationSet(EnumSet.of(AutoExtractLocation.JSON)).setIsAutoExtract(true)
+				.setIsCaseSensitiveTokenName(false).build();
+		assertTrue(ExtractionHelper.extractCurrentTokenValue(response, token));
+		assertEquals("tok456", token.getValue());
+	}
+
+	@Test
+	public void extractCurrentTokenValueMatchesCookieCaseInsensitivelyWhenConfigured() {
+		HttpResponse response = responseFromRaw(
+				"HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nSet-Cookie: Session=abc123; Path=/\r\n\r\nbody");
+		Token token = new TokenBuilder().setName("session").setExtractName("session")
+				.setAutoExtractLocationSet(EnumSet.of(AutoExtractLocation.COOKIE)).setIsAutoExtract(true)
+				.setIsCaseSensitiveTokenName(false).build();
+		assertTrue(ExtractionHelper.extractCurrentTokenValue(response, token));
+		assertEquals("abc123", token.getValue());
+	}
+
+	@Test
+	public void extractCurrentTokenValueMatchesHtmlFieldCaseInsensitivelyWhenConfigured() {
+		HttpResponse response = responseFromRaw(
+				"HTTP/1.1 200 OK\r\nContent-Type: text/html\r\n\r\n<html><form><input type=\"text\" name=\"CSRF\" value=\"tok123\"/></form></html>");
+		Token token = new TokenBuilder().setName("csrf").setExtractName("csrf")
+				.setAutoExtractLocationSet(EnumSet.of(AutoExtractLocation.HTML)).setIsAutoExtract(true)
+				.setIsCaseSensitiveTokenName(false).build();
+		assertTrue(ExtractionHelper.extractCurrentTokenValue(response, token));
+		assertEquals("tok123", token.getValue());
+	}
+
+	@Test
 	public void extractCurrentTokenValueFailsWhenJsonIsUnparseable() {
 		HttpResponse response = responseFromRaw(
 				"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\nnot-json-at-all!!!");
@@ -298,6 +331,46 @@ public class ExtractionHelperTest extends AbstractTest {
 
 		assertTrue(ExtractionHelper.extractTokenWithFromToString(response, token));
 		assertEquals("ABCdef", token.getValue());
+	}
+
+	@Test
+	public void extractTokensFromMessagesMatchesUppercaseStaticPatterns() {
+		Setting.setValue(Setting.Item.AUTOSET_PARAM_STATIC_PATTERNS, "CSRF");
+		Setting.setValue(Setting.Item.AUTOSET_PARAM_DYNAMIC_PATTERNS, "");
+		HttpRequest request = requestFromRaw("GET /?csrfToken=abc123 HTTP/1.1\r\n\r\n");
+		HttpRequestResponse message = HttpRequestResponse.httpRequestResponse(request,
+				responseFromRaw("HTTP/1.1 200 OK\r\nContent-Type: text/html\r\n\r\nbody"));
+
+		ArrayList<Token> tokens = ExtractionHelper.extractTokensFromMessages(new HttpRequestResponse[]{message});
+
+		boolean found = false;
+		for (Token token : tokens) {
+			if ("csrfToken".equals(token.getName())) {
+				found = true;
+				assertEquals("abc123", token.getValue());
+			}
+		}
+		assertTrue("expected csrfToken from an uppercase pattern", found);
+	}
+
+	@Test
+	public void extractTokensFromMessagesMatchesUppercaseJsonPatterns() {
+		Setting.setValue(Setting.Item.AUTOSET_PARAM_STATIC_PATTERNS, "TOKEN");
+		Setting.setValue(Setting.Item.AUTOSET_PARAM_DYNAMIC_PATTERNS, "");
+		HttpRequest request = requestFromRaw("GET / HTTP/1.1\r\n\r\n");
+		HttpRequestResponse message = HttpRequestResponse.httpRequestResponse(request, responseFromRaw(
+				"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n{\"myToken\":\"json-value\"}"));
+
+		ArrayList<Token> tokens = ExtractionHelper.extractTokensFromMessages(new HttpRequestResponse[]{message});
+
+		boolean found = false;
+		for (Token token : tokens) {
+			if ("myToken".equals(token.getName())) {
+				found = true;
+				assertTrue(token.isAutoExtract());
+			}
+		}
+		assertTrue("expected myToken from an uppercase JSON pattern", found);
 	}
 
 	@Test
@@ -652,6 +725,44 @@ public class ExtractionHelperTest extends AbstractTest {
 				.setIsFromToString(true).setGrepFromString("prefix=").setGrepToString("").build();
 
 		assertFalse(ExtractionHelper.extractTokenWithFromToString(response, token));
+	}
+
+	@Test
+	public void extractTokenWithFromToStringAllOnlySearchesWholeResponse() {
+		HttpResponse response = responseFromRaw(
+				"HTTP/1.1 200 OK\r\nX-Custom: prefix=fromheader\r\nContent-Type: text/plain\r\n\r\nprefix=frombody\n");
+
+		Token token = new TokenBuilder().setName("tok").setExtractName("tok")
+				.setFromToExtractLocationSet(EnumSet.of(FromToExtractLocation.ALL)).setIsFromToString(true)
+				.setGrepFromString("prefix=").setGrepToString("\r").build();
+
+		assertTrue(ExtractionHelper.extractTokenWithFromToString(response, token));
+		assertEquals("fromheader", token.getValue());
+	}
+
+	@Test
+	public void extractTokenWithFromToStringMimeOnlySearchesWholeResponse() {
+		HttpResponse response = responseFromRaw(
+				"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n{\"prefix\":\"jsonvalue\"}");
+
+		Token token = new TokenBuilder().setName("tok").setExtractName("tok")
+				.setFromToExtractLocationSet(EnumSet.of(FromToExtractLocation.JSON)).setIsFromToString(true)
+				.setGrepFromString("\"prefix\":\"").setGrepToString("\"").build();
+
+		assertTrue(ExtractionHelper.extractTokenWithFromToString(response, token));
+		assertEquals("jsonvalue", token.getValue());
+	}
+
+	@Test
+	public void extractTokensFromMessagesKeepsGoingOnMalformedPercentValue() {
+		HttpRequest request = requestFromRaw("GET /?token=100%&user=alice HTTP/1.1\r\n\r\n");
+		HttpRequestResponse message = HttpRequestResponse.httpRequestResponse(request,
+				responseFromRaw("HTTP/1.1 200 OK\r\nContent-Type: text/html\r\n\r\nbody"));
+
+		ArrayList<Token> tokens = ExtractionHelper.extractTokensFromMessages(new HttpRequestResponse[]{message});
+		assertTrue(tokens.stream().anyMatch(token -> "user".equals(token.getName())));
+		assertTrue(tokens.stream()
+				.anyMatch(token -> "token".equals(token.getName()) && "100%25".equals(token.getValue())));
 	}
 
 	@Test

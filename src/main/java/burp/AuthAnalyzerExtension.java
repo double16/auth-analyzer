@@ -9,6 +9,9 @@ import java.beans.PropertyChangeListener;
 import javax.swing.SwingUtilities;
 import javax.swing.UIManager;
 
+import com.protect7.authanalyzer.auth.AffectedToolSettings;
+import com.protect7.authanalyzer.auth.SessionRegistry;
+import com.protect7.authanalyzer.auth.SessionKeeperAction;
 import com.protect7.authanalyzer.controller.HttpListener;
 import com.protect7.authanalyzer.gui.util.AuthAnalyzerMenu;
 import com.protect7.authanalyzer.gui.main.MainPanel;
@@ -24,6 +27,7 @@ public class AuthAnalyzerExtension implements BurpExtension {
 	private Registration menuRegistration;
 	private Registration httpHandlerRegistration;
 	private Registration proxyRequestHandlerRegistration;
+	private Registration sessionHandlingActionRegistration;
 	private PropertyChangeListener themeChangeListener;
 
 	@Override
@@ -37,16 +41,20 @@ public class AuthAnalyzerExtension implements BurpExtension {
 			}
 		};
 		UIManager.addPropertyChangeListener(themeChangeListener);
+		// Restore persisted session-keeper tool selection before any UI is
+		// built, so the Sessions tab checkboxes reflect the saved choice.
+		AffectedToolSettings.load();
 		mainPanel = new MainPanel();
 		api.userInterface().registerSuiteTab(Globals.EXTENSION_NAME, mainPanel);
 		menuRegistration = api.userInterface().menuBar().registerMenu(new AuthAnalyzerMenu(Globals.EXTENSION_NAME));
 		HttpListener httpListener = new HttpListener();
 		httpHandlerRegistration = api.http().registerHttpHandler(httpListener);
 		proxyRequestHandlerRegistration = api.proxy().registerRequestHandler(httpListener);
+		sessionHandlingActionRegistration = api.http().registerSessionHandlingAction(new SessionKeeperAction());
 		api.extension().registerUnloadingHandler(this::extensionUnloaded);
 		api.logging().logToOutput(Globals.EXTENSION_NAME + " successfully started");
 		api.logging().logToOutput("Version " + Globals.VERSION);
-		api.logging().logToOutput("Created by Simon Reinhart");
+		api.logging().logToOutput("Created by Simon Reinhart, Improved by Patrick Double");
 	}
 
 	public void extensionUnloaded() {
@@ -61,11 +69,15 @@ public class AuthAnalyzerExtension implements BurpExtension {
 		httpHandlerRegistration = null;
 		deregisterRegistration(proxyRequestHandlerRegistration);
 		proxyRequestHandlerRegistration = null;
+		deregisterRegistration(sessionHandlingActionRegistration);
+		sessionHandlingActionRegistration = null;
 		if (mainPanel != null) {
+			mainPanel.dispose();
 			deregisterRegistration(mainPanel.getContextMenuRegistration());
 		}
 		// Release background resources: shut down the analyzer thread pool
 		CurrentConfig.getCurrentConfig().setRunning(false);
+		SessionRegistry.getInstance().closeProvider();
 		try {
 			mainPanel.getConfigurationPanel().createSessionObjects(false);
 			DataStorageProvider.saveSetup();

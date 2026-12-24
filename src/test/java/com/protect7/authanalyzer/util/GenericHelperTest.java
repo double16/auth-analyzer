@@ -43,6 +43,7 @@ public class GenericHelperTest extends AbstractTest {
 		assertEquals("", GenericHelper.getArrayAsString(null));
 		assertEquals("a", GenericHelper.getArrayAsString(new String[]{"a"}));
 		assertEquals("a, b, c", GenericHelper.getArrayAsString(new String[]{"a", "b", "c"}));
+		assertEquals("a, c", GenericHelper.getArrayAsString(new String[]{"a", null, "c"}));
 	}
 
 	@Test
@@ -288,6 +289,7 @@ public class GenericHelperTest extends AbstractTest {
 		assertFalse(GenericHelper.isBurpSuiteFrame(true, "Burp"));
 		assertFalse(GenericHelper.isBurpSuiteFrame(true, "Wireshark"));
 		assertFalse(GenericHelper.isBurpSuiteFrame(false, "Burp Suite Professional Edition"));
+		assertFalse(GenericHelper.isBurpSuiteFrame(true, null));
 	}
 
 	@Test

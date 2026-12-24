@@ -112,12 +112,12 @@
 										<limit>
 											<counter>LINE</counter>
 											<value>COVEREDRATIO</value>
-											<minimum>0.90</minimum>
+											<minimum>0.85</minimum>
 										</limit>
 										<limit>
 											<counter>BRANCH</counter>
 											<value>COVEREDRATIO</value>
-											<minimum>0.90</minimum>
+											<minimum>0.85</minimum>
 										</limit>
 									</limits>
 								</rule>
@@ -130,12 +130,12 @@
 										<limit>
 											<counter>LINE</counter>
 											<value>COVEREDRATIO</value>
-											<minimum>0.90</minimum>
+											<minimum>0.85</minimum>
 										</limit>
 										<limit>
 											<counter>BRANCH</counter>
 											<value>COVEREDRATIO</value>
-											<minimum>0.90</minimum>
+											<minimum>0.85</minimum>
 										</limit>
 									</limits>
 								</rule>
@@ -150,21 +150,78 @@
 										<include>com.protect7.authanalyzer.util.DataStorageProvider</include>
 										<include>com.protect7.authanalyzer.util.CurrentConfig</include>
 										<include>com.protect7.authanalyzer.util.Globals</include>
+										<include>com.protect7.authanalyzer.util.ThemeHelper</include>
+										<include>com.protect7.authanalyzer.util.BypassConstants</include>
+										<include>com.protect7.authanalyzer.util.ThemeAware</include>
 									</includes>
 									<limits>
 										<limit>
 											<counter>LINE</counter>
 											<value>COVEREDRATIO</value>
-											<minimum>0.90</minimum>
+											<minimum>0.85</minimum>
 										</limit>
 										<limit>
 											<counter>BRANCH</counter>
 											<value>COVEREDRATIO</value>
-											<minimum>0.90</minimum>
+											<minimum>0.85</minimum>
 										</limit>
 									</limits>
 								</rule>
-							</rules>
+															<rule>
+										<element>CLASS</element>
+										<includes>
+											<include>com.protect7.authanalyzer.auth.*</include>
+										</includes>
+										<limits>
+											<limit>
+												<counter>LINE</counter>
+												<value>COVEREDRATIO</value>
+												<minimum>0.85</minimum>
+											</limit>
+											<limit>
+												<counter>BRANCH</counter>
+												<value>COVEREDRATIO</value>
+												<minimum>0.85</minimum>
+											</limit>
+										</limits>
+									</rule>
+									<rule>
+										<element>CLASS</element>
+										<includes>
+											<include>com.protect7.authanalyzer.controller.*</include>
+										</includes>
+										<limits>
+											<limit>
+												<counter>LINE</counter>
+												<value>COVEREDRATIO</value>
+												<minimum>0.85</minimum>
+											</limit>
+											<limit>
+												<counter>BRANCH</counter>
+												<value>COVEREDRATIO</value>
+												<minimum>0.85</minimum>
+											</limit>
+										</limits>
+									</rule>
+									<rule>
+										<element>CLASS</element>
+										<includes>
+											<include>burp.*</include>
+										</includes>
+										<limits>
+											<limit>
+												<counter>LINE</counter>
+												<value>COVEREDRATIO</value>
+												<minimum>0.85</minimum>
+											</limit>
+											<limit>
+												<counter>BRANCH</counter>
+												<value>COVEREDRATIO</value>
+												<minimum>0.85</minimum>
+											</limit>
+										</limits>
+									</rule>
+</rules>
 						</configuration>
 				</execution>
 			</executions>

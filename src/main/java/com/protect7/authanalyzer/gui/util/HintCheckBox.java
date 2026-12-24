@@ -108,7 +108,6 @@ public class HintCheckBox extends JPanel implements ThemeAware {
 
 	public void setHint(String hint) {
 		textLabel.setText(hint);
-		textLabel.putClientProperty("html.disable", null);
 	}
 
 	public void addActionListener(ActionListener l) {

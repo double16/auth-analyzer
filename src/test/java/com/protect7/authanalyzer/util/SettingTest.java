@@ -3,6 +3,7 @@ package com.protect7.authanalyzer.util;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.assertThrows;
 
 import org.junit.Before;
 import org.junit.Test;
@@ -142,4 +143,40 @@ public class SettingTest extends AbstractTest {
 		assertEquals(Setting.Type.ARRAY, Setting.Item.AUTOSET_PARAM_STATIC_PATTERNS.getType());
 		assertEquals("ARRAY", Setting.Type.ARRAY.toString());
 	}
+
+	@Test
+	public void getValueAsIntegerClampsBelowRangeMinimum() {
+		((StubMontoyaApi) AuthAnalyzerExtension.api).preferencesMap.put(Setting.Item.NUMBER_OF_THREADS.toString(), "0");
+		assertEquals(1, Setting.getValueAsInteger(Setting.Item.NUMBER_OF_THREADS));
+		((StubMontoyaApi) AuthAnalyzerExtension.api).preferencesMap
+				.put(Setting.Item.STATUS_SIMILAR_RESPONSE_LENGTH.toString(), "0");
+		assertEquals(1, Setting.getValueAsInteger(Setting.Item.STATUS_SIMILAR_RESPONSE_LENGTH));
+	}
+
+	@Test
+	public void getValueAsIntegerClampsAboveRangeMaximum() {
+		((StubMontoyaApi) AuthAnalyzerExtension.api).preferencesMap.put(Setting.Item.NUMBER_OF_THREADS.toString(),
+				"999");
+		assertEquals(50, Setting.getValueAsInteger(Setting.Item.NUMBER_OF_THREADS));
+		((StubMontoyaApi) AuthAnalyzerExtension.api).preferencesMap
+				.put(Setting.Item.STATUS_SIMILAR_RESPONSE_LENGTH.toString(), "200");
+		assertEquals(100, Setting.getValueAsInteger(Setting.Item.STATUS_SIMILAR_RESPONSE_LENGTH));
+	}
+
+	@Test
+	public void getValueAsIntegerClampsNegativeValues() {
+		((StubMontoyaApi) AuthAnalyzerExtension.api).preferencesMap.put(Setting.Item.DELAY_BETWEEN_REQUESTS.toString(),
+				"-5");
+		assertEquals(0, Setting.getValueAsInteger(Setting.Item.DELAY_BETWEEN_REQUESTS));
+	}
+
+	@Test
+	public void noJythonLoginCredentialSettings() {
+		for (Setting.Item item : Setting.Item.values()) {
+			assertFalse("Jython login credentials must not be host settings: " + item,
+					item.name().contains("JYTHON_LOGIN"));
+		}
+		assertThrows(IllegalArgumentException.class, () -> Setting.Item.valueOf("JYTHON_LOGIN_USERNAME"));
+	}
+
 }
