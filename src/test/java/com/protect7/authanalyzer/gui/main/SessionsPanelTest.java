@@ -223,7 +223,8 @@ public class SessionsPanelTest extends AbstractTest {
 		// Only the CSRF path is set: the second message re-issues the CSRF token
 		// but carries the same auth token, so no token refresh is recorded.
 		assertEquals("—", model.getValueAt(0, 7));
-		assertEquals("/protected", model.getValueAt(0, 8));
+		assertEquals("—", model.getValueAt(0, 8));
+		assertEquals("/protected", model.getValueAt(0, 9));
 	}
 
 	@Test
@@ -236,6 +237,27 @@ public class SessionsPanelTest extends AbstractTest {
 		assertEquals(1, model.getRowCount());
 		assertEquals("—", model.getValueAt(0, 7));
 		assertEquals("—", model.getValueAt(0, 8));
+		assertEquals("—", model.getValueAt(0, 9));
+	}
+
+	@Test
+	public void showsMaskedAdditionalTokensCapturedOnRefresh() throws Exception {
+		String oldAuth = jwt("{\"username\":\"kate\"}");
+		String newAuth = jwt("{\"username\":\"kate\",\"exp\":9999999999}");
+		String device = jwt("{\"device\":\"d1\"}");
+		HttpService service = HttpService.httpService("example.com", 443, true);
+		HttpRequest request = HttpRequest.httpRequest(service,
+				"POST /refresh HTTP/1.1\r\nHost: example.com\r\nAuthorization: Bearer " + oldAuth + "\r\n\r\n");
+		HttpResponse httpResponse = HttpResponse
+				.httpResponse("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nX-Device-Token: " + device
+						+ "\r\n\r\n{\"token\":\"" + newAuth + "\"}");
+		registry.processMessage(HttpRequestResponse.httpRequestResponse(request, httpResponse));
+		flushEvents();
+
+		DefaultTableModel model = (DefaultTableModel) findTable().getModel();
+		assertEquals(1, model.getRowCount());
+		String additional = (String) model.getValueAt(0, 7);
+		assertTrue(additional.startsWith("eyJh") && additional.contains("..."));
 	}
 
 	@Test

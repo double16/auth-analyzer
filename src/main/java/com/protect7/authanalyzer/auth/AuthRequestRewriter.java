@@ -32,6 +32,9 @@ public final class AuthRequestRewriter {
 		if (material.getCsrfCookieToken().isPresent()) {
 			result = applyLocated(result, material.getCsrfCookieToken().get());
 		}
+		for (LocatedToken additional : material.getAdditionalTokens()) {
+			result = applyLocated(result, additional);
+		}
 		return result;
 	}
 

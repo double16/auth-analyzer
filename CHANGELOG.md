@@ -1,4 +1,5 @@
 ## Features
+- Add additional per-session tokens (headers/cookies, e.g. secondary JWTs) captured during token/CSRF refreshes, updated on refresh, replayed on retry, and shown/persisted alongside the primary auth, refresh, and CSRF tokens.
 - Add an **Add if Missing** checkbox under `Header(s) to Replace` (to the left of `Remove Header(s)`, unchecked by default): when checked, headers and cookies absent from a request are added instead of only replacing present ones. Toggling it (or **Remove Header(s)**) on any auto tab freezes that tab, as with other edits.
 - Add a context-menu action (JWT flow only) that uses a selected request as the token/CSRF refresh template for all existing sessions on the same host, port and TLS setting and refreshes them immediately.
 - Refresh expired JWTs automatically for enabled keep-session tools by replaying the refresh request previously discovered from proxy traffic, instead of requiring a browser refresh and login.

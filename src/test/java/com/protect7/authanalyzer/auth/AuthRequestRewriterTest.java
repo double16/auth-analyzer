@@ -96,4 +96,19 @@ public class AuthRequestRewriterTest extends AbstractTest {
 		assertSame(request, AuthRequestRewriter.applyCookie(request, "session", "s1"));
 		assertNull(AuthRequestRewriter.applyCookie(request, "session", "s1").headerValue("Cookie"));
 	}
+	@Test
+	public void additionalTokensReplacedOnlyWhenPresent() {
+		HttpRequest request = request("GET /x HTTP/1.1\r\nHost: example.com\r\nAuthorization: Bearer old\r\n"
+				+ "X-Device-Token: Bearer old-device\r\nCookie: refreshToken=old; deviceCookie=old-device\r\n\r\n");
+		AuthMaterial mat = new AuthMaterial("alice", LocatedToken.header("Authorization", "new", true),
+				LocatedToken.cookie("refreshToken", "fresh"), null, null, null, null, null, null, null, null,
+				java.util.List.of(LocatedToken.header("X-Device-Token", "new-device", true),
+						LocatedToken.cookie("deviceCookie", "new-device-cookie"),
+						LocatedToken.header("X-Absent", "absent", false)));
+		HttpRequest rewritten = AuthRequestRewriter.apply(request, mat);
+		assertEquals("Bearer new-device", rewritten.headerValue("X-Device-Token"));
+		assertTrue(rewritten.headerValue("Cookie").contains("deviceCookie=new-device-cookie"));
+		assertNull(rewritten.headerValue("X-Absent"));
+	}
+
 }

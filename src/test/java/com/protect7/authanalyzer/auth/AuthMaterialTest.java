@@ -220,4 +220,56 @@ public class AuthMaterialTest extends AbstractTest {
 		assertEquals("t", copied.getAuthToken());
 		assertTrue(new AuthMaterial("alice", "t", null, null, null).getHostKey().isEmpty());
 	}
+
+	@Test
+	public void additionalTokensNormalizeDedupSortAndAreUnmodifiable() {
+		AuthMaterial material = new AuthMaterial("alice", LocatedToken.header("Authorization", "a", true), null, null,
+				null, Instant.now(), null, null, null, null, null,
+				java.util.Arrays.asList(LocatedToken.header("x-device", "old", false),
+						LocatedToken.cookie("device", "cookie-value"), null,
+						LocatedToken.header("X-Device", "new", true)));
+		assertEquals(2, material.getAdditionalTokens().size());
+		assertEquals(LocatedToken.Kind.COOKIE, material.getAdditionalTokens().get(0).kind());
+		assertEquals("new", material.getAdditionalTokens().get(1).value());
+		assertTrue(material.getAdditionalTokens().get(1).bearerExpected());
+		assertThrows(UnsupportedOperationException.class,
+				() -> material.getAdditionalTokens().add(LocatedToken.header("X", "y", false)));
+		assertTrue(new AuthMaterial("alice", "token", null, null, null).getAdditionalTokens().isEmpty());
+	}
+
+	@Test
+	public void mergeUpsertsAdditionalTokensByLocationKeepingAbsent() {
+		AuthMaterial base = new AuthMaterial("alice", LocatedToken.header("Authorization", "old", true), null, null,
+				null, Instant.now(), null, null, null, null, null,
+				java.util.List.of(LocatedToken.header("X-Device", "device-1", false),
+						LocatedToken.cookie("session2", "cookie-1")));
+		AuthMaterial update = new AuthMaterial("alice", LocatedToken.header("Authorization", "new", true), null, null,
+				null, Instant.now(), null, null, null, null, null,
+				java.util.List.of(LocatedToken.header("x-device", "device-2", false)));
+		AuthMaterial merged = AuthMaterial.merge(base, update);
+		assertEquals(2, merged.getAdditionalTokens().size());
+		assertEquals("cookie-1",
+				merged.getAdditionalTokens().stream().filter(token -> token.kind() == LocatedToken.Kind.COOKIE)
+						.findFirst().map(LocatedToken::value).orElse(null));
+		assertEquals("device-2",
+				merged.getAdditionalTokens().stream().filter(token -> token.kind() == LocatedToken.Kind.HEADER)
+						.findFirst().map(LocatedToken::value).orElse(null));
+		assertTrue(AuthMaterial.merge(base, new AuthMaterial("alice", "new", null, null, Instant.now()))
+				.getAdditionalTokens().equals(base.getAdditionalTokens()));
+	}
+
+	@Test
+	public void additionalTokensAffectSameMaterialAndShapeAndCopiesPreserveThem() {
+		AuthMaterial withAdditional = new AuthMaterial("alice", LocatedToken.header("Authorization", "a", true), null,
+				null, null, Instant.now(), null, null, null, null, null,
+				java.util.List.of(LocatedToken.header("X-Device", "d1", false)));
+		AuthMaterial withoutAdditional = new AuthMaterial("alice", LocatedToken.header("Authorization", "a", true),
+				null, null, null, Instant.now());
+		assertFalse(withAdditional.isSameMaterial(withoutAdditional));
+		assertFalse(withAdditional.hasSameShape(withoutAdditional));
+		assertEquals(withAdditional.getAdditionalTokens(),
+				withAdditional.withHostKey("example.com:443:true").getAdditionalTokens());
+		assertEquals(withAdditional.getAdditionalTokens(),
+				withAdditional.withRefreshCaptures("/r", null, "/c", null).getAdditionalTokens());
+	}
 }

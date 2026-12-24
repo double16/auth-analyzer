@@ -1,6 +1,12 @@
 package com.protect7.authanalyzer.auth;
 
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -12,6 +18,11 @@ import burp.api.montoya.http.message.requests.HttpRequest;
  * optional and each carries the place it was found. Each optional token may
  * also carry the path (and an in-memory copy) of the proxy request that last
  * refreshed it, so the UI can show where the tokens are refreshed.
+ * <p>
+ * Additional tokens are secondary per-session tokens (headers or cookies)
+ * needed for proper authentication or refresh but not identified as the auth,
+ * refresh, or CSRF token. They are keyed by location and updated by upsert: a
+ * new value for a known location replaces it, absent locations are kept.
  */
 public class AuthMaterial {
 
@@ -20,6 +31,7 @@ public class AuthMaterial {
 	private final LocatedToken refreshToken;
 	private final LocatedToken csrfHeader;
 	private final LocatedToken csrfCookie;
+	private final List<LocatedToken> additionalTokens;
 	private final Instant lastSeenAt;
 	private final String tokenRefreshPath;
 	private final HttpRequest tokenRefreshRequest;
@@ -61,6 +73,14 @@ public class AuthMaterial {
 	public AuthMaterial(String username, LocatedToken authToken, LocatedToken refreshToken, LocatedToken csrfHeader,
 			LocatedToken csrfCookie, Instant lastSeenAt, String tokenRefreshPath, HttpRequest tokenRefreshRequest,
 			String csrfRefreshPath, HttpRequest csrfRefreshRequest, String hostKey) {
+		this(username, authToken, refreshToken, csrfHeader, csrfCookie, lastSeenAt, tokenRefreshPath,
+				tokenRefreshRequest, csrfRefreshPath, csrfRefreshRequest, hostKey, null);
+	}
+
+	public AuthMaterial(String username, LocatedToken authToken, LocatedToken refreshToken, LocatedToken csrfHeader,
+			LocatedToken csrfCookie, Instant lastSeenAt, String tokenRefreshPath, HttpRequest tokenRefreshRequest,
+			String csrfRefreshPath, HttpRequest csrfRefreshRequest, String hostKey,
+			List<LocatedToken> additionalTokens) {
 		if (username == null || username.isBlank()) {
 			throw new IllegalArgumentException("Username must not be blank");
 		}
@@ -72,6 +92,7 @@ public class AuthMaterial {
 		this.refreshToken = refreshToken;
 		this.csrfHeader = csrfHeader;
 		this.csrfCookie = csrfCookie;
+		this.additionalTokens = normalizeAdditionalTokens(additionalTokens);
 		this.lastSeenAt = lastSeenAt == null ? Instant.now() : lastSeenAt;
 		this.tokenRefreshPath = (tokenRefreshPath == null || tokenRefreshPath.isBlank())
 				? null
@@ -80,6 +101,46 @@ public class AuthMaterial {
 		this.csrfRefreshPath = (csrfRefreshPath == null || csrfRefreshPath.isBlank()) ? null : csrfRefreshPath.trim();
 		this.csrfRefreshRequest = csrfRefreshRequest;
 		this.hostKey = (hostKey == null || hostKey.isBlank()) ? null : hostKey.trim();
+	}
+
+	/** Location identity for additional tokens: kind plus case-insensitive name. */
+	static String additionalLocationKey(LocatedToken token) {
+		return token.kind() + ":" + token.name().toLowerCase(Locale.ROOT);
+	}
+
+	/**
+	 * Normalizes additional tokens: null entries dropped, last value per location
+	 * wins, sorted by location.
+	 */
+	static List<LocatedToken> normalizeAdditionalTokens(List<LocatedToken> tokens) {
+		if (tokens == null || tokens.isEmpty()) {
+			return List.of();
+		}
+		Map<String, LocatedToken> byLocation = new LinkedHashMap<>();
+		for (LocatedToken token : tokens) {
+			if (token != null) {
+				byLocation.put(additionalLocationKey(token), token);
+			}
+		}
+		List<LocatedToken> normalized = new ArrayList<>(byLocation.values());
+		normalized.sort(Comparator.comparing((LocatedToken token) -> token.kind().name())
+				.thenComparing(token -> token.name().toLowerCase(Locale.ROOT)));
+		return List.copyOf(normalized);
+	}
+
+	/**
+	 * Upserts {@code update} onto {@code base} by location; absent locations are
+	 * kept from the base.
+	 */
+	static List<LocatedToken> upsertAdditionalTokens(List<LocatedToken> base, List<LocatedToken> update) {
+		List<LocatedToken> merged = new ArrayList<>();
+		if (base != null) {
+			merged.addAll(base);
+		}
+		if (update != null) {
+			merged.addAll(update);
+		}
+		return normalizeAdditionalTokens(merged);
 	}
 
 	private static LocatedToken legacyAuth(String authToken) {
@@ -134,6 +195,14 @@ public class AuthMaterial {
 		return Optional.ofNullable(refreshToken);
 	}
 
+	/**
+	 * Secondary per-session tokens, sorted by location; never null and
+	 * unmodifiable.
+	 */
+	public List<LocatedToken> getAdditionalTokens() {
+		return additionalTokens;
+	}
+
 	public Instant getLastSeenAt() {
 		return lastSeenAt;
 	}
@@ -165,8 +234,12 @@ public class AuthMaterial {
 
 	/** Structural shape: token locations and presence only, never values. */
 	public String shapeKey() {
-		return String.join("|", location(authToken), location(refreshToken), location(csrfHeader),
-				location(csrfCookie));
+		List<String> parts = new ArrayList<>(
+				List.of(location(authToken), location(refreshToken), location(csrfHeader), location(csrfCookie)));
+		for (LocatedToken additional : additionalTokens) {
+			parts.add(location(additional));
+		}
+		return String.join("|", parts);
 	}
 
 	/** True when both materials carry tokens in the same places. */
@@ -189,13 +262,13 @@ public class AuthMaterial {
 	public AuthMaterial withRefreshCaptures(String tokenRefreshPath, HttpRequest tokenRefreshRequest,
 			String csrfRefreshPath, HttpRequest csrfRefreshRequest) {
 		return new AuthMaterial(username, authToken, refreshToken, csrfHeader, csrfCookie, lastSeenAt, tokenRefreshPath,
-				tokenRefreshRequest, csrfRefreshPath, csrfRefreshRequest, hostKey);
+				tokenRefreshRequest, csrfRefreshPath, csrfRefreshRequest, hostKey, additionalTokens);
 	}
 
 	/** Copy with the given host key; everything else is preserved. */
 	public AuthMaterial withHostKey(String hostKey) {
 		return new AuthMaterial(username, authToken, refreshToken, csrfHeader, csrfCookie, lastSeenAt, tokenRefreshPath,
-				tokenRefreshRequest, csrfRefreshPath, csrfRefreshRequest, hostKey);
+				tokenRefreshRequest, csrfRefreshPath, csrfRefreshRequest, hostKey, additionalTokens);
 	}
 
 	/**
@@ -232,7 +305,8 @@ public class AuthMaterial {
 				update.getCsrfCookieToken().orElse(base.getCsrfCookieToken().orElse(null)), null,
 				tokenRefreshPath != null ? tokenRefreshPath : base.getTokenRefreshPath().orElse(null),
 				tokenRefreshRequest, csrfRefreshPath != null ? csrfRefreshPath : base.getCsrfRefreshPath().orElse(null),
-				csrfRefreshRequest, update.getHostKey().orElse(base.getHostKey().orElse(null)));
+				csrfRefreshRequest, update.getHostKey().orElse(base.getHostKey().orElse(null)),
+				upsertAdditionalTokens(base.additionalTokens, update.additionalTokens));
 	}
 
 	public boolean isSameUser(AuthMaterial other) {
@@ -243,7 +317,7 @@ public class AuthMaterial {
 	public boolean isSameMaterial(AuthMaterial other) {
 		return other != null && username.equals(other.username) && authToken.equals(other.authToken)
 				&& Objects.equals(refreshToken, other.refreshToken) && Objects.equals(csrfHeader, other.csrfHeader)
-				&& Objects.equals(csrfCookie, other.csrfCookie);
+				&& Objects.equals(csrfCookie, other.csrfCookie) && additionalTokens.equals(other.additionalTokens);
 	}
 
 	@Override

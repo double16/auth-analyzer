@@ -46,4 +46,16 @@ public class ResponseAuthUpdateTest extends AbstractTest {
 		assertFalse(onlyAuth.csrfToken().isPresent());
 		assertFalse(onlyAuth.authTokenValue().isEmpty());
 	}
+
+	@Test
+	public void additionalOnlyUpdateIsValidAndNormalized() {
+		ResponseAuthUpdate update = new ResponseAuthUpdate(null, null, null, "/refresh", null, null,
+				java.util.Arrays.asList(LocatedToken.header("X-Device", "old", false), null,
+						LocatedToken.header("x-device", "new", true)));
+		assertEquals(1, update.additionalTokens().size());
+		assertEquals("new", update.additionalTokens().get(0).value());
+		assertTrue(update.additionalTokens().get(0).bearerExpected());
+		assertThrows(IllegalArgumentException.class,
+				() -> new ResponseAuthUpdate(null, null, null, "/refresh", null, null, java.util.List.of()));
+	}
 }

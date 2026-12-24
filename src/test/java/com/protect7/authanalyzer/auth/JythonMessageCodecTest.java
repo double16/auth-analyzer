@@ -60,4 +60,36 @@ public class JythonMessageCodecTest extends AbstractTest {
 				"{\"auth_token\":null,\"refresh_token\":null,\"csrf_header\":null,\"csrf_cookie\":null}", message)
 				.isPresent());
 	}
+
+	@Test
+	public void additionalTokensRoundTripAndMissingKeyIsEmpty() {
+		AuthMaterial material = new AuthMaterial("alice", LocatedToken.header("Authorization", "tok", true), null, null,
+				null, null, null, null, null, null, null,
+				java.util.List.of(LocatedToken.header("X-Device-Token", "device-1", true),
+						LocatedToken.cookie("deviceCookie", "device-cookie")));
+		var parsed = JythonMessageCodec.parseMaterial(JythonMessageCodec.materialJson(material));
+		assertTrue(parsed.isPresent());
+		assertEquals(material.getAdditionalTokens(), parsed.get().getAdditionalTokens());
+		var noKey = JythonMessageCodec.parseMaterial(
+				"{\"username\":\"alice\",\"auth_token\":{\"kind\":\"HEADER\",\"name\":\"Authorization\",\"value\":\"t\","
+						+ "\"bearer_expected\":true}}");
+		assertTrue(noKey.isPresent());
+		assertTrue(noKey.get().getAdditionalTokens().isEmpty());
+	}
+
+	@Test
+	public void parseResponseUpdateAcceptsAdditionalTokensAndSkipsMalformedEntries() {
+		HttpRequest request = HttpRequest.httpRequest(HttpService.httpService("example.com", 443, true),
+				"POST /refresh HTTP/1.1\r\nHost: example.com\r\n\r\n");
+		HttpRequestResponse message = HttpRequestResponse.httpRequestResponse(request,
+				HttpResponse.httpResponse("HTTP/1.1 200 OK\r\n\r\n{}"));
+		var update = JythonMessageCodec.parseResponseUpdate(
+				"{\"refresh_token\":null,\"csrf_header\":null,\"csrf_cookie\":null,\"auth_token\":null,"
+						+ "\"additional_tokens\":[\"not-an-object\","
+						+ "{\"kind\":\"COOKIE\",\"name\":\"deviceCookie\",\"value\":\"d1\",\"bearer_expected\":false}]}",
+				message);
+		assertTrue(update.isPresent());
+		assertEquals(1, update.get().additionalTokens().size());
+		assertEquals("d1", update.get().additionalTokens().get(0).value());
+	}
 }

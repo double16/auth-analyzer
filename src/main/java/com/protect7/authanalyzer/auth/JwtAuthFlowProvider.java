@@ -183,6 +183,7 @@ public class JwtAuthFlowProvider implements AuthFlowProvider {
 		if (message == null || message.request() == null) {
 			return Optional.empty();
 		}
+		HttpRequest request = message.request();
 		ResponseHarvest harvest = harvestResponse(message.response());
 		if (harvest.authCandidate() == null && harvest.refreshToken() == null && harvest.csrfHeader() == null
 				&& harvest.csrfCookie() == null && harvest.csrfBody() == null) {
@@ -191,7 +192,95 @@ public class JwtAuthFlowProvider implements AuthFlowProvider {
 		LocatedToken csrfHeader = harvest.csrfHeader() != null ? harvest.csrfHeader() : harvest.csrfBody();
 		LocatedToken authToken = harvest.authCandidate() == null ? null : harvest.authCandidate().token();
 		return Optional.of(new ResponseAuthUpdate(harvest.refreshToken(), csrfHeader, harvest.csrfCookie(),
-				responseSourcePath(message.request()), message.request(), authToken));
+				responseSourcePath(request), request, authToken,
+				collectAdditionalTokens(request, message.response(), harvest)));
+	}
+
+	/**
+	 * Additional JWTs from a refresh exchange: every parseable JWT in the request
+	 * headers/cookies and in the response headers/{@code Set-Cookie} that is not
+	 * identified as the auth, refresh, or CSRF token. Response values win over
+	 * request values for the same location. Called only when the response re-issues
+	 * a primary token.
+	 */
+	private List<LocatedToken> collectAdditionalTokens(HttpRequest request, HttpResponse response,
+			ResponseHarvest harvest) {
+		List<CookieEntry> cookies = parseCookies(request.headers());
+		Set<String> primaryKeys = new java.util.HashSet<>();
+		Set<String> primaryValues = new java.util.HashSet<>();
+		addPrimary(primaryKeys, primaryValues,
+				harvest.authCandidate() == null ? null : harvest.authCandidate().token());
+		addPrimary(primaryKeys, primaryValues, harvest.refreshToken());
+		addPrimary(primaryKeys, primaryValues, harvest.csrfHeader());
+		addPrimary(primaryKeys, primaryValues, harvest.csrfCookie());
+		addPrimary(primaryKeys, primaryValues, harvest.csrfBody());
+		Candidate selectedAuth = harvest.authCandidate();
+		LocatedToken selectedRefresh = harvest.refreshToken();
+		for (Candidate candidate : collectCandidates(request, cookies)) {
+			if (selectedAuth == null && !candidate.refreshSignalled() && candidate.username() != null) {
+				selectedAuth = candidate;
+			} else if (selectedRefresh == null && candidate != selectedAuth && candidate.refreshSignalled()) {
+				selectedRefresh = candidate.token();
+			}
+		}
+		addPrimary(primaryKeys, primaryValues, selectedAuth == null ? null : selectedAuth.token());
+		addPrimary(primaryKeys, primaryValues, selectedRefresh);
+		java.util.Map<String, LocatedToken> found = new java.util.LinkedHashMap<>();
+		for (HttpHeader header : request.headers()) {
+			if (header == null || header.value() == null || "Cookie".equalsIgnoreCase(header.name())) {
+				continue;
+			}
+			String raw = header.value().trim();
+			boolean bearer = raw.regionMatches(true, 0, "Bearer ", 0, 7);
+			String value = bearer ? raw.substring(7).trim() : raw;
+			putAdditional(found, LocatedToken.header(header.name(), value, bearer), primaryKeys, primaryValues);
+		}
+		for (CookieEntry cookie : cookies) {
+			putAdditional(found, LocatedToken.cookie(cookie.name(), cookie.value()), primaryKeys, primaryValues);
+		}
+		if (response != null && response.headers() != null) {
+			for (HttpHeader header : response.headers()) {
+				if (header == null || header.value() == null) {
+					continue;
+				}
+				if (header.name().equalsIgnoreCase("Set-Cookie")) {
+					CookieEntry cookie = parseSetCookie(header.value());
+					if (cookie != null) {
+						putAdditional(found, LocatedToken.cookie(cookie.name(), cookie.value()), primaryKeys,
+								primaryValues);
+					}
+				} else {
+					putAdditional(found, LocatedToken.header(header.name(), header.value().trim(), false), primaryKeys,
+							primaryValues);
+				}
+			}
+		}
+		return AuthMaterial.normalizeAdditionalTokens(new ArrayList<>(found.values()));
+	}
+
+	private static void addPrimary(Set<String> keys, Set<String> values, LocatedToken token) {
+		if (token != null) {
+			keys.add(AuthMaterial.additionalLocationKey(token));
+			values.add(token.value());
+		}
+	}
+
+	private void putAdditional(java.util.Map<String, LocatedToken> found, LocatedToken token, Set<String> primaryKeys,
+			Set<String> primaryValues) {
+		try {
+			if (token.value().isBlank() || primaryKeys.contains(AuthMaterial.additionalLocationKey(token))
+					|| primaryValues.contains(token.value()) || matchesCsrfName(token.name())
+					|| token.kind() == LocatedToken.Kind.COOKIE && token.name().equalsIgnoreCase("Cookie")) {
+				return;
+			}
+			JsonObject payload = parseJwtPayload(token.value());
+			if (payload == null || isRefreshSignalled(token, payload)) {
+				return;
+			}
+			found.put(AuthMaterial.additionalLocationKey(token), token);
+		} catch (IllegalArgumentException ignored) {
+			// A malformed candidate is simply not an additional token.
+		}
 	}
 
 	@Override
@@ -214,7 +303,8 @@ public class JwtAuthFlowProvider implements AuthFlowProvider {
 				return Optional.empty();
 			}
 			Optional<ResponseAuthUpdate> update = extractResponseUpdate(sent);
-			if (update.isEmpty() || !authChanged(update.get(), current) && !csrfChanged(update.get(), current)) {
+			if (update.isEmpty() || !authChanged(update.get(), current) && !csrfChanged(update.get(), current)
+					&& !additionalChanged(update.get(), current)) {
 				return Optional.empty();
 			}
 			return Optional.of(merged(current, update.get()));
@@ -238,8 +328,7 @@ public class JwtAuthFlowProvider implements AuthFlowProvider {
 				return Optional.empty();
 			}
 			Optional<ResponseAuthUpdate> update = extractResponseUpdate(sent);
-			if (update.isEmpty() || !update.get().csrfToken().isPresent()
-					|| update.get().csrfToken().equals(current.getCsrfToken())) {
+			if (update.isEmpty() || !csrfChanged(update.get(), current) && !additionalChanged(update.get(), current)) {
 				return Optional.empty();
 			}
 			return Optional.of(merged(current, update.get()));
@@ -273,6 +362,19 @@ public class JwtAuthFlowProvider implements AuthFlowProvider {
 				|| slotChanged(update.csrfCookie(), current.getCsrfCookieToken());
 	}
 
+	private static boolean additionalChanged(ResponseAuthUpdate update, AuthMaterial current) {
+		java.util.Map<String, LocatedToken> currentByLocation = new java.util.HashMap<>();
+		for (LocatedToken token : current.getAdditionalTokens()) {
+			currentByLocation.put(AuthMaterial.additionalLocationKey(token), token);
+		}
+		for (LocatedToken issued : update.additionalTokens()) {
+			if (!issued.equals(currentByLocation.get(AuthMaterial.additionalLocationKey(issued)))) {
+				return true;
+			}
+		}
+		return false;
+	}
+
 	private static boolean slotChanged(LocatedToken issued, Optional<LocatedToken> current) {
 		return issued != null && (current.isEmpty() || !issued.value().equals(current.get().value()));
 	}
@@ -282,7 +384,9 @@ public class JwtAuthFlowProvider implements AuthFlowProvider {
 				update.authToken() == null ? current.getAuthLocatedToken() : update.authToken(),
 				update.refreshToken() == null ? current.getRefreshLocatedToken().orElse(null) : update.refreshToken(),
 				update.csrfHeader() == null ? current.getCsrfHeaderToken().orElse(null) : update.csrfHeader(),
-				update.csrfCookie() == null ? current.getCsrfCookieToken().orElse(null) : update.csrfCookie(), null);
+				update.csrfCookie() == null ? current.getCsrfCookieToken().orElse(null) : update.csrfCookie(), null,
+				null, null, null, null, current.getHostKey().orElse(null),
+				AuthMaterial.upsertAdditionalTokens(current.getAdditionalTokens(), update.additionalTokens()));
 	}
 
 	private static String responseSourcePath(HttpRequest request) {

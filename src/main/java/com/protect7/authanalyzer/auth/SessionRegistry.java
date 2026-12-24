@@ -237,7 +237,8 @@ public class SessionRegistry {
 			LocatedToken csrfHeader = fresh.getCsrfHeaderToken().orElse(pending.csrfHeader());
 			LocatedToken csrfCookie = fresh.getCsrfCookieToken().orElse(pending.csrfCookie());
 			fresh = new AuthMaterial(fresh.getUsername(), fresh.getAuthLocatedToken(), refresh, csrfHeader, csrfCookie,
-					null);
+					null, null, null, null, null, null,
+					AuthMaterial.upsertAdditionalTokens(fresh.getAdditionalTokens(), pending.additionalTokens()));
 		}
 		AuthMaterial existing = sessions.get(fresh.getUsername());
 		boolean isNewSession = existing == null;
@@ -257,7 +258,9 @@ public class SessionRegistry {
 			LocatedToken csrfHeader = fresh.getCsrfHeaderToken().orElse(existing.getCsrfHeaderToken().orElse(null));
 			LocatedToken csrfCookie = fresh.getCsrfCookieToken().orElse(existing.getCsrfCookieToken().orElse(null));
 			fresh = new AuthMaterial(fresh.getUsername(), fresh.getAuthLocatedToken(),
-					fresh.getRefreshLocatedToken().orElse(null), csrfHeader, csrfCookie, null);
+					fresh.getRefreshLocatedToken().orElse(null), csrfHeader, csrfCookie, null, null, null, null, null,
+					null,
+					AuthMaterial.upsertAdditionalTokens(existing.getAdditionalTokens(), fresh.getAdditionalTokens()));
 		}
 
 		Optional<String> issuedAuth = responseUpdate == null ? Optional.empty() : responseUpdate.authTokenValue();
@@ -316,10 +319,17 @@ public class SessionRegistry {
 		}
 
 		// Always bump lastSeenAt so the UI reflects freshness even for unchanged tokens
+		List<LocatedToken> candidateAdditional = existing == null
+				? fresh.getAdditionalTokens()
+				: AuthMaterial.upsertAdditionalTokens(existing.getAdditionalTokens(), fresh.getAdditionalTokens());
+		if (responseUpdate != null) {
+			candidateAdditional = AuthMaterial.upsertAdditionalTokens(candidateAdditional,
+					responseUpdate.additionalTokens());
+		}
 		AuthMaterial candidate = new AuthMaterial(fresh.getUsername(), fresh.getAuthLocatedToken(),
 				fresh.getRefreshLocatedToken().orElse(null), fresh.getCsrfHeaderToken().orElse(null),
 				fresh.getCsrfCookieToken().orElse(null), Instant.now(), tokenRefreshPath, tokenRefreshRequest,
-				csrfRefreshPath, csrfRefreshRequest, hostKey);
+				csrfRefreshPath, csrfRefreshRequest, hostKey, candidateAdditional);
 		provider.noteRefreshCapture(candidate);
 		if (existing != null && existing.isSameMaterial(candidate)) {
 			// Only the timestamp changed: update quietly, but notify once in a while
@@ -363,6 +373,9 @@ public class SessionRegistry {
 			if (candidate.getRefreshToken().isPresent()) {
 				changed.add("refresh token");
 			}
+			if (!candidate.getAdditionalTokens().isEmpty()) {
+				changed.add("additional tokens");
+			}
 			history.record(ExchangeRecord.Kind.PROVIDED_AUTH_MATERIAL, ExchangeRecord.Source.PROXY_OBSERVED,
 					candidate.getUsername(), "New session for " + candidate.getUsername()
 							+ ": this request provided the " + String.join(", ", changed) + ".",
@@ -379,6 +392,9 @@ public class SessionRegistry {
 			}
 			if (!Objects.equals(existing.getRefreshLocatedToken(), candidate.getRefreshLocatedToken())) {
 				changed.add("refresh token");
+			}
+			if (!Objects.equals(existing.getAdditionalTokens(), candidate.getAdditionalTokens())) {
+				changed.add("additional tokens");
 			}
 			if (!changed.isEmpty()) {
 				history.record(ExchangeRecord.Kind.PROVIDED_AUTH_MATERIAL, ExchangeRecord.Source.PROXY_OBSERVED,

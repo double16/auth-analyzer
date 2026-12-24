@@ -87,7 +87,26 @@ public final class JythonMessageCodec {
 		obj.add("refresh_token", locatedJson(material.getRefreshLocatedToken().orElse(null)));
 		obj.add("csrf_header", locatedJson(material.getCsrfHeaderToken().orElse(null)));
 		obj.add("csrf_cookie", locatedJson(material.getCsrfCookieToken().orElse(null)));
+		JsonArray additional = new JsonArray();
+		for (LocatedToken token : material.getAdditionalTokens()) {
+			additional.add(locatedJson(token));
+		}
+		obj.add("additional_tokens", additional);
 		return GSON.toJson(obj);
+	}
+
+	/**
+	 * Parses an {@code additional_tokens} JSON array; missing or malformed entries
+	 * yield no tokens.
+	 */
+	static List<LocatedToken> parseAdditionalTokens(JsonElement element) {
+		List<LocatedToken> tokens = new ArrayList<>();
+		if (element != null && element.isJsonArray()) {
+			for (JsonElement item : element.getAsJsonArray()) {
+				parseLocated(item).ifPresent(tokens::add);
+			}
+		}
+		return tokens;
 	}
 
 	public static JsonElement locatedJson(LocatedToken token) {
@@ -153,7 +172,8 @@ public final class JythonMessageCodec {
 			return Optional.of(new AuthMaterial(stringValue(obj, "username"), auth.get(),
 					parseLocated(obj.get("refresh_token")).orElse(null),
 					parseLocated(obj.get("csrf_header")).orElse(null),
-					parseLocated(obj.get("csrf_cookie")).orElse(null), null));
+					parseLocated(obj.get("csrf_cookie")).orElse(null), null, null, null, null, null, null,
+					parseAdditionalTokens(obj.get("additional_tokens"))));
 		} catch (Exception e) {
 			return Optional.empty();
 		}
@@ -170,7 +190,9 @@ public final class JythonMessageCodec {
 			LocatedToken csrfHeader = parseLocated(obj.get("csrf_header")).orElse(null);
 			LocatedToken csrfCookie = parseLocated(obj.get("csrf_cookie")).orElse(null);
 			LocatedToken authToken = parseLocated(obj.get("auth_token")).orElse(null);
-			if (refresh == null && csrfHeader == null && csrfCookie == null && authToken == null) {
+			List<LocatedToken> additional = parseAdditionalTokens(obj.get("additional_tokens"));
+			if (refresh == null && csrfHeader == null && csrfCookie == null && authToken == null
+					&& additional.isEmpty()) {
 				return Optional.empty();
 			}
 			HttpRequest request = message == null ? null : message.request();
@@ -182,7 +204,8 @@ public final class JythonMessageCodec {
 					// Leave null.
 				}
 			}
-			return Optional.of(new ResponseAuthUpdate(refresh, csrfHeader, csrfCookie, path, request, authToken));
+			return Optional
+					.of(new ResponseAuthUpdate(refresh, csrfHeader, csrfCookie, path, request, authToken, additional));
 		} catch (Exception e) {
 			return Optional.empty();
 		}

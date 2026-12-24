@@ -376,6 +376,32 @@ public class DataStorageProviderTest extends AbstractTest {
 	}
 
 	@Test
+	public void loadAuthSessionsRoundTripsAdditionalTokens() {
+		SessionRegistry registry = SessionRegistry.getInstance();
+		registry.replaceAll(java.util.List.of(new AuthMaterial("alice",
+				com.protect7.authanalyzer.auth.LocatedToken.header("Authorization", "token-alice", true), null, null,
+				null, java.time.Instant.ofEpochSecond(1_700_000_000), null, null, null, null, null,
+				java.util.List.of(
+						com.protect7.authanalyzer.auth.LocatedToken.header("X-Device-Token", "device-1", true),
+						com.protect7.authanalyzer.auth.LocatedToken.cookie("deviceCookie", "device-cookie")))));
+
+		DataStorageProvider.saveSetup();
+		registry.clear();
+
+		java.util.List<AuthMaterial> loaded = DataStorageProvider.loadAuthSessions();
+		assertEquals(1, loaded.size());
+		assertEquals(2, loaded.get(0).getAdditionalTokens().size());
+		assertEquals("deviceCookie",
+				loaded.get(0).getAdditionalTokens().stream().filter(token -> token.kind().name().equals("COOKIE"))
+						.findFirst().map(com.protect7.authanalyzer.auth.LocatedToken::name).orElse(null));
+		assertEquals("device-1",
+				loaded.get(0).getAdditionalTokens().stream().filter(token -> token.kind().name().equals("HEADER"))
+						.findFirst().map(com.protect7.authanalyzer.auth.LocatedToken::value).orElse(null));
+		assertTrue(loaded.get(0).getAdditionalTokens().stream().filter(token -> token.kind().name().equals("HEADER"))
+				.findFirst().map(com.protect7.authanalyzer.auth.LocatedToken::bearerExpected).orElse(false));
+	}
+
+	@Test
 	public void loadAuthSessionsRoundTripsPersistedMaterials() {
 		SessionRegistry registry = SessionRegistry.getInstance();
 		registry.replaceAll(java.util.List.of(

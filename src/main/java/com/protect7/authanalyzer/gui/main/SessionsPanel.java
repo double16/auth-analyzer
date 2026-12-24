@@ -60,6 +60,7 @@ import com.protect7.authanalyzer.auth.JwtExpiry;
 import com.protect7.authanalyzer.auth.JwtAuthFlowProvider;
 import com.protect7.authanalyzer.auth.JythonAuthFlowProvider;
 import com.protect7.authanalyzer.auth.HttpSender;
+import com.protect7.authanalyzer.auth.LocatedToken;
 import com.protect7.authanalyzer.auth.MontoyaHttpSender;
 import com.protect7.authanalyzer.auth.ReflectedJythonEngine;
 import com.protect7.authanalyzer.auth.SessionRegistry;
@@ -201,7 +202,7 @@ public class SessionsPanel extends JPanel implements ThemeAware {
 
 		// ---------- table ----------
 		String[] columns = {"Baseline", "Enabled", "Username", "Auth token", "CSRF header", "CSRF cookie",
-				"Refresh token", "Token refresh", "CSRF refresh", "Last seen"};
+				"Refresh token", "Additional tokens", "Token refresh", "CSRF refresh", "Last seen"};
 		tableModel = new DefaultTableModel(columns, 0) {
 			private static final long serialVersionUID = 1L;
 
@@ -757,10 +758,19 @@ public class SessionsPanel extends JPanel implements ThemeAware {
 					material.getCsrfHeaderToken().map(token -> maskedWithExpiry(token.value(), now)).orElse("—"),
 					material.getCsrfCookieToken().map(token -> maskedWithExpiry(token.value(), now)).orElse("—"),
 					material.getRefreshToken().map(value -> maskedWithExpiry(value, now)).orElse("—"),
+					additionalTokensCell(material.getAdditionalTokens(), now),
 					material.getTokenRefreshPath().orElse("—"), material.getCsrfRefreshPath().orElse("—"),
 					formatTime(material.getLastSeenAt())});
 		}
 		statusLabel.setText(materials.size() + (materials.size() == 1 ? " session" : " sessions"));
+	}
+
+	private static String additionalTokensCell(List<LocatedToken> tokens, Instant now) {
+		if (tokens == null || tokens.isEmpty()) {
+			return "—";
+		}
+		return tokens.stream().map(token -> maskedWithExpiry(token.value(), now))
+				.collect(java.util.stream.Collectors.joining("; "));
 	}
 
 	/**

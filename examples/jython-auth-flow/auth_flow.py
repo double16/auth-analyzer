@@ -10,6 +10,8 @@
 #   refresh cookie returns {"token": <new JWT>} and Set-Cookie: refreshToken=...
 # - CSRF: X-CSRF-Token header + csrfToken cookie; GET /api/auth/csrf returns
 #   {"csrfToken": ...} and Set-Cookie: csrfToken=... (response wins).
+# - Additional tokens: X-Device-Token header and deviceToken cookie (secondary
+#   per-session JWTs, neither auth nor refresh nor CSRF); response values win.
 # - No login fallback: when the refresh token is absent or rejected, the user
 #   re-authenticates in the Burp browser and fresh tokens are harvested from
 #   the resulting traffic.
@@ -150,6 +152,38 @@ def _csrf_from(request, response):
     return header, cookie
 
 
+def _is_jwt(value):
+    try:
+        parts = value.split(".")
+        if len(parts) != 3:
+            return False
+        segment = parts[1]
+        segment += "=" * ((4 - len(segment) % 4) % 4)
+        return isinstance(json.loads(base64.urlsafe_b64decode(segment.encode("ascii"))), dict)
+    except Exception:
+        return False
+
+
+def _additional_from(request, response):
+    # Secondary JWTs only: the auth/refresh/CSRF locations are excluded by
+    # name, and only three-segment values are treated as additional JWTs.
+    tokens = []
+    if response and (response.get("status") or 0) in range(200, 300):
+        set_cookies = _set_cookies(response)
+        if set_cookies.get("deviceToken") and _is_jwt(set_cookies["deviceToken"]):
+            tokens.append(_cookie_token("deviceToken", set_cookies["deviceToken"]))
+        value = _header(response.get("headers"), "X-Device-Token")
+        if value and _is_jwt(value):
+            tokens.append(_header_token("X-Device-Token", value))
+    if not tokens:
+        value = _header(_headers(request), "X-Device-Token")
+        if value and _is_jwt(value):
+            tokens.append(_header_token("X-Device-Token", value))
+        if _cookies(request).get("deviceToken") and _is_jwt(_cookies(request)["deviceToken"]):
+            tokens.append(_cookie_token("deviceToken", _cookies(request)["deviceToken"]))
+    return tokens
+
+
 def get_config():
     return _json({
         "name": "Synthetic JWT + CSRF",
@@ -213,6 +247,7 @@ def extract_session(request_json, response_json):
         "refresh_token": refresh,
         "csrf_header": csrf_header,
         "csrf_cookie": csrf_cookie,
+        "additional_tokens": _additional_from(request, response),
     })
 
 
@@ -228,13 +263,15 @@ def extract_response_update(request_json, response_json):
     body = _load(response.get("body"))
     if isinstance(body, dict) and body.get("token"):
         auth_token = _header_token("Authorization", body["token"], True)
-    if not refresh and not csrf_header and not csrf_cookie and not auth_token:
+    additional_tokens = _additional_from(request, response)
+    if not refresh and not csrf_header and not csrf_cookie and not auth_token and not additional_tokens:
         return None
     return _json({
         "refresh_token": refresh,
         "csrf_header": csrf_header,
         "csrf_cookie": csrf_cookie,
         "auth_token": auth_token,
+        "additional_tokens": additional_tokens,
         "source_path": request.get("path"),
     })
 
@@ -275,6 +312,10 @@ def refresh_auth_token(request_json, response_json, current_json):
                 # rotated one; omitting the key keeps the current token.
                 if "refreshToken" in set_cookies:
                     result["refresh_token"] = _cookie_token("refreshToken", set_cookies["refreshToken"])
+                # Echo current additional tokens unless the refresh response
+                # re-issued one at the same location.
+                refreshed = _additional_from(request, response)
+                result["additional_tokens"] = refreshed if refreshed else current.get("additional_tokens") or []
                 return _json(result)
     return None
 
@@ -289,10 +330,13 @@ def refresh_csrf_token(request_json, response_json, current_json):
     if response and (response.get("status") or 0) in range(200, 300):
         csrf_header, csrf_cookie = _csrf_from(request, response)
         if csrf_header or csrf_cookie:
+            refreshed = _additional_from(request, response)
             return _json({
                 "username": current.get("username"),
                 "auth_token": current.get("auth_token"),
+                "refresh_token": current.get("refresh_token"),
                 "csrf_header": csrf_header,
                 "csrf_cookie": csrf_cookie,
+                "additional_tokens": refreshed if refreshed else current.get("additional_tokens") or [],
             })
     return None

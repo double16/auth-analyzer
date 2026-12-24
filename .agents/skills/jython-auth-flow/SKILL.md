@@ -25,7 +25,9 @@ description: Generate an Auth Analyzer Jython auth-flow file from Burp XML or pl
    token (three base64url segments) and the username claim; CSRF header and/or
    cookie (name contains `CSRF`/`XSRF`, or a JSON key); refresh token source;
    auth-refresh endpoint (2xx response re-issues auth/refresh material);
-   CSRF endpoint. Keep a short checklist of anything not evidenced. There is
+   CSRF endpoint; and any additional per-session header/cookie tokens (JWTs
+   that are neither auth, refresh, nor CSRF) to carry as `additional_tokens`.
+   Keep a short checklist of anything not evidenced. There is
    no login fallback: fresh credentials come from the user re-authenticating
    in the Burp browser and the resulting traffic being harvested.
 3. Write the Jython file in Python 2.7 style implementing the contract in

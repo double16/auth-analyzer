@@ -678,4 +678,90 @@ public class JwtAuthFlowProviderTest extends AbstractTest {
 		assertEquals(List.of("/api/auth/refresh", "/api/auth/csrf"), provider.refreshPaths());
 	}
 
+	@Test
+	public void extractResponseUpdateCapturesAdditionalJwtsFromRefreshRequestAndResponse() {
+		String oldAuth = jwt("{\"username\":\"alice\"}");
+		String newAuth = jwt("{\"username\":\"alice\",\"exp\":9999999999}");
+		String deviceRequest = jwt("{\"device\":\"request\"}");
+		String deviceResponse = jwt("{\"device\":\"response\"}");
+		String cookieRequest = jwt("{\"cookie\":\"request\"}");
+		String cookieResponse = jwt("{\"cookie\":\"response\"}");
+		String newRefresh = jwt("{\"typ\":\"refresh\",\"id\":\"new\"}");
+		HttpRequestResponse message = messageWithResponse("POST /api/auth/refresh",
+				"Authorization: Bearer " + oldAuth + "\r\nX-Device-Token: Bearer " + deviceRequest
+						+ "\r\nX-Not-Jwt: plain-value\r\nX-CSRF-Token: old-csrf\r\nCookie: refreshToken=old"
+						+ "; deviceCookie=" + cookieRequest,
+				"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nX-Device-Token: " + deviceResponse
+						+ "\r\nSet-Cookie: refreshToken=" + newRefresh + "; Path=/\r\nSet-Cookie: deviceCookie="
+						+ cookieResponse + "; Path=/\r\n\r\n{\"token\":\"" + newAuth + "\"}");
+		var update = new JwtAuthFlowProvider().extractResponseUpdate(message);
+		assertTrue(update.isPresent());
+		assertEquals(2, update.get().additionalTokens().size());
+		assertEquals(deviceResponse,
+				update.get().additionalTokens().stream().filter(token -> token.kind() == LocatedToken.Kind.HEADER)
+						.findFirst().map(LocatedToken::value).orElse(null));
+		assertEquals(cookieResponse,
+				update.get().additionalTokens().stream().filter(token -> token.kind() == LocatedToken.Kind.COOKIE)
+						.findFirst().map(LocatedToken::value).orElse(null));
+	}
+
+	@Test
+	public void extractSessionAndNonReissuingResponseDoNotCaptureAdditionalTokens() {
+		String auth = jwt("{\"username\":\"alice\"}");
+		String device = jwt("{\"device\":\"d1\"}");
+		var session = new JwtAuthFlowProvider()
+				.extractSession(message("Authorization: Bearer " + auth + "\r\nX-Device-Token: Bearer " + device));
+		assertTrue(session.isPresent());
+		assertTrue(session.get().getAdditionalTokens().isEmpty());
+		assertFalse(
+				new JwtAuthFlowProvider()
+						.extractResponseUpdate(
+								message("Authorization: Bearer " + auth + "\r\nX-Device-Token: Bearer " + device))
+						.isPresent());
+	}
+
+	@Test
+	public void refreshAuthTokenUpdatesAdditionalTokensOnAdditionalOnlyChange() {
+		String auth = jwt("{\"username\":\"alice\"}");
+		String oldDevice = jwt("{\"device\":\"old\"}");
+		String newDevice = jwt("{\"device\":\"new\"}");
+		String newRefresh = jwt("{\"typ\":\"refresh\",\"id\":\"new\"}");
+		HttpRequest template = HttpRequest.httpRequest(HttpService.httpService(HOST, 443, true),
+				"POST /api/auth/refresh HTTP/1.1\r\nHost: " + HOST + "\r\nX-Device-Token: Bearer stale\r\n"
+						+ "Cookie: refreshToken=stale\r\n\r\n");
+		AuthMaterial current = new AuthMaterial("alice", LocatedToken.header("Authorization", auth, true),
+				LocatedToken.cookie("refreshToken", "r1"), null, null, null, "/api/auth/refresh", template, null, null,
+				null, List.of(LocatedToken.header("X-Device-Token", oldDevice, true)));
+		JwtAuthFlowProvider provider = new JwtAuthFlowProvider(AuthMaterialConfig.defaults(),
+				request -> HttpRequestResponse.httpRequestResponse(request,
+						HttpResponse.httpResponse("HTTP/1.1 200 OK\r\nX-Device-Token: " + newDevice
+								+ "\r\nSet-Cookie: refreshToken=" + newRefresh + "; Path=/\r\n\r\n{}")));
+		var refreshed = provider.refreshAuthToken(message("Authorization: Bearer " + auth), current);
+		assertTrue(refreshed.isPresent());
+		assertEquals(auth, refreshed.get().getAuthToken());
+		assertEquals(1, refreshed.get().getAdditionalTokens().size());
+		assertEquals(newDevice, refreshed.get().getAdditionalTokens().get(0).value());
+	}
+
+	@Test
+	public void refreshCsrfTokenUpdatesAdditionalTokensOnAdditionalOnlyChange() {
+		String auth = jwt("{\"username\":\"alice\"}");
+		String oldDevice = jwt("{\"device\":\"old\"}");
+		String newDevice = jwt("{\"device\":\"new\"}");
+		String newRefresh = jwt("{\"typ\":\"refresh\",\"id\":\"new\"}");
+		HttpRequest template = HttpRequest.httpRequest(HttpService.httpService(HOST, 443, true),
+				"GET /api/auth/csrf HTTP/1.1\r\nHost: " + HOST + "\r\nX-Device-Token: Bearer stale\r\n\r\n");
+		AuthMaterial current = new AuthMaterial("alice", LocatedToken.header("Authorization", auth, true),
+				LocatedToken.cookie("refreshToken", "r1"), LocatedToken.header("X-CSRF-Token", "old-csrf", false), null,
+				null, null, null, "/api/auth/csrf", template, null,
+				List.of(LocatedToken.header("X-Device-Token", oldDevice, true)));
+		JwtAuthFlowProvider provider = new JwtAuthFlowProvider(AuthMaterialConfig.defaults(),
+				request -> HttpRequestResponse.httpRequestResponse(request,
+						HttpResponse.httpResponse("HTTP/1.1 200 OK\r\nX-CSRF-Token: old-csrf\r\nX-Device-Token: "
+								+ newDevice + "\r\nSet-Cookie: refreshToken=" + newRefresh + "; Path=/\r\n\r\n{}")));
+		var refreshed = provider.refreshCsrfToken(message("Authorization: Bearer " + auth), current);
+		assertTrue(refreshed.isPresent());
+		assertEquals("old-csrf", refreshed.get().getCsrfToken().orElse(null));
+		assertEquals(newDevice, refreshed.get().getAdditionalTokens().get(0).value());
+	}
 }

@@ -77,6 +77,16 @@ public class DataStorageProvider {
 				element.addProperty("refreshToken", token.value());
 				writeLocated(element, "refreshToken", token);
 			});
+			if (!material.getAdditionalTokens().isEmpty()) {
+				JsonArray additionalArray = new JsonArray();
+				for (LocatedToken token : material.getAdditionalTokens()) {
+					JsonObject entry = new JsonObject();
+					entry.addProperty("value", token.value());
+					writeLocated(entry, "additionalToken", token);
+					additionalArray.add(entry);
+				}
+				element.add("additionalTokens", additionalArray);
+			}
 			if (material.getTokenRefreshPath().isPresent()) {
 				element.addProperty("tokenRefreshPath", material.getTokenRefreshPath().get());
 			}
@@ -228,9 +238,22 @@ public class DataStorageProvider {
 					String hostKey = item.has("hostKey") && item.get("hostKey").isJsonPrimitive()
 							? item.get("hostKey").getAsString()
 							: null;
+					java.util.List<LocatedToken> additionalTokens = new java.util.ArrayList<>();
+					if (item.has("additionalTokens") && item.get("additionalTokens").isJsonArray()) {
+						for (JsonElement entryElement : item.get("additionalTokens").getAsJsonArray()) {
+							if (entryElement != null && entryElement.isJsonObject()) {
+								LocatedToken additional = readLocated(entryElement.getAsJsonObject(), "value",
+										"additionalTokenLocation", "additionalTokenName", "additionalTokenBearer",
+										LocatedToken.Kind.HEADER, null, false, null);
+								if (additional != null) {
+									additionalTokens.add(additional);
+								}
+							}
+						}
+					}
 					result.add(new AuthMaterial(username, authLocated, refreshLocated, csrfHeader, csrfCookie,
 							lastSeen == null ? java.time.Instant.now() : lastSeen, tokenRefreshPath, null,
-							csrfRefreshPath, null, hostKey));
+							csrfRefreshPath, null, hostKey, additionalTokens));
 				} catch (Exception e) {
 					AuthAnalyzerExtension.api.logging()
 							.logToError("Could not parse saved auth session entry: " + e.getMessage());

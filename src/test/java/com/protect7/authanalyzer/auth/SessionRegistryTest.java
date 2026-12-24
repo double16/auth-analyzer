@@ -1204,4 +1204,22 @@ public class SessionRegistryTest extends AbstractTest {
 		assertFalse(registry.get("carol").orElseThrow().getTokenRefreshPath().isPresent());
 	}
 
+	@Test
+	public void additionalTokensCapturedOnRefreshAndPreservedOnLaterPlainRequests() {
+		String oldAuth = jwt("{\"username\":\"alice\"}");
+		String newAuth = jwt("{\"username\":\"alice\",\"exp\":9999999999}");
+		String deviceRequest = jwt("{\"device\":\"request\"}");
+		String deviceResponse = jwt("{\"device\":\"response\"}");
+		registry.processMessage(buildMessageWithResponse("POST /api/auth/refresh HTTP/1.1",
+				"Authorization: Bearer " + oldAuth + "\r\nX-Device-Token: Bearer " + deviceRequest
+						+ "\r\nCookie: refreshToken=refresh-1",
+				"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nX-Device-Token: " + deviceResponse
+						+ "\r\n\r\n{\"token\":\"" + newAuth + "\"}"));
+		assertEquals(1, registry.get("alice").orElseThrow().getAdditionalTokens().size());
+		assertEquals(deviceResponse, registry.get("alice").orElseThrow().getAdditionalTokens().get(0).value());
+		registry.processMessage(buildMessage(newAuth, null));
+		assertEquals(1, registry.get("alice").orElseThrow().getAdditionalTokens().size());
+		assertEquals(deviceResponse, registry.get("alice").orElseThrow().getAdditionalTokens().get(0).value());
+	}
+
 }
