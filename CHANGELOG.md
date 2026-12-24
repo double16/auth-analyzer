@@ -26,6 +26,7 @@
 - Add PwnFox container session support: auto create/update sessions from `X-PwnFox-Color` headers (or Burp highlight fallback) with configurable headers to take over.
 
 ## Fixes
+- Fix occasional `NullPointerException` / invalid-range errors from the Analyzer table's row sorter when requests were added, deleted, or cleared around the same time (table notifications now always run on the EDT with a freshly resolved row index).
 - Fix wasted empty space at the top of the Analyzer tab: the Sessions pane now expands to fill the available width, with the analyzer controls pinned to the left and Filters to the right.
 - Fix JWT refreshes being triggered too readily on unauthorized responses by skipping the refresh when the current JWT still has more than 2 minutes of lifetime left.
 - Fix JWT refresh not being attempted for sessions discovered after analysis started, and record failed refresh attempts in Sessions → Related requests/responses so a 401 is diagnosable (excluding the unauth/invalid probes, whose 401s are expected).

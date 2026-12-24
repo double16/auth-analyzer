@@ -5,10 +5,16 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
+
+import javax.swing.JTable;
+import javax.swing.SwingUtilities;
+import javax.swing.table.TableRowSorter;
 
 import burp.AuthAnalyzerExtension;
 import burp.api.montoya.core.ByteArray;
@@ -221,5 +227,68 @@ public class RequestTableModelTest extends AbstractTest {
 		assertEquals("", model.getColumnName(6));
 		assertNull(model.getValueAt(0, 6));
 		assertNull(model.getValueAt(0, 99));
+	}
+
+	@Test
+	public void deferredInsertAfterDeleteBeforeEdtPumpDoesNotThrowOnEdt() throws Exception {
+		OriginalRequestResponse first = buildOriginal(1, "GET", "/first", 200, "one");
+		OriginalRequestResponse second = buildOriginal(2, "GET", "/second", 200, "two");
+		List<Throwable> edtExceptions = new CopyOnWriteArrayList<>();
+		captureEdtExceptions(edtExceptions, () -> {
+			JTable table = new JTable(model);
+			table.setRowSorter(new TableRowSorter<>(model));
+			model.addNewRequestResponse(first);
+			model.addNewRequestResponse(second);
+			// Removal lands before the deferred rowsInserted events run on the EDT.
+			model.deleteRequestResponse(first);
+			pumpEdt();
+			assertTrue(edtExceptions.isEmpty());
+			assertEquals(1, model.getRowCount());
+			assertEquals(1, table.getRowCount());
+			assertEquals(0, table.convertRowIndexToModel(0));
+		});
+		assertTrue("EDT threw while applying deferred inserts: " + edtExceptions, edtExceptions.isEmpty());
+	}
+
+	@Test
+	public void deferredInsertAfterClearBeforeEdtPumpDoesNotThrowOnEdt() throws Exception {
+		List<Throwable> edtExceptions = new CopyOnWriteArrayList<>();
+		captureEdtExceptions(edtExceptions, () -> {
+			JTable table = new JTable(model);
+			table.setRowSorter(new TableRowSorter<>(model));
+			model.addNewRequestResponse(original);
+			model.clearRequestMap();
+			pumpEdt();
+			assertEquals(0, model.getRowCount());
+			assertEquals(0, table.getRowCount());
+			model.addNewRequestResponse(buildOriginal(2, "GET", "/after-clear", 200, "two"));
+			pumpEdt();
+			assertEquals(1, table.getRowCount());
+			assertEquals(0, table.convertRowIndexToModel(0));
+		});
+		assertTrue("EDT threw while applying deferred inserts: " + edtExceptions, edtExceptions.isEmpty());
+	}
+
+	private static void pumpEdt() throws Exception {
+		SwingUtilities.invokeAndWait(() -> {
+		});
+	}
+
+	/**
+	 * Runs {@code body} with EDT uncaught exceptions captured instead of printed.
+	 */
+	private static void captureEdtExceptions(List<Throwable> exceptions, RunnableEx body) throws Exception {
+		Thread.UncaughtExceptionHandler previous = Thread.getDefaultUncaughtExceptionHandler();
+		Thread.setDefaultUncaughtExceptionHandler((thread, throwable) -> exceptions.add(throwable));
+		try {
+			body.run();
+		} finally {
+			Thread.setDefaultUncaughtExceptionHandler(previous);
+		}
+	}
+
+	@FunctionalInterface
+	private interface RunnableEx {
+		void run() throws Exception;
 	}
 }

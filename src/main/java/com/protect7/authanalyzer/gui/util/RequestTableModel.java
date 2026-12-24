@@ -26,8 +26,17 @@ public class RequestTableModel extends AbstractTableModel {
 
 	public synchronized void addNewRequestResponse(OriginalRequestResponse requestResponse) {
 		originalRequestResponseList.add(requestResponse);
-		final int index = originalRequestResponseList.size() - 1;
-		SwingUtilities.invokeLater(() -> fireTableRowsInserted(index, index));
+		// Resolve the row index when the notification runs on the EDT, not when the
+		// row is appended: a delete or clear in between shifts (or removes) the row,
+		// and firing with the stale index makes DefaultRowSorter throw on the EDT.
+		// If the row is gone by then, the delete/clear notification that follows
+		// already refreshes the view.
+		fireOnEdt(() -> {
+			int index = originalRequestResponseList.indexOf(requestResponse);
+			if (index >= 0) {
+				fireTableRowsInserted(index, index);
+			}
+		});
 	}
 
 	public boolean isDuplicate(int id, String endpoint) {
@@ -41,12 +50,23 @@ public class RequestTableModel extends AbstractTableModel {
 
 	public void deleteRequestResponse(OriginalRequestResponse requestResponse) {
 		originalRequestResponseList.remove(requestResponse);
-		SwingUtilities.invokeLater(this::fireTableDataChanged);
+		fireOnEdt(this::fireTableDataChanged);
 	}
 
 	public void clearRequestMap() {
 		originalRequestResponseList.clear();
-		fireTableDataChanged();
+		// TableRowSorter/DefaultRowSorter is not thread-safe: notify on the EDT
+		// only, like the other mutations (clearTable() can run on a worker thread).
+		fireOnEdt(this::fireTableDataChanged);
+	}
+
+	/** Fires a table notification on the EDT, immediately if already there. */
+	private void fireOnEdt(Runnable notification) {
+		if (SwingUtilities.isEventDispatchThread()) {
+			notification.run();
+		} else {
+			SwingUtilities.invokeLater(notification);
+		}
 	}
 
 	public OriginalRequestResponse getOriginalRequestResponse(int listIndex) {
