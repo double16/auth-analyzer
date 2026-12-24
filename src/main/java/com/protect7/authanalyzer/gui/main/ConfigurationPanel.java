@@ -698,7 +698,7 @@ public class ConfigurationPanel extends JPanel implements ThemeAware {
 				if (newToken.getName().equals(oldToken.getName())) {
 					if (newToken.isAutoExtract() && oldToken.isAutoExtract()
 							|| newToken.isFromToString() && oldToken.isFromToString()) {
-						newToken.setValue(oldToken.getValue());
+						newToken.setValue(oldToken.getRawValue());
 						newToken.setRequestResponse(oldToken.getRequestResponse());
 					}
 				}
@@ -1062,7 +1062,7 @@ public class ConfigurationPanel extends JPanel implements ThemeAware {
 						if (newToken.getName().equals(oldToken.getName())) {
 							if (newToken.isAutoExtract() && oldToken.isAutoExtract()
 									|| newToken.isFromToString() && oldToken.isFromToString()) {
-								newToken.setValue(oldToken.getValue());
+								newToken.setValue(oldToken.getRawValue());
 								newToken.setRequestResponse(oldToken.getRequestResponse());
 							}
 						}

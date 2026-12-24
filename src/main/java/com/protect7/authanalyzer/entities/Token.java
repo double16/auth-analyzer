@@ -98,6 +98,16 @@ public class Token {
 		}
 		return value;
 	}
+	/**
+	 * The value exactly as stored, without the URL encode/decode transform applied
+	 * by {@link #getValue()}. Use this when copying a token value into another
+	 * token or a panel field, which must then apply the transform itself on read;
+	 * copying via {@link #getValue()} would re-encode/decode an already transformed
+	 * value on every rebuild.
+	 */
+	public String getRawValue() {
+		return value;
+	}
 	public void setValue(String value) {
 		this.value = value;
 	}

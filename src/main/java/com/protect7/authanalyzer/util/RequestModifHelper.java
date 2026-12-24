@@ -604,6 +604,16 @@ public class RequestModifHelper {
 				}
 			}
 		}
+		String trimmedBody = modifiedRequest.bodyToString().trim();
+		if (!tokenExists && !token.isAddIfNotExists() && token.doReplaceAtLocation(TokenLocation.JSON)
+				&& !"*".equals(token.getName()) && (token.isRemove() || token.getValue() != null)
+				&& (trimmedBody.startsWith("{") || trimmedBody.startsWith("["))) {
+			// Burp reports no parameter for a JSON field explicitly set to
+			// null, so the parameter loop above never sees it. Patch the
+			// JSON body directly; getModifiedJsonRequest returns the request
+			// unchanged when the body is not JSON or holds no matching field.
+			return getModifiedJsonRequest(modifiedRequest, token);
+		}
 		if (!tokenExists && token.isAddIfNotExists()) {
 			if (token.doReplaceAtLocation(TokenLocation.COOKIE)) {
 				return getModifiedCookieRequest(modifiedRequest, token);
@@ -745,7 +755,9 @@ public class RequestModifHelper {
 		if (jsonElement.isJsonObject()) {
 			JsonObject jsonObject = jsonElement.getAsJsonObject();
 			for (Map.Entry<String, JsonElement> entry : new ArrayList<>(jsonObject.entrySet())) {
-				if (entry.getValue().isJsonPrimitive()) {
+				// JsonNull is a leaf too: a field explicitly set to null must be
+				// replaceable/removable just like a primitive value.
+				if (entry.getValue().isJsonPrimitive() || entry.getValue().isJsonNull()) {
 					if (entry.getKey().equals(token.getName()) || (!token.isCaseSensitiveTokenName()
 							&& entry.getKey().equalsIgnoreCase(token.getName()))) {
 						if (token.isRemove()) {
@@ -785,19 +797,33 @@ public class RequestModifHelper {
 			jsonObject.addProperty(key, Boolean.parseBoolean(token.getValue().toLowerCase()));
 		} else if (token.getValue().equalsIgnoreCase("null")) {
 			jsonObject.add(key, JsonNull.INSTANCE);
-		} else if (isInt(token.getValue())) {
-			jsonObject.addProperty(key, Integer.parseInt(token.getValue()));
+		} else if (isInteger(token.getValue())) {
+			addIntegerValue(jsonObject, key, token.getValue());
 		} else {
 			jsonObject.addProperty(key, token.getValue());
 		}
 	}
 
-	private static boolean isInt(String value) {
+	private static void addIntegerValue(JsonObject jsonObject, String key, String value) {
+		try {
+			jsonObject.addProperty(key, Integer.parseInt(value));
+		} catch (NumberFormatException overflow) {
+			// Fits a long but not an int: still a JSON number, not a string.
+			jsonObject.addProperty(key, Long.parseLong(value));
+		}
+	}
+
+	private static boolean isInteger(String value) {
 		try {
 			Integer.parseInt(value);
 			return true;
 		} catch (Exception e) {
-			return false;
+			try {
+				Long.parseLong(value);
+				return true;
+			} catch (Exception ignored) {
+				return false;
+			}
 		}
 	}
 }

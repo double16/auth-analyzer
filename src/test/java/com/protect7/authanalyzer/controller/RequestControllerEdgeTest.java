@@ -348,6 +348,32 @@ public class RequestControllerEdgeTest extends AbstractTest {
 	}
 
 	@Test
+	public void scopeRestrictionRespectsPort() {
+		Session scoped = session("scoped", "Authorization: Bearer X");
+		scoped.setRestrictToScope(true);
+		scoped.setScopeUrl(URI.create("https://example.com:8443/"));
+		config.addSession(scoped);
+		// Original request arrives on the default https port, not the scoped port.
+		api.sendRequestResponses
+				.add(message("GET /x HTTP/1.1\r\nHost: example.com\r\n\r\n", "HTTP/1.1 200 OK\r\n\r\nOK"));
+		new RequestController()
+				.analyze(message("GET /x HTTP/1.1\r\nHost: example.com\r\n\r\n", "HTTP/1.1 200 OK\r\n\r\nOK"));
+		assertEquals("Filtered due to scope restriction.", onlyResult(scoped).infoText());
+
+		// The same request on the scoped port is inside the scope.
+		config.clearSessionList();
+		config.addSession(scoped);
+		scoped.clearRequestResponseMap();
+		HttpRequest portRequest = HttpRequest.httpRequest(HttpService.httpService("example.com", 8443, true),
+				"GET /x HTTP/1.1\r\nHost: example.com\r\n\r\n");
+		HttpRequestResponse portMessage = HttpRequestResponse.httpRequestResponse(portRequest,
+				HttpResponse.httpResponse("HTTP/1.1 200 OK\r\n\r\nOK"));
+		api.sendRequestResponses.add(portMessage);
+		new RequestController().analyze(portMessage);
+		assertEquals(BypassConstants.SAME, onlyResult(scoped).status());
+	}
+
+	@Test
 	public void higherPriorityTokenKeepsItsRequestResponseOnExtraction() {
 		Token fromToToken = new TokenBuilder().setName("fromto").setGrepFromString("START-").setGrepToString("-END")
 				.setIsFromToString(true).setTokenLocationSet(EnumSet.of(TokenLocation.BODY)).build();

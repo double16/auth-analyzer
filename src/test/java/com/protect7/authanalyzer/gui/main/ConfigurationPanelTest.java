@@ -444,6 +444,40 @@ public class ConfigurationPanelTest extends AbstractTest {
 	}
 
 	@Test
+	public void createSessionObjectsPreservesRawAutoExtractValueWithoutDoubleEncoding() {
+		var sessionPanel = panel.getSessionPanelByName("user1");
+		assertNotNull(sessionPanel);
+		var tokenPanel = sessionPanel.addToken("tok");
+		assertTrue(tokenPanel.isAutoExtract());
+		assertTrue(tokenPanel.isUrlEncoded());
+
+		panel.sessionListChanged = true;
+		panel.createSessionObjects(false);
+
+		var session = config.getSessionByName("user1");
+		assertNotNull(session);
+		session.getTokens().get(0).setValue("a b&c");
+
+		panel.sessionListChanged = false;
+		panel.createSessionObjects(false);
+
+		var rebuilt = config.getSessionByName("user1");
+		assertEquals(1, rebuilt.getTokens().size());
+		assertEquals("a b&c", rebuilt.getTokens().get(0).getRawValue());
+		assertEquals("a+b%26c", rebuilt.getTokens().get(0).getValue());
+	}
+
+	@Test
+	public void addTokenFromTokenShowsRawStaticValue() {
+		var sessionPanel = panel.getSessionPanelByName("user1");
+		assertNotNull(sessionPanel);
+		var token = new com.protect7.authanalyzer.entities.TokenBuilder().setName("rawtok").setValue("a b&c")
+				.setIsStaticValue(true).setIsUrlEncoded(true).build();
+		var tokenPanel = sessionPanel.addToken(token);
+		assertEquals("a b&c", tokenPanel.getStaticTokenValue());
+	}
+
+	@Test
 	public void revertToAutoButtonAlwaysShownButDisabledUnlessFrozen() throws Exception {
 		// Custom (non-auto) tab: shown but disabled, other buttons remain enabled
 		var custom = panel.getSessionPanelByName("user1");

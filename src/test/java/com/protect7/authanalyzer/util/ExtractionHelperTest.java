@@ -150,6 +150,39 @@ public class ExtractionHelperTest extends AbstractTest {
 	}
 
 	@Test
+	public void extractCurrentTokenValueMatchesJsonKeyCaseInsensitivelyWhenConfigured() {
+		HttpResponse response = responseFromRaw(
+				"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n{\"CSRF\":\"tok456\"}");
+		Token token = new TokenBuilder().setName("csrf").setExtractName("csrf")
+				.setAutoExtractLocationSet(EnumSet.of(AutoExtractLocation.JSON)).setIsAutoExtract(true)
+				.setIsCaseSensitiveTokenName(false).build();
+		assertTrue(ExtractionHelper.extractCurrentTokenValue(response, token));
+		assertEquals("tok456", token.getValue());
+	}
+
+	@Test
+	public void extractCurrentTokenValueMatchesCookieCaseInsensitivelyWhenConfigured() {
+		HttpResponse response = responseFromRaw(
+				"HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nSet-Cookie: Session=abc123; Path=/\r\n\r\nbody");
+		Token token = new TokenBuilder().setName("session").setExtractName("session")
+				.setAutoExtractLocationSet(EnumSet.of(AutoExtractLocation.COOKIE)).setIsAutoExtract(true)
+				.setIsCaseSensitiveTokenName(false).build();
+		assertTrue(ExtractionHelper.extractCurrentTokenValue(response, token));
+		assertEquals("abc123", token.getValue());
+	}
+
+	@Test
+	public void extractCurrentTokenValueMatchesHtmlFieldCaseInsensitivelyWhenConfigured() {
+		HttpResponse response = responseFromRaw(
+				"HTTP/1.1 200 OK\r\nContent-Type: text/html\r\n\r\n<html><form><input type=\"text\" name=\"CSRF\" value=\"tok123\"/></form></html>");
+		Token token = new TokenBuilder().setName("csrf").setExtractName("csrf")
+				.setAutoExtractLocationSet(EnumSet.of(AutoExtractLocation.HTML)).setIsAutoExtract(true)
+				.setIsCaseSensitiveTokenName(false).build();
+		assertTrue(ExtractionHelper.extractCurrentTokenValue(response, token));
+		assertEquals("tok123", token.getValue());
+	}
+
+	@Test
 	public void extractCurrentTokenValueFailsWhenJsonIsUnparseable() {
 		HttpResponse response = responseFromRaw(
 				"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\nnot-json-at-all!!!");

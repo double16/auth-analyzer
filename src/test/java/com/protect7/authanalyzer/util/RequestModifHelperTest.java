@@ -572,6 +572,52 @@ public class RequestModifHelperTest extends AbstractTest {
 	}
 
 	@Test
+	public void getModifiedRequestReplacesJsonFieldWithNullValue() {
+		ArrayList<Token> tokens = new ArrayList<>();
+		Token token = new TokenBuilder().setName("csrf").setValue("secret")
+				.setTokenLocationSet(EnumSet.of(TokenLocation.JSON)).setIsUrlEncoded(false).build();
+		tokens.add(token);
+		Session session = makeSession("s", tokens, new ArrayList<>());
+		HttpRequest request = makeRequest(
+				"POST / HTTP/1.1\r\nContent-Type: application/json\r\nContent-Length: 30\r\n\r\n{\"csrf\":null,\"other\":\"x\"}");
+		HttpRequest modified = RequestModifHelper.getModifiedRequest(request, session, new TokenPriority());
+		assertNotNull(modified);
+		assertTrue(modified.bodyToString().contains("\"csrf\":\"secret\""));
+		assertTrue(modified.bodyToString().contains("\"other\":\"x\""));
+	}
+
+	@Test
+	public void getModifiedRequestRemovesJsonFieldWithNullValue() {
+		ArrayList<Token> tokens = new ArrayList<>();
+		Token token = new TokenBuilder().setName("csrf").setValue(null)
+				.setTokenLocationSet(EnumSet.of(TokenLocation.JSON)).setIsUrlEncoded(false).setIsRemove(true).build();
+		tokens.add(token);
+		Session session = makeSession("s", tokens, new ArrayList<>());
+		HttpRequest request = makeRequest(
+				"POST / HTTP/1.1\r\nContent-Type: application/json\r\nContent-Length: 30\r\n\r\n{\"csrf\":null,\"other\":\"x\"}");
+		HttpRequest modified = RequestModifHelper.getModifiedRequest(request, session, new TokenPriority());
+		assertNotNull(modified);
+		assertFalse(modified.bodyToString().contains("\"csrf\""));
+		assertTrue(modified.bodyToString().contains("\"other\""));
+	}
+
+	@Test
+	public void getModifiedJsonRequestWritesLargeIntegerAsNumber() {
+		ArrayList<Token> tokens = new ArrayList<>();
+		Token token = new TokenBuilder().setName("num").setValue("2147483648")
+				.setTokenLocationSet(EnumSet.of(TokenLocation.JSON)).setIsUrlEncoded(false).build();
+		tokens.add(token);
+		Session session = makeSession("s", tokens, new ArrayList<>());
+		HttpRequest request = makeRequest(
+				"POST / HTTP/1.1\r\nContent-Type: application/json\r\nContent-Length: 30\r\n\r\n{\"num\":0}");
+		HttpRequest modified = RequestModifHelper.getModifiedRequest(request, session, new TokenPriority());
+		assertNotNull(modified);
+		JsonObject body = JsonParser.parseString(modified.bodyToString()).getAsJsonObject();
+		assertTrue(body.get("num").getAsJsonPrimitive().isNumber());
+		assertEquals(2147483648L, body.get("num").getAsLong());
+	}
+
+	@Test
 	public void getModifiedJsonRequestNumbersAndBooleansAndNull() {
 		// int value
 		Token intToken = new TokenBuilder().setName("num").setValue("42")

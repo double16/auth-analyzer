@@ -56,7 +56,8 @@ public class ExtractionHelper {
 	public static boolean extractCurrentTokenValue(HttpResponse response, Token token) {
 		if (token.doAutoExtractAtLocation(AutoExtractLocation.COOKIE)) {
 			for (Cookie cookie : response.cookies()) {
-				if (cookie.name().equals(token.getExtractName())) {
+				if (cookie.name().equals(token.getExtractName()) || (!token.isCaseSensitiveTokenName()
+						&& cookie.name().equalsIgnoreCase(token.getExtractName()))) {
 					token.setValue(cookie.value());
 					return true;
 				}
@@ -68,7 +69,8 @@ public class ExtractionHelper {
 				&& (statedMimeLabel.equals("HTML") || inferredMimeLabel.equals("HTML"))) {
 			try {
 				String bodyAsString = response.bodyToString();
-				String value = getTokenValueFromInputField(bodyAsString, token.getExtractName());
+				String value = getTokenValueFromInputField(bodyAsString, token.getExtractName(),
+						token.isCaseSensitiveTokenName());
 				if (value != null) {
 					token.setValue(value);
 					return true;
@@ -93,17 +95,32 @@ public class ExtractionHelper {
 	}
 
 	public static String getTokenValueFromInputField(String document, String name) {
+		return getTokenValueFromInputField(document, name, true);
+	}
+
+	public static String getTokenValueFromInputField(String document, String name, boolean caseSensitive) {
 		Document doc = Jsoup.parse(document);
-		Elements csrfFields = doc.getElementsByAttributeValue("name", name);
+		Elements csrfFields = caseSensitive ? doc.getElementsByAttributeValue("name", name) : doc.select("[name]");
 		for (Element element : csrfFields) {
-			String csrfValue = element.attr("value");
-			if (csrfValue != null && !csrfValue.isEmpty()) {
-				return csrfValue;
+			if (!caseSensitive && !element.attr("name").equalsIgnoreCase(name)) {
+				continue;
 			}
-			csrfValue = element.attr("content");
-			if (csrfValue != null && !csrfValue.isEmpty()) {
-				return csrfValue;
+			String value = fieldValue(element);
+			if (value != null) {
+				return value;
 			}
+		}
+		return null;
+	}
+
+	private static String fieldValue(Element element) {
+		String csrfValue = element.attr("value");
+		if (csrfValue != null && !csrfValue.isEmpty()) {
+			return csrfValue;
+		}
+		csrfValue = element.attr("content");
+		if (csrfValue != null && !csrfValue.isEmpty()) {
+			return csrfValue;
 		}
 		return null;
 	}
@@ -182,7 +199,8 @@ public class ExtractionHelper {
 			JsonObject jsonObject = jsonElement.getAsJsonObject();
 			for (Map.Entry<String, JsonElement> entry : jsonObject.entrySet()) {
 				if (entry.getValue().isJsonPrimitive()) {
-					if (entry.getKey().equals(token.getExtractName())) {
+					if (entry.getKey().equals(token.getExtractName()) || (!token.isCaseSensitiveTokenName()
+							&& entry.getKey().equalsIgnoreCase(token.getExtractName()))) {
 						return entry.getValue().getAsString();
 					}
 				} else if (entry.getValue().isJsonArray() || entry.getValue().isJsonObject()) {

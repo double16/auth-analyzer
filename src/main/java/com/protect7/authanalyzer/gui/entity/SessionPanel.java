@@ -355,7 +355,7 @@ public class SessionPanel extends JPanel {
 			tokenPanel.setAutoExtractFieldName(token.getExtractName());
 		}
 		if (token.isStaticValue()) {
-			tokenPanel.setStaticTokenValue(token.getValue());
+			tokenPanel.setStaticTokenValue(token.getRawValue());
 		}
 		if (token.isFromToString()) {
 			tokenPanel.setFromToString(token.getGrepFromString(), token.getGrepToString());
