@@ -1,6 +1,7 @@
 package com.protect7.authanalyzer.auth;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 
@@ -85,7 +86,8 @@ public class SessionKeeperRewriterTest extends AbstractTest {
 		HttpRequest rewritten = SessionKeeperRewriter.rewrite(registry,
 				request("GET /protected HTTP/1.1", "Authorization: Bearer old-auth"));
 		assertEquals("Bearer old-auth", rewritten.headerValue("Authorization"));
-		assertTrue(rewritten.headerValue("Cookie").contains("refreshToken=old-refresh"));
+		// Refresh cookie was absent and must not be added
+		assertNull(rewritten.headerValue("Cookie"));
 	}
 
 	@Test

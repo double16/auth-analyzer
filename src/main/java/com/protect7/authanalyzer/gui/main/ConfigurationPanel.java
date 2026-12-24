@@ -395,6 +395,7 @@ public class ConfigurationPanel extends JPanel implements ThemeAware {
 		// unauth/invalid must be typeable before the first edit, otherwise the
 		// first keystroke that should freeze the tab can never happen.
 		panel.setManuallyEditable(isSpecialAutoTab(title));
+		panel.setAddIfMissing(false);
 		if (AutoTabTitles.UNAUTH.equals(title)) {
 			panel.setHeadersToReplaceText("");
 			panel.setRemoveHeaders(true);
@@ -420,9 +421,6 @@ public class ConfigurationPanel extends JPanel implements ThemeAware {
 	}
 
 	private void onAutoTabManualEdit(String title) {
-		if (!isSpecialAutoTab(title)) {
-			return;
-		}
 		SessionPanel panel = autoSessionPanelMap.get(title);
 		if (panel == null || panel.isManualOverride()) {
 			return;
@@ -433,7 +431,7 @@ public class ConfigurationPanel extends JPanel implements ThemeAware {
 
 	void revertAutoTab(String title) {
 		SessionPanel panel = autoSessionPanelMap.get(title);
-		if (panel == null || !isSpecialAutoTab(title) || !panel.isManualOverride()) {
+		if (panel == null || !panel.isManualOverride()) {
 			return;
 		}
 		panel.setSuppressManualNotifications(true);
@@ -454,7 +452,7 @@ public class ConfigurationPanel extends JPanel implements ThemeAware {
 			try {
 				SessionSnapshot spec = parseSessionSnapshot(override, "autoTabOverrides entry");
 				SessionPanel panel = autoSessionPanelMap.get(spec.name());
-				if (panel == null || !isSpecialAutoTab(spec.name())) {
+				if (panel == null) {
 					continue;
 				}
 				panel.setSuppressManualNotifications(true);
@@ -477,6 +475,7 @@ public class ConfigurationPanel extends JPanel implements ThemeAware {
 					if (spec.testCors() != null) {
 						panel.setTestCors(spec.testCors());
 					}
+					panel.setAddIfMissing(Boolean.TRUE.equals(spec.addIfMissing()));
 					if (spec.matchAndReplaceList() != null) {
 						panel.setMatchAndReplaceList(spec.matchAndReplaceList());
 					}
@@ -496,7 +495,7 @@ public class ConfigurationPanel extends JPanel implements ThemeAware {
 	}
 
 	private void updateAutoSessionPanel(SessionPanel panel, String title, List<AuthMaterial> materials) {
-		if (isSpecialAutoTab(title) && panel.isManualOverride()) {
+		if (panel.isManualOverride()) {
 			return;
 		}
 		panel.setSuppressManualNotifications(true);
@@ -508,6 +507,7 @@ public class ConfigurationPanel extends JPanel implements ThemeAware {
 	}
 
 	private void updateAutoSessionPanelContent(SessionPanel panel, String title, List<AuthMaterial> materials) {
+		panel.setAddIfMissing(false);
 		if (AutoTabTitles.UNAUTH.equals(title)) {
 			panel.setHeadersToReplaceText("");
 			panel.setRemoveHeaders(true);
@@ -615,6 +615,7 @@ public class ConfigurationPanel extends JPanel implements ThemeAware {
 						panel.isRestrictToScope(), panel.getScopeUrl(), panel.isTestCors(),
 						panel.isManualOverride() ? tokensFromPanel(panel) : new ArrayList<>(),
 						panel.getMatchAndReplaceList(), panel.getStatusPanel());
+				existing.setAddIfMissing(panel.isAddIfMissing());
 				structureChanged = true;
 			} else {
 				existing.setHeadersToReplace(panel.getHeadersToReplaceText());
@@ -624,6 +625,7 @@ public class ConfigurationPanel extends JPanel implements ThemeAware {
 				existing.setRestrictToScope(panel.isRestrictToScope());
 				existing.setScopeUrl(panel.getScopeUrl());
 				existing.setTestCors(panel.isTestCors());
+				existing.setAddIfMissing(panel.isAddIfMissing());
 				existing.setMatchAndReplaceList(panel.getMatchAndReplaceList());
 				if (panel.isManualOverride()) {
 					syncManualTokens(existing, panel);
@@ -824,6 +826,7 @@ public class ConfigurationPanel extends JPanel implements ThemeAware {
 			sessionPanel.setRestrictToScope(sessionPanelToClone.isRestrictToScope());
 			sessionPanel.setRestrictToScopeText(sessionPanelToClone.getRestrictToScopeText());
 			sessionPanel.setTestCors(sessionPanelToClone.isTestCors());
+			sessionPanel.setAddIfMissing(sessionPanelToClone.isAddIfMissing());
 			sessionPanel.setMatchAndReplaceList(sessionPanelToClone.getMatchAndReplaceList());
 			for (TokenPanel tokenPanel : sessionPanelToClone.getTokenPanelList()) {
 				TokenPanel newTokenPanel = sessionPanel.addToken(tokenPanel.getTokenName());
@@ -1034,6 +1037,7 @@ public class ConfigurationPanel extends JPanel implements ThemeAware {
 						sessionPanel.isFilterRequestsWithSameHeader(), sessionPanel.isRestrictToScope(),
 						sessionPanel.getScopeUrl(), sessionPanel.isTestCors(), tokenList,
 						sessionPanel.getMatchAndReplaceList(), sessionPanel.getStatusPanel());
+				newSession.setAddIfMissing(sessionPanel.isAddIfMissing());
 				config.addSession(newSession);
 				if (autoSessionPanelMap.containsKey(sessionName)) {
 					previousAutoSessionObjects.add(newSession);
@@ -1048,6 +1052,7 @@ public class ConfigurationPanel extends JPanel implements ThemeAware {
 				newSession.setRestrictToScope(sessionPanel.isRestrictToScope());
 				newSession.setScopeUrl(sessionPanel.getScopeUrl());
 				newSession.setTestCors(sessionPanel.isTestCors());
+				newSession.setAddIfMissing(sessionPanel.isAddIfMissing());
 				newSession.setMatchAndReplaceList(sessionPanel.getMatchAndReplaceList());
 				for (Token newToken : tokenList) {
 					for (Token oldToken : newSession.getTokens()) {
@@ -1066,7 +1071,7 @@ public class ConfigurationPanel extends JPanel implements ThemeAware {
 				sessionPanel.setRunning();
 				sessionPanel.getStatusPanel().init(newSession);
 			}
-			newSession.setManualOverride(isSpecialAutoTab(sessionName) && sessionPanel.isManualOverride());
+			newSession.setManualOverride(sessionPanel.isManualOverride());
 		}
 	}
 
@@ -1092,7 +1097,7 @@ public class ConfigurationPanel extends JPanel implements ThemeAware {
 
 	private record SessionSnapshot(String name, String headersToReplace, boolean filterRequestsWithSameHeader,
 			Boolean removeHeaders, String headersToRemove, Boolean restrictToScope, String scopeUrl, Boolean testCors,
-			List<MatchAndReplace> matchAndReplaceList, List<TokenSnapshot> tokens) {
+			Boolean addIfMissing, List<MatchAndReplace> matchAndReplaceList, List<TokenSnapshot> tokens) {
 	}
 
 	private record FilterSnapshot(int filterIndex, boolean isSelected, String[] stringLiterals) {
@@ -1132,6 +1137,9 @@ public class ConfigurationPanel extends JPanel implements ThemeAware {
 		}
 		if (sessionSpec.testCors() != null) {
 			sessionPanel.setTestCors(sessionSpec.testCors());
+		}
+		if (sessionSpec.addIfMissing() != null) {
+			sessionPanel.setAddIfMissing(sessionSpec.addIfMissing());
 		}
 		if (sessionSpec.matchAndReplaceList() != null) {
 			sessionPanel.setMatchAndReplaceList(sessionSpec.matchAndReplaceList());
@@ -1222,6 +1230,7 @@ public class ConfigurationPanel extends JPanel implements ThemeAware {
 		Boolean restrictToScope = optionalBoolean(sessionObject, "restrictToScope", context);
 		String scopeUrl = optionalString(sessionObject, "scopeUrl", context);
 		Boolean testCors = optionalBoolean(sessionObject, "testCors", context);
+		Boolean addIfMissing = optionalBoolean(sessionObject, "addIfMissing", context);
 		List<MatchAndReplace> matchAndReplaceList = parseMatchAndReplaceList(sessionObject.get("matchAndReplaceList"),
 				context);
 		JsonElement tokensElement = sessionObject.get("tokens");
@@ -1235,7 +1244,7 @@ public class ConfigurationPanel extends JPanel implements ThemeAware {
 			tokens.add(parseTokenSnapshot(requireJsonObject(tokensArray.get(i), tokenContext), tokenContext));
 		}
 		return new SessionSnapshot(sessionName, headersToReplace, filterRequestsWithSameHeader, removeHeaders,
-				headersToRemove, restrictToScope, scopeUrl, testCors, matchAndReplaceList, tokens);
+				headersToRemove, restrictToScope, scopeUrl, testCors, addIfMissing, matchAndReplaceList, tokens);
 	}
 
 	private List<MatchAndReplace> parseMatchAndReplaceList(JsonElement element, String context) {

@@ -1,4 +1,5 @@
 ## Features
+- Add an **Add if Missing** checkbox under `Header(s) to Replace` (to the left of `Remove Header(s)`, unchecked by default): when checked, headers and cookies absent from a request are added instead of only replacing present ones. Toggling it (or **Remove Header(s)**) on any auto tab freezes that tab, as with other edits.
 - Add a context-menu action (JWT flow only) that uses a selected request as the token/CSRF refresh template for all existing sessions on the same host, port and TLS setting and refreshes them immediately.
 - Refresh expired JWTs automatically for enabled keep-session tools by replaying the refresh request previously discovered from proxy traffic, instead of requiring a browser refresh and login.
 - Share discovered token-refresh and CSRF-refresh requests across sessions with equivalent auth-material shape (same token locations and presence) on the same host, port and TLS setting: a new discovery fills in missing entries on equivalent sessions, and a newly seen session inherits existing entries. Existing entries are never overwritten.
@@ -22,6 +23,7 @@
 - Add PwnFox container session support: auto create/update sessions from `X-PwnFox-Color` headers (or Burp highlight fallback) with configurable headers to take over.
 
 ## Fixes
+- Fix `Header(s) to Replace` and token/CSRF refresh adding auth material that was absent from a request: headers and cookies are now only replaced when already present.
 - Fix the Analyzer repeating token-refresh and CSRF-refresh endpoints, which could consume or rotate refresh material and break authentication: known refresh endpoints are now reported as filtered instead of being replayed.
 - Fix CSRF header and cookie values being cleared from a session when a later request carries auth material but no CSRF token: absent CSRF values are now retained until a present value replaces them.
 - Fix SIMILAR bypass detection inflating the allowed content-length deviation: `100 / deviation` truncated the divisor first, so a 51% deviation acted as 100% (and 34% as 50%) in both the bypass analysis and the table signal column. The range is now `length * deviation / 100`.

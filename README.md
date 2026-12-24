@@ -115,13 +115,13 @@ The Analyzer tab always contains the following auto-managed tabs (they are deriv
 * `invalid` — replaces the discovered auth, refresh and CSRF headers and cookies (re-applying `Bearer` where flagged) with an invalid value (`X`).
 
 Both tabs are built only from discovered sessions: they start empty and gain a header or cookie only once a session has carried it (deduplicated, in first-seen order), so configured sources that no session has actually used are never listed. At replay time, any header or cookie whose name matches a CSRF name fragment (`CSRF`/`XSRF`) in the request being replayed is still stripped (`unauth`) or set to `X` (`invalid`) even if that name has not been seen yet.
-* `unauth` and `invalid` can be edited by hand: the first edit (headers, scope, CORS, parameters, Match and Replace) freezes that tab — it is no longer regenerated from the registry and replay-time CSRF supplementing stops for it. Manual edits are saved and restored with the setup. Click **Revert to auto** on a frozen tab to regenerate it from the current registry. Per-session auto tabs stay read-only.
+* All auto tabs can be edited by hand: the first edit (headers, scope, CORS, parameters, Match and Replace, or toggling **Add if Missing** / **Remove Header(s)**) freezes that tab — it is no longer regenerated from the registry. For `unauth` and `invalid`, replay-time CSRF supplementing also stops. Manual edits are saved and restored with the setup. Click **Revert to auto** on a frozen tab to regenerate it from the current registry. Per-session auto tabs start read-only (only the checkboxes can be toggled before freezing).
 * one tab per discovered session — named after the username, with the auth token written back to the header or cookie it was found in (plus the refresh and CSRF tokens, if any) set as `Header(s) to replace`.
 
 Auto tabs are rebuilt as sessions are discovered or removed: new tabs appear when a session is first seen, and disappear when the session is removed from the registry. Custom sessions created in the Analyzer tab are never touched by this sync and keep their own settings. A custom tab with the same name as a discovered session shadows the auto tab.
 
 ### Cookie handling
-Cookies are handled differently from other headers. In `Header(s) to Replace`, a `Cookie:` line never clears the whole `Cookie` header — instead each line replaces or adds only the listed cookies while every other cookie (e.g. the session cookie or the CSRF cookie) is preserved:
+Cookies are handled differently from other headers. In `Header(s) to Replace`, a `Cookie:` line never clears the whole `Cookie` header — instead each line replaces only the listed cookies that are already present, while every other cookie (e.g. the session cookie or the CSRF cookie) is preserved:
 
 ```
 Cookie: session=06q7c9fj33rhb72f6qb60f52s6
@@ -131,7 +131,7 @@ AnyHeader: key=value
 
 * Each `Cookie:` line is parsed as a semicolon-separated list of `name=value` pairs (one or more per line).
 * A configured cookie with the same name as an existing cookie replaces that cookie in place; unmatched cookies are kept as-is.
-* A named cookie that does not exist in the request is added to the `Cookie` header.
+* A named cookie that does not exist in the request is left absent; headers and cookies are only ever replaced, never added — unless **Add if Missing** is checked (unchecked by default, including on auto tabs), in which case absent headers and cookies from `Header(s) to Replace` are added as configured.
 * A `Cookie:` line with a bare name (e.g. `Cookie: csrf`, no `=`) removes that cookie from the request.
 * The whole `Cookie` header can still be removed via `Header(s) to Remove`. The `unauth` tab removes only the discovered auth/CSRF cookies, preserving the rest.
 
@@ -241,7 +241,7 @@ If an anonymous user needs a valid characteristic (e.g., a valid cookie value) y
 ![Auth Analyzer](https://github.com/simioni87/auth_analyzer/blob/main/pics/test_anonymous.png)
 
 ### Test CORS configuration
-You can easily test a large number of endpoints on its individual CORS settings by adding an Origin header at `Header(s) to replace` and select `Test CORS` on the Session Panel. By selecting `Test CORS` the Auth Analyzer will change the HTTP method to `OPTIONS` before the request is repeated
+You can easily test a large number of endpoints on its individual CORS settings by setting an Origin header at `Header(s) to replace` (replaced only when the request already carries one) and select `Test CORS` on the Session Panel. By selecting `Test CORS` the Auth Analyzer will change the HTTP method to `OPTIONS` before the request is repeated
 
 ![Auth Analyzer](https://github.com/simioni87/auth_analyzer/blob/main/pics/test_cors.png)
 
@@ -298,7 +298,7 @@ The Analyzer tab table shows the per-request columns `ID`, `Method`, `Host`, `Pa
 *	Automatic Session Creation / Update per PwnFox Container Color
 *	Renaming and Removing a Session
 *	Clone a Session
-*	Set any amount of Headers to replace / add
+*	Set any amount of Headers to replace (only headers already present in a request are replaced)
 *	Set Headers to remove
 *	Set any amount of parameters to replace
 *	Define how the parameter value will be discovered (automatic, static, prompt for input, from to string)

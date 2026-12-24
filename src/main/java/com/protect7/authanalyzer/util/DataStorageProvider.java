@@ -99,8 +99,7 @@ public class DataStorageProvider {
 
 		JsonArray autoTabOverrides = new JsonArray();
 		for (Session session : CurrentConfig.getCurrentConfig().getSessions()) {
-			if ((AutoTabTitles.UNAUTH.equals(session.getName()) || AutoTabTitles.INVALID.equals(session.getName()))
-					&& session.isManualOverride()) {
+			if (session.isManualOverride() && isAutoTabName(session.getName())) {
 				Gson gson = new GsonBuilder().setExclusionStrategies(session.getExclusionStrategy()).create();
 				JsonObject element = JsonParser.parseString(gson.toJson(session)).getAsJsonObject();
 				element.addProperty("name", session.getName());
@@ -354,8 +353,9 @@ public class DataStorageProvider {
 	}
 
 	/**
-	 * Saved manual overrides for the {@code unauth} and {@code invalid} auto tabs
-	 * (empty when none). Entries are validated again by the caller.
+	 * Saved manual overrides for frozen auto tabs ({@code unauth}, {@code invalid}
+	 * and per-session tabs), empty when none. Entries are validated again by the
+	 * caller, which only restores those whose panel currently exists.
 	 */
 	public static List<JsonObject> loadAutoTabOverrides() {
 		List<JsonObject> result = new ArrayList<>();
@@ -375,7 +375,7 @@ public class DataStorageProvider {
 				JsonObject item = element.getAsJsonObject();
 				if (item.has("name") && item.get("name").isJsonPrimitive()) {
 					String name = item.get("name").getAsString();
-					if (AutoTabTitles.UNAUTH.equals(name) || AutoTabTitles.INVALID.equals(name)) {
+					if (isAutoTabName(name)) {
 						result.add(item);
 					}
 				}
@@ -385,6 +385,18 @@ public class DataStorageProvider {
 					.logToError("Could not load saved auto tab overrides: " + e.getMessage());
 		}
 		return result;
+	}
+
+	/**
+	 * Whether {@code name} denotes an auto tab: {@code unauth}/{@code invalid} or
+	 * the username of a session currently known to the registry.
+	 */
+	private static boolean isAutoTabName(String name) {
+		if (AutoTabTitles.UNAUTH.equals(name) || AutoTabTitles.INVALID.equals(name)) {
+			return true;
+		}
+		return SessionRegistry.getInstance().getSessions().stream()
+				.anyMatch(material -> name.equals(material.getUsername()));
 	}
 
 	public HttpRequestResponse loadMessage(int id, String session) {

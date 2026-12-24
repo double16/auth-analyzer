@@ -25,6 +25,7 @@ public class Session {
 	private volatile boolean filterRequestsWithSameHeader;
 	private volatile boolean restrictToScope = false;
 	private volatile boolean testCors = false;
+	private volatile boolean addIfMissing = false;
 	private volatile URI scopeUrl;
 	private volatile int tabbedPaneRequestIndex;
 	private volatile int tabbedPaneResponseIndex;
@@ -216,6 +217,18 @@ public class Session {
 
 	public void setTestCors(boolean testCors) {
 		this.testCors = testCors;
+	}
+
+	/**
+	 * True when headers/cookies in {@code headersToReplace} that are absent from a
+	 * request should be added instead of only being replaced when present.
+	 */
+	public boolean isAddIfMissing() {
+		return addIfMissing;
+	}
+
+	public void setAddIfMissing(boolean addIfMissing) {
+		this.addIfMissing = addIfMissing;
 	}
 
 	public List<MatchAndReplace> getMatchAndReplaceList() {

@@ -9,8 +9,8 @@ import burp.api.montoya.http.message.HttpHeader;
 import burp.api.montoya.http.message.requests.HttpRequest;
 
 /**
- * Applies refreshed auth material to a request: headers replaced/added, cookies
- * merged per-cookie.
+ * Applies refreshed auth material to a request: headers and cookies are
+ * replaced only when already present; absent auth material is never added.
  */
 public final class AuthRequestRewriter {
 
@@ -37,10 +37,11 @@ public final class AuthRequestRewriter {
 
 	private static HttpRequest applyLocated(HttpRequest request, LocatedToken token) {
 		if (token.kind() == LocatedToken.Kind.HEADER) {
+			if (!request.hasHeader(token.name())) {
+				return request;
+			}
 			String value = token.bearerExpected() ? "Bearer " + token.value() : token.value();
-			return request.hasHeader(token.name())
-					? request.withUpdatedHeader(token.name(), value)
-					: request.withAddedHeader(token.name(), value);
+			return request.withUpdatedHeader(token.name(), value);
 		}
 		return applyCookie(request, token.name(), token.value());
 	}
@@ -63,7 +64,7 @@ public final class AuthRequestRewriter {
 			}
 		}
 		if (!order.contains(name)) {
-			order.add(name);
+			return request;
 		}
 		cookies.put(name, value);
 		StringBuilder merged = new StringBuilder();

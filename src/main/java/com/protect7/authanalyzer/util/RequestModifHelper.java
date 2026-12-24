@@ -89,11 +89,11 @@ public class RequestModifHelper {
 			}
 		}
 		if (!cookieLines.isEmpty()) {
-			mergeCookieHeaders(headers, cookieLines);
+			mergeCookieHeaders(headers, cookieLines, session.isAddIfMissing());
 		}
-		// Every configured line is applied: matching existing headers are replaced
-		// in order, and any remaining lines are appended (a given key can occur more
-		// than once, e.g. multiple non-cookie headers)
+		// Matching existing headers are replaced in order. With Add if Missing,
+		// remaining configured lines are appended; without it they (and lines for
+		// absent headers) are dropped.
 		for (Map.Entry<String, List<String>> entry : headersByKey.entrySet()) {
 			String headerName = entry.getKey();
 			List<String> lines = entry.getValue();
@@ -108,8 +108,10 @@ public class RequestModifHelper {
 			for (int j = 0; j < replacementCount; j++) {
 				headers.set(existingIndices.get(j), lines.get(j));
 			}
-			for (int j = replacementCount; j < lines.size(); j++) {
-				headers.add(lines.get(j));
+			if (session.isAddIfMissing()) {
+				for (int j = replacementCount; j < lines.size(); j++) {
+					headers.add(lines.get(j));
+				}
 			}
 		}
 		adjustCsrfForAutoTab(headers, session);
@@ -235,7 +237,7 @@ public class RequestModifHelper {
 			for (String name : csrfCookieNames) {
 				cookieLines.add(unauth ? "Cookie: " + name : "Cookie: " + name + "=X");
 			}
-			mergeCookieHeaders(headers, cookieLines);
+			mergeCookieHeaders(headers, cookieLines, session.isAddIfMissing());
 		}
 	}
 
@@ -253,10 +255,11 @@ public class RequestModifHelper {
 	 * Merges configured cookies into the request's Cookie header(s). Each
 	 * configured line is parsed as a semicolon-separated list of cookies
 	 * ("name=value" or a bare name, which removes the cookie). Existing cookies
-	 * with a configured name are replaced in place, configured cookies missing from
-	 * the request are appended in line order and every other cookie is kept as-is.
+	 * with a configured name are replaced in place and every other cookie is kept
+	 * as-is. Configured cookies missing from the request are appended only when
+	 * {@code addIfMissing} is set.
 	 */
-	private static void mergeCookieHeaders(List<String> headers, List<String> cookieLines) {
+	private static void mergeCookieHeaders(List<String> headers, List<String> cookieLines, boolean addIfMissing) {
 		// name -> value; null value marks a configured removal
 		Map<String, String> configuredCookies = new LinkedHashMap<>();
 		for (String line : cookieLines) {
@@ -304,6 +307,20 @@ public class RequestModifHelper {
 
 		List<String> mergedSegments = new ArrayList<>();
 		Set<String> consumedNames = new HashSet<>();
+		if (cookieHeaderIndices.isEmpty()) {
+			if (!addIfMissing) {
+				return;
+			}
+			for (Map.Entry<String, String> entry : configuredCookies.entrySet()) {
+				if (entry.getValue() != null) {
+					mergedSegments.add(entry.getKey() + "=" + entry.getValue());
+				}
+			}
+			if (!mergedSegments.isEmpty()) {
+				headers.add("Cookie: " + String.join("; ", mergedSegments));
+			}
+			return;
+		}
 		for (List<String> lineSegments : existingSegments) {
 			for (String segment : lineSegments) {
 				int valueIndex = segment.indexOf("=");
@@ -323,13 +340,13 @@ public class RequestModifHelper {
 				}
 			}
 		}
-		// Append configured cookies which did not exist in the request
-		for (Map.Entry<String, String> entry : configuredCookies.entrySet()) {
-			if (!consumedNames.contains(entry.getKey()) && entry.getValue() != null) {
-				mergedSegments.add(entry.getKey() + "=" + entry.getValue());
+		if (addIfMissing) {
+			for (Map.Entry<String, String> entry : configuredCookies.entrySet()) {
+				if (!consumedNames.contains(entry.getKey()) && entry.getValue() != null) {
+					mergedSegments.add(entry.getKey() + "=" + entry.getValue());
+				}
 			}
 		}
-
 		// Remove the old Cookie header lines (from the back to keep indices valid)
 		for (int i = cookieHeaderIndices.size() - 1; i >= 0; i--) {
 			headers.remove((int) cookieHeaderIndices.get(i));
@@ -337,10 +354,8 @@ public class RequestModifHelper {
 		if (mergedSegments.isEmpty()) {
 			return;
 		}
-		// Insert the merged Cookie header at the position of the first removed one (or
-		// at the end)
-		int insertIndex = cookieHeaderIndices.isEmpty() ? headers.size() : cookieHeaderIndices.get(0);
-		headers.add(insertIndex, "Cookie: " + String.join("; ", mergedSegments));
+		// Insert the merged Cookie header at the position of the first removed one
+		headers.add(cookieHeaderIndices.get(0), "Cookie: " + String.join("; ", mergedSegments));
 	}
 
 	private static void replaceParamInPath(List<String> headers, Session session) {

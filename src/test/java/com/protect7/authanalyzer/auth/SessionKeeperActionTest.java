@@ -93,7 +93,8 @@ public class SessionKeeperActionTest extends AbstractTest {
 	@Test
 	public void rewritesResolvableRequest() {
 		ActionResult result = new SessionKeeperAction(registryWith(new StubProvider()))
-				.performAction(new TestActionData(request("GET /protected HTTP/1.1", "Authorization: Bearer stale")));
+				.performAction(new TestActionData(
+						request("GET /protected HTTP/1.1", "Authorization: Bearer stale\r\nX-CSRF-Token: stale")));
 		assertEquals("Bearer new-auth", result.request().headerValue("Authorization"));
 		assertEquals("new-csrf", result.request().headerValue("X-CSRF-Token"));
 	}

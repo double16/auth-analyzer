@@ -31,13 +31,39 @@ public class AuthRequestRewriterTest extends AbstractTest {
 	}
 
 	@Test
-	public void bearerHeaderReplacedAndPlainHeaderAdded() {
+	public void bearerHeaderReplacedAndAbsentHeaderLeftAbsent() {
 		HttpRequest withOld = request("GET /x HTTP/1.1\r\nHost: example.com\r\nAuthorization: Bearer old\r\n\r\n");
 		AuthMaterial bearer = material(LocatedToken.header("Authorization", "new", true), null, null, null);
 		assertEquals("Bearer new", AuthRequestRewriter.apply(withOld, bearer).headerValue("Authorization"));
 		HttpRequest bare = request("GET /x HTTP/1.1\r\nHost: example.com\r\n\r\n");
 		AuthMaterial plain = material(LocatedToken.header("X-Token", "tok", false), null, null, null);
-		assertEquals("tok", AuthRequestRewriter.apply(bare, plain).headerValue("X-Token"));
+		assertNull(AuthRequestRewriter.apply(bare, plain).headerValue("X-Token"));
+	}
+
+	@Test
+	public void absentAuthRefreshAndCsrfMaterialIsLeftAbsent() {
+		HttpRequest bare = request("GET /x HTTP/1.1\r\nHost: example.com\r\n\r\n");
+		AuthMaterial mat = material(LocatedToken.header("Authorization", "a", true),
+				LocatedToken.cookie("refreshToken", "fresh"), LocatedToken.header("X-CSRF-Token", "c1", false),
+				LocatedToken.cookie("csrf", "c1"));
+		HttpRequest rewritten = AuthRequestRewriter.apply(bare, mat);
+		assertNull(rewritten.headerValue("Authorization"));
+		assertNull(rewritten.headerValue("X-CSRF-Token"));
+		assertNull(rewritten.headerValue("Cookie"));
+	}
+
+	@Test
+	public void presentRefreshAndCsrfMaterialIsReplaced() {
+		HttpRequest request = request("GET /x HTTP/1.1\r\nHost: example.com\r\nX-CSRF-Token: old\r\n"
+				+ "Cookie: refreshToken=old; csrf=old\r\n\r\n");
+		AuthMaterial mat = material(LocatedToken.header("Authorization", "a", true),
+				LocatedToken.cookie("refreshToken", "fresh"), LocatedToken.header("X-CSRF-Token", "c1", false),
+				LocatedToken.cookie("csrf", "c1"));
+		HttpRequest rewritten = AuthRequestRewriter.apply(request, mat);
+		assertEquals("c1", rewritten.headerValue("X-CSRF-Token"));
+		assertTrue(rewritten.headerValue("Cookie").contains("refreshToken=fresh"));
+		assertTrue(rewritten.headerValue("Cookie").contains("csrf=c1"));
+		assertTrue(!rewritten.headerValue("Cookie").contains("old"));
 	}
 
 	@Test
@@ -50,7 +76,8 @@ public class AuthRequestRewriterTest extends AbstractTest {
 		assertNotNull(cookie);
 		assertTrue(cookie.contains("keep=1"));
 		assertTrue(cookie.contains("refreshToken=fresh"));
-		assertTrue(cookie.contains("csrf=c1"));
+		// csrf was absent and must not be added
+		assertTrue(!cookie.contains("csrf"));
 		assertTrue(!cookie.contains("old"));
 	}
 
@@ -64,8 +91,9 @@ public class AuthRequestRewriterTest extends AbstractTest {
 	}
 
 	@Test
-	public void applyCookieWithNoExistingCookiesCreatesHeader() {
+	public void applyCookieWithNoExistingCookiesLeavesRequestUnchanged() {
 		HttpRequest request = request("GET /x HTTP/1.1\r\nHost: example.com\r\n\r\n");
-		assertEquals("session=s1", AuthRequestRewriter.applyCookie(request, "session", "s1").headerValue("Cookie"));
+		assertSame(request, AuthRequestRewriter.applyCookie(request, "session", "s1"));
+		assertNull(AuthRequestRewriter.applyCookie(request, "session", "s1").headerValue("Cookie"));
 	}
 }

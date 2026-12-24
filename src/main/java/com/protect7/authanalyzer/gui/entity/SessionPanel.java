@@ -38,6 +38,7 @@ public class SessionPanel extends JPanel {
 	private final int textFieldWidth = 70;
 	private String sessionName = "";
 	private final PlaceholderTextArea headersToReplaceText = new PlaceholderTextArea(3, textFieldWidth);
+	private final HintCheckBox addIfMissing;
 	private final HintCheckBox removeHeaders;
 	private final JCheckBox filterRequestsWithSameHeader;
 	private final HintCheckBox restrictToScope;
@@ -86,15 +87,20 @@ public class SessionPanel extends JPanel {
 		c.gridy++;
 		sessionPanel.add(headersToReplaceText, c);
 		headersToReplaceText.setToolTipText(
-				"eg:\nCookie: session=06q7c9fj33rhb72f6qb60f52s6\nCookie: csrf=somevalue\nAnyHeader: key=value\n\nCookie lines replace / add only the listed cookies and keep all other cookies.\nA Cookie line with a bare name (without =) removes that cookie.");
-		removeHeaders = new HintCheckBox("Remove Header(s)", false, "The defined Headers will be removed");
+				"eg:\nCookie: session=06q7c9fj33rhb72f6qb60f52s6\nCookie: csrf=somevalue\nAnyHeader: key=value\n\nCookie lines replace only the listed cookies that are present and keep all other cookies; check Add if Missing to add absent ones.\nA Cookie line with a bare name (without =) removes that cookie.");
+		addIfMissing = new HintCheckBox("Add if Missing", false,
+				"Add headers and cookies from Header(s) to Replace when they are absent from the request. Without this, only present headers and cookies are replaced.");
+		c.gridx = 0;
 		c.gridwidth = 1;
 		c.insets = new Insets(5, 0, 0, 20);
 		c.gridy++;
+		sessionPanel.add(addIfMissing, c);
+		removeHeaders = new HintCheckBox("Remove Header(s)", false, "The defined Headers will be removed");
+		c.gridx = 1;
 		sessionPanel.add(removeHeaders, c);
 
 		filterRequestsWithSameHeader = new JCheckBox("Filter requests with same header(s)", false);
-		c.gridx = 1;
+		c.gridx = 2;
 		// sessionPanel.add(filterRequestsWithSameHeader, c);
 		restrictToScope = new HintCheckBox("Restrict to Scope", false,
 				"Session will only be repeated for defined Scope / Path");
@@ -184,6 +190,7 @@ public class SessionPanel extends JPanel {
 		headersToRemoveText.getDocument().addDocumentListener(manualDocumentListener);
 		restrictToScopeText.getDocument().addDocumentListener(manualDocumentListener);
 		removeHeaders.addActionListener(e -> notifyManualChange());
+		addIfMissing.addActionListener(e -> notifyManualChange());
 		filterRequestsWithSameHeader.addActionListener(e -> notifyManualChange());
 		restrictToScope.addActionListener(e -> notifyManualChange());
 		testCors.addActionListener(e -> notifyManualChange());
@@ -539,6 +546,7 @@ public class SessionPanel extends JPanel {
 		}
 		headersToReplaceText.setEditable(editable);
 		headersToRemoveText.setEditable(editable);
+		addIfMissing.setEnabled(editable);
 		removeHeaders.setEnabled(editable);
 		filterRequestsWithSameHeader.setEnabled(editable);
 		restrictToScope.setEnabled(editable);
@@ -553,7 +561,7 @@ public class SessionPanel extends JPanel {
 				: UIManager.getColor("TextArea.background"));
 		headersToReplaceText.setToolTipText(autoAppearance
 				? "Auto-managed session - headers are kept in sync with the Sessions tab. The first edit freezes this tab; use Revert to auto to resume sync."
-				: "eg:\nCookie: session=06q7c9fj33rhb72f6qb60f52s6\nCookie: csrf=somevalue\nAnyHeader: key=value\n\nCookie lines replace / add only the listed cookies and keep all other cookies.\nA Cookie line with a bare name (without =) removes that cookie.");
+				: "eg:\nCookie: session=06q7c9fj33rhb72f6qb60f52s6\nCookie: csrf=somevalue\nAnyHeader: key=value\n\nCookie lines replace only the listed cookies that are present and keep all other cookies; check Add if Missing to add absent ones.\nA Cookie line with a bare name (without =) removes that cookie.");
 		updateGui();
 	}
 
@@ -594,8 +602,14 @@ public class SessionPanel extends JPanel {
 	}
 
 	public void setRemoveHeaders(boolean removeHeaders) {
+		if (this.removeHeaders.isSelected() == removeHeaders) {
+			return;
+		}
 		this.removeHeaders.setSelected(removeHeaders);
 		updateGui();
+		// Programmatic setSelected does not fire the click listener above, so
+		// notify here; suppressed during auto-tab regeneration/restore.
+		notifyManualChange();
 	}
 
 	public boolean isFilterRequestsWithSameHeader() {
@@ -616,6 +630,20 @@ public class SessionPanel extends JPanel {
 
 	public boolean isTestCors() {
 		return testCors.isSelected();
+	}
+
+	public boolean isAddIfMissing() {
+		return addIfMissing.isSelected();
+	}
+
+	public void setAddIfMissing(boolean addIfMissing) {
+		if (this.addIfMissing.isSelected() == addIfMissing) {
+			return;
+		}
+		this.addIfMissing.setSelected(addIfMissing);
+		// Programmatic setSelected does not fire the click listener above, so
+		// notify here; suppressed during auto-tab regeneration/restore.
+		notifyManualChange();
 	}
 
 	public void setRestrictToScope(boolean restrictToScope) {

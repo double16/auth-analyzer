@@ -93,7 +93,7 @@ public class SessionKeeperRewriterEdgeTest extends AbstractTest {
 				new AuthMaterial("bob", LocatedToken.header("Authorization", "bob", true), null, null, null, null));
 		registry.updateMaterial(alice());
 		registry.setProvider(provider(Optional.of("r-fresh"), Optional.empty(), List.of()));
-		HttpRequest request = request("GET /x HTTP/1.1\r\nHost: example.com\r\n\r\n");
+		HttpRequest request = request("GET /x HTTP/1.1\r\nHost: example.com\r\nAuthorization: Bearer stale\r\n\r\n");
 		assertEquals("Bearer fresh", SessionKeeperRewriter.rewrite(registry, request).headerValue("Authorization"));
 		registry.setEnabled("alice", false);
 		assertSame(request, SessionKeeperRewriter.rewrite(registry, request));
@@ -198,7 +198,7 @@ public class SessionKeeperRewriterEdgeTest extends AbstractTest {
 			}
 		};
 		registry.setProvider(provider);
-		HttpRequest request = request("GET /x HTTP/1.1\r\nHost: example.com\r\n\r\n");
+		HttpRequest request = request("GET /x HTTP/1.1\r\nHost: example.com\r\nAuthorization: Bearer stale\r\n\r\n");
 		assertEquals("Bearer fresh", SessionKeeperRewriter.rewrite(registry, request).headerValue("Authorization"));
 	}
 

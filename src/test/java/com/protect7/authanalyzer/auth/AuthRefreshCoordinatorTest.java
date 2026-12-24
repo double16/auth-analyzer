@@ -31,7 +31,7 @@ public class AuthRefreshCoordinatorTest extends AbstractTest {
 	private static HttpRequestResponse message(String requestLine, String statusLine) {
 		HttpService service = HttpService.httpService("example.com", 443, true);
 		HttpRequest request = HttpRequest.httpRequest(service, requestLine
-				+ "\r\nHost: example.com\r\nAuthorization: Bearer old-auth\r\nX-CSRF-Token: old-csrf\r\nCookie: refreshToken=old-refresh\r\n\r\n");
+				+ "\r\nHost: example.com\r\nAuthorization: Bearer old-auth\r\nX-CSRF-Token: old-csrf\r\nCookie: refreshToken=old-refresh; csrfToken=old-csrf-cookie\r\n\r\n");
 		return HttpRequestResponse.httpRequestResponse(request, HttpResponse.httpResponse(statusLine + "\r\n\r\n"));
 	}
 

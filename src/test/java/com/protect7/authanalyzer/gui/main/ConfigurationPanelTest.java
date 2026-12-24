@@ -55,6 +55,7 @@ public class ConfigurationPanelTest extends AbstractTest {
 			   "restrictToScope": true,
 			   "scopeUrl": "https://example.com/",
 			   "testCors": true,
+			   "addIfMissing": true,
 			   "matchAndReplaceList": [
 			    {"match": "foo", "replace": "bar", "regex": false},
 			    {"match": 123}
@@ -132,6 +133,7 @@ public class ConfigurationPanelTest extends AbstractTest {
 		assertNotNull(sessionPanel.getScopeUrl());
 		assertEquals("https://example.com/", sessionPanel.getScopeUrl().toString());
 		assertTrue(sessionPanel.isTestCors());
+		assertTrue(sessionPanel.isAddIfMissing());
 		assertEquals(1, sessionPanel.getMatchAndReplaceList().size());
 
 		assertEquals(2, sessionPanel.getTokenPanelList().size());
@@ -335,6 +337,66 @@ public class ConfigurationPanelTest extends AbstractTest {
 	}
 
 	@Test
+	public void addIfMissingDefaultsUncheckedOnAutoTabsAndTogglingFreezes() throws Exception {
+		var unauth = panel.getAutoSessionPanelByName("unauth");
+		var invalid = panel.getAutoSessionPanelByName("invalid");
+		assertNotNull(unauth);
+		assertNotNull(invalid);
+		assertFalse(unauth.isAddIfMissing());
+		assertFalse(invalid.isAddIfMissing());
+		assertFalse(unauth.isManualOverride());
+
+		unauth.setAddIfMissing(true);
+		assertTrue(unauth.isManualOverride());
+		assertTrue(unauth.getRevertToAutoButton().isEnabled());
+		assertTrue(config.getSessionByName("unauth").isAddIfMissing());
+
+		// Unchecking a frozen tab does not unfreeze it
+		unauth.setAddIfMissing(false);
+		assertTrue(unauth.isManualOverride());
+		assertTrue(unauth.getRevertToAutoButton().isEnabled());
+
+		panel.revertAutoTab("unauth");
+		assertFalse(unauth.isManualOverride());
+		assertFalse(unauth.isAddIfMissing());
+		assertFalse(unauth.getRevertToAutoButton().isEnabled());
+	}
+
+	@Test
+	public void applyAutoTabOverridesRestoresAddIfMissing() {
+		var invalid = panel.getAutoSessionPanelByName("invalid");
+		assertNotNull(invalid);
+		JsonObject override = JsonParser.parseString(
+				"{\"name\":\"invalid\",\"headersToReplace\":\"X-Custom: 9\",\"filterRequestsWithSameHeader\":false,"
+						+ "\"removeHeaders\":false,\"headersToRemove\":\"\",\"restrictToScope\":false,\"testCors\":false,"
+						+ "\"addIfMissing\":true,\"matchAndReplaceList\":[],\"tokens\":[]}")
+				.getAsJsonObject();
+		panel.applyAutoTabOverrides(java.util.List.of(override));
+
+		assertTrue(invalid.isManualOverride());
+		assertTrue(invalid.isAddIfMissing());
+		assertTrue(config.getSessionByName("invalid").isAddIfMissing());
+	}
+
+	@Test
+	public void loadSetupWithoutAddIfMissingDefaultsUnchecked() {
+		panel.loadSetup("""
+				{
+				 "sessions": [{
+				   "name": "plain",
+				   "headersToReplace": "",
+				   "filterRequestsWithSameHeader": false,
+				   "tokens": []
+				  }],
+				 "filters": []
+				}
+				""");
+		var sessionPanel = panel.getSessionPanelByName("plain");
+		assertNotNull(sessionPanel);
+		assertFalse(sessionPanel.isAddIfMissing());
+	}
+
+	@Test
 	public void revertToAutoButtonAlwaysShownButDisabledUnlessFrozen() throws Exception {
 		// Custom (non-auto) tab: shown but disabled, other buttons remain enabled
 		var custom = panel.getSessionPanelByName("user1");
@@ -412,6 +474,81 @@ public class ConfigurationPanelTest extends AbstractTest {
 
 		assertFalse(panel.getAutoSessionNames().contains("alice"));
 		assertNull(config.getSessionByName("alice"));
+	}
+
+	@Test
+	public void togglingAddIfMissingFreezesPerSessionAutoTab() throws Exception {
+		SessionRegistry registry = SessionRegistry.getInstance();
+		registry.processMessage(jwtMessage("{\"username\":\"alice\"}"));
+		flushEvents();
+		var alice = panel.getAutoSessionPanelByName("alice");
+		assertNotNull(alice);
+		assertFalse(alice.isAddIfMissing());
+		assertFalse(alice.isManualOverride());
+		assertFalse(alice.getRevertToAutoButton().isEnabled());
+
+		alice.setAddIfMissing(true);
+		assertTrue(alice.isManualOverride());
+		assertTrue(alice.getRevertToAutoButton().isEnabled());
+		assertTrue(config.getSessionByName("alice").isAddIfMissing());
+
+		// Frozen: a registry update must not regenerate the tab or reset the flag
+		registry.processMessage(jwtMessage("{\"username\":\"alice\"}"));
+		flushEvents();
+		assertTrue(alice.isManualOverride());
+		assertTrue(alice.isAddIfMissing());
+
+		panel.revertAutoTab("alice");
+		assertFalse(alice.isManualOverride());
+		assertFalse(alice.isAddIfMissing());
+		assertFalse(alice.getRevertToAutoButton().isEnabled());
+	}
+
+	@Test
+	public void togglingRemoveHeadersFreezesPerSessionAutoTab() throws Exception {
+		SessionRegistry registry = SessionRegistry.getInstance();
+		registry.processMessage(jwtMessage("{\"username\":\"alice\"}"));
+		flushEvents();
+		var alice = panel.getAutoSessionPanelByName("alice");
+		assertNotNull(alice);
+		assertFalse(alice.isRemoveHeaders());
+		assertFalse(alice.isManualOverride());
+
+		alice.setRemoveHeaders(true);
+		assertTrue(alice.isManualOverride());
+		assertTrue(alice.getRevertToAutoButton().isEnabled());
+		assertTrue(config.getSessionByName("alice").isRemoveHeaders());
+
+		// Untoggling a frozen tab does not unfreeze it
+		alice.setRemoveHeaders(false);
+		assertTrue(alice.isManualOverride());
+
+		panel.revertAutoTab("alice");
+		assertFalse(alice.isManualOverride());
+		assertFalse(alice.isRemoveHeaders());
+		assertFalse(alice.getRevertToAutoButton().isEnabled());
+	}
+
+	@Test
+	public void applyAutoTabOverridesRestoresPerSessionManualState() throws Exception {
+		SessionRegistry registry = SessionRegistry.getInstance();
+		registry.processMessage(jwtMessage("{\"username\":\"alice\"}"));
+		flushEvents();
+		var alice = panel.getAutoSessionPanelByName("alice");
+		assertNotNull(alice);
+		JsonObject override = JsonParser.parseString(
+				"{\"name\":\"alice\",\"headersToReplace\":\"Authorization: Bearer manual\",\"filterRequestsWithSameHeader\":false,"
+						+ "\"removeHeaders\":true,\"headersToRemove\":\"Cookie: stale\",\"restrictToScope\":false,\"testCors\":false,"
+						+ "\"addIfMissing\":true,\"matchAndReplaceList\":[],\"tokens\":[]}")
+				.getAsJsonObject();
+		panel.applyAutoTabOverrides(java.util.List.of(override));
+
+		assertTrue(alice.isManualOverride());
+		assertEquals("Authorization: Bearer manual", alice.getHeadersToReplaceText());
+		assertTrue(alice.isRemoveHeaders());
+		assertTrue(alice.isAddIfMissing());
+		assertTrue(config.getSessionByName("alice").isManualOverride());
+		assertTrue(config.getSessionByName("alice").isAddIfMissing());
 	}
 
 	@Test
