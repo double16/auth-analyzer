@@ -42,6 +42,11 @@ public class StubMontoyaApi implements MontoyaApi {
 	public List<HttpRequestResponse> sendRequestResponses = new ArrayList<>();
 	public burp.api.montoya.ui.editor.HttpRequestEditor lastHttpRequestEditor;
 	public burp.api.montoya.ui.editor.HttpResponseEditor lastHttpResponseEditor;
+	public final RecordingIntruder recordingIntruder = new RecordingIntruder();
+	public final RecordingRepeater recordingRepeater = new RecordingRepeater();
+	public final RecordingComparer recordingComparer = new RecordingComparer();
+	public final RecordingDecoder recordingDecoder = new RecordingDecoder();
+	public final RecordingOrganizer recordingOrganizer = new RecordingOrganizer();
 	/** All registrations created by the stub, keyed by label. */
 	public final Map<String, StubRegistration> registrations = new LinkedHashMap<>();
 	/**
@@ -62,6 +67,130 @@ public class StubMontoyaApi implements MontoyaApi {
 		@Override
 		public boolean isRegistered() {
 			return registered;
+		}
+	}
+
+	/** Records Intruder dispatches; throws {@code failure} when set. */
+	public static class RecordingIntruder implements burp.api.montoya.intruder.Intruder {
+		public final java.util.List<burp.api.montoya.http.message.requests.HttpRequest> requests = new ArrayList<>();
+		public RuntimeException failure;
+
+		@Override
+		public burp.api.montoya.core.Registration registerPayloadProcessor(
+				burp.api.montoya.intruder.PayloadProcessor payloadProcessor) {
+			throw new UnsupportedOperationException();
+		}
+
+		@Override
+		public burp.api.montoya.core.Registration registerPayloadGeneratorProvider(
+				burp.api.montoya.intruder.PayloadGeneratorProvider payloadGeneratorProvider) {
+			throw new UnsupportedOperationException();
+		}
+
+		@Override
+		public void sendToIntruder(burp.api.montoya.http.HttpService service,
+				burp.api.montoya.intruder.HttpRequestTemplate requestTemplate) {
+			throw new UnsupportedOperationException();
+		}
+
+		@Override
+		public void sendToIntruder(burp.api.montoya.http.HttpService service,
+				burp.api.montoya.intruder.HttpRequestTemplate requestTemplate, String name) {
+			throw new UnsupportedOperationException();
+		}
+
+		@Override
+		public void sendToIntruder(burp.api.montoya.http.message.requests.HttpRequest request) {
+			if (failure != null) {
+				throw failure;
+			}
+			requests.add(request);
+		}
+
+		@Override
+		public void sendToIntruder(burp.api.montoya.http.message.requests.HttpRequest request, String name) {
+			sendToIntruder(request);
+		}
+	}
+
+	/** Records Repeater dispatches; throws {@code failure} when set. */
+	public static class RecordingRepeater implements burp.api.montoya.repeater.Repeater {
+		public final java.util.List<burp.api.montoya.http.message.requests.HttpRequest> requests = new ArrayList<>();
+		public RuntimeException failure;
+
+		@Override
+		public void sendToRepeater(burp.api.montoya.http.message.requests.HttpRequest request) {
+			if (failure != null) {
+				throw failure;
+			}
+			requests.add(request);
+		}
+
+		@Override
+		public void sendToRepeater(burp.api.montoya.http.message.requests.HttpRequest request, String name) {
+			sendToRepeater(request);
+		}
+	}
+
+	/** Records Comparer dispatches; throws {@code failure} when set. */
+	public static class RecordingComparer implements burp.api.montoya.comparer.Comparer {
+		public final java.util.List<burp.api.montoya.core.ByteArray> data = new ArrayList<>();
+		public RuntimeException failure;
+
+		@Override
+		public void sendToComparer(burp.api.montoya.core.ByteArray... data) {
+			if (failure != null) {
+				throw failure;
+			}
+			this.data.addAll(java.util.Arrays.asList(data));
+		}
+	}
+
+	/** Records Decoder dispatches; throws {@code failure} when set. */
+	public static class RecordingDecoder implements burp.api.montoya.decoder.Decoder {
+		public final java.util.List<burp.api.montoya.core.ByteArray> data = new ArrayList<>();
+		public RuntimeException failure;
+
+		@Override
+		public void sendToDecoder(burp.api.montoya.core.ByteArray data) {
+			if (failure != null) {
+				throw failure;
+			}
+			this.data.add(data);
+		}
+	}
+
+	/** Records Organizer dispatches; throws {@code failure} when set. */
+	public static class RecordingOrganizer implements burp.api.montoya.organizer.Organizer {
+		public final java.util.List<burp.api.montoya.http.message.requests.HttpRequest> requests = new ArrayList<>();
+		public final java.util.List<burp.api.montoya.http.message.HttpRequestResponse> requestResponses = new ArrayList<>();
+		public RuntimeException failure;
+
+		@Override
+		public void sendToOrganizer(burp.api.montoya.http.message.requests.HttpRequest request) {
+			if (failure != null) {
+				throw failure;
+			}
+			requests.add(request);
+		}
+
+		@Override
+		public void sendToOrganizer(burp.api.montoya.http.message.HttpRequestResponse requestResponse) {
+			if (failure != null) {
+				throw failure;
+			}
+			requestResponses.add(requestResponse);
+		}
+
+		@Override
+		public java.util.List<burp.api.montoya.organizer.OrganizerItem> items() {
+			return new ArrayList<>();
+		}
+
+		@Override
+		public java.util.List<burp.api.montoya.organizer.OrganizerItem> items(
+				burp.api.montoya.organizer.OrganizerItemFilter filter) {
+			return new ArrayList<>();
 		}
 	}
 
@@ -481,22 +610,22 @@ public class StubMontoyaApi implements MontoyaApi {
 
 	@Override
 	public burp.api.montoya.comparer.Comparer comparer() {
-		throw new UnsupportedOperationException();
+		return recordingComparer;
 	}
 
 	@Override
 	public burp.api.montoya.decoder.Decoder decoder() {
-		throw new UnsupportedOperationException();
+		return recordingDecoder;
 	}
 
 	@Override
 	public burp.api.montoya.intruder.Intruder intruder() {
-		throw new UnsupportedOperationException();
+		return recordingIntruder;
 	}
 
 	@Override
 	public burp.api.montoya.organizer.Organizer organizer() {
-		throw new UnsupportedOperationException();
+		return recordingOrganizer;
 	}
 
 	@Override
@@ -562,7 +691,7 @@ public class StubMontoyaApi implements MontoyaApi {
 
 	@Override
 	public burp.api.montoya.repeater.Repeater repeater() {
-		throw new UnsupportedOperationException();
+		return recordingRepeater;
 	}
 
 	@Override

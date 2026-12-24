@@ -554,14 +554,15 @@ public class CenterPanel extends JPanel implements ThemeAware {
 				requestMessageEditorOriginal.setContents(
 						ByteArray.byteArray(originalRequestResponseHttp.request().toByteArray().getBytes()));
 				tabbedPanel1.setRequestMessage(tabbedPanel1.TITLE_ORIGINAL, requestMessageEditorOriginal.uiComponent(),
-						requestMessageEditorOriginal);
+						requestMessageEditorOriginal, originalRequestResponseHttp);
 				if (compareViewVisible) {
 					RawEditor requestMessageEditorOriginal2 = AuthAnalyzerExtension.api.userInterface()
 							.createRawEditor();
 					requestMessageEditorOriginal2.setContents(
 							ByteArray.byteArray(originalRequestResponseHttp.request().toByteArray().getBytes()));
 					tabbedPanel2.setRequestMessage(tabbedPanel1.TITLE_ORIGINAL,
-							requestMessageEditorOriginal2.uiComponent(), requestMessageEditorOriginal2);
+							requestMessageEditorOriginal2.uiComponent(), requestMessageEditorOriginal2,
+							originalRequestResponseHttp);
 				}
 				if (originalRequestResponseHttp.response() != null) {
 					RawEditor responseMessageEditorOriginal = AuthAnalyzerExtension.api.userInterface()
@@ -569,14 +570,16 @@ public class CenterPanel extends JPanel implements ThemeAware {
 					responseMessageEditorOriginal.setContents(
 							ByteArray.byteArray(originalRequestResponseHttp.response().toByteArray().getBytes()));
 					tabbedPanel1.setResponseMessage(tabbedPanel1.TITLE_ORIGINAL,
-							responseMessageEditorOriginal.uiComponent(), responseMessageEditorOriginal);
+							responseMessageEditorOriginal.uiComponent(), responseMessageEditorOriginal,
+							originalRequestResponseHttp);
 					if (compareViewVisible) {
 						RawEditor responseMessageEditorOriginal2 = AuthAnalyzerExtension.api.userInterface()
 								.createRawEditor();
 						responseMessageEditorOriginal2.setContents(
 								ByteArray.byteArray(originalRequestResponseHttp.response().toByteArray().getBytes()));
 						tabbedPanel2.setResponseMessage(tabbedPanel1.TITLE_ORIGINAL,
-								responseMessageEditorOriginal2.uiComponent(), responseMessageEditorOriginal2);
+								responseMessageEditorOriginal2.uiComponent(), responseMessageEditorOriginal2,
+								originalRequestResponseHttp);
 					}
 				} else {
 					tabbedPanel1.setResponseMessage(tabbedPanel1.TITLE_ORIGINAL,
@@ -600,14 +603,14 @@ public class CenterPanel extends JPanel implements ThemeAware {
 						requestMessageEditor.setContents(
 								ByteArray.byteArray(sessionRequestResponse.request().toByteArray().getBytes()));
 						tabbedPanel1.setRequestMessage(session.getName(), requestMessageEditor.uiComponent(),
-								requestMessageEditor);
+								requestMessageEditor, sessionRequestResponse);
 						if (compareViewVisible) {
 							RawEditor requestMessageEditor2 = AuthAnalyzerExtension.api.userInterface()
 									.createRawEditor();
 							requestMessageEditor2.setContents(
 									ByteArray.byteArray(sessionRequestResponse.request().toByteArray().getBytes()));
 							tabbedPanel2.setRequestMessage(session.getName(), requestMessageEditor2.uiComponent(),
-									requestMessageEditor2);
+									requestMessageEditor2, sessionRequestResponse);
 						}
 
 						if (sessionRequestResponse.response() != null) {
@@ -616,14 +619,14 @@ public class CenterPanel extends JPanel implements ThemeAware {
 							responseMessageEditor.setContents(
 									ByteArray.byteArray(sessionRequestResponse.response().toByteArray().getBytes()));
 							tabbedPanel1.setResponseMessage(session.getName(), responseMessageEditor.uiComponent(),
-									responseMessageEditor);
+									responseMessageEditor, sessionRequestResponse);
 							if (compareViewVisible) {
 								RawEditor responseMessageEditor2 = AuthAnalyzerExtension.api.userInterface()
 										.createRawEditor();
 								responseMessageEditor2.setContents(ByteArray
 										.byteArray(sessionRequestResponse.response().toByteArray().getBytes()));
 								tabbedPanel2.setResponseMessage(session.getName(), responseMessageEditor2.uiComponent(),
-										responseMessageEditor2);
+										responseMessageEditor2, sessionRequestResponse);
 							}
 						} else {
 							tabbedPanel1.setResponseMessage(session.getName(),
