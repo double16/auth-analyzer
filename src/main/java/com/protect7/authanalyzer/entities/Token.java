@@ -162,6 +162,14 @@ public class Token {
 		return addIfNotExists;
 	}
 
+	public boolean isUrlEncoded() {
+		return urlEncoded;
+	}
+
+	public boolean isUrlDecoded() {
+		return urlDecoded;
+	}
+
 	public HttpRequestResponse getRequestResponse() {
 		return requestResponse;
 	}

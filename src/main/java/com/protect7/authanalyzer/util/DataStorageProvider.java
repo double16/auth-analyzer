@@ -291,7 +291,9 @@ public class DataStorageProvider {
 			return null;
 		}
 		String location = primitiveString(item, locationKey);
-		LocatedToken.Kind kind = "cookie".equalsIgnoreCase(location) ? LocatedToken.Kind.COOKIE : defaultKind;
+		LocatedToken.Kind kind = "cookie".equalsIgnoreCase(location)
+				? LocatedToken.Kind.COOKIE
+				: "header".equalsIgnoreCase(location) ? LocatedToken.Kind.HEADER : defaultKind;
 		String name = primitiveString(item, nameKey);
 		if (name == null || name.isBlank()) {
 			name = defaultName;

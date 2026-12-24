@@ -44,45 +44,49 @@ public class CustomRowSorter extends TableRowSorter<RequestTableModel> {
 						}
 					}
 					if (searchInRequest.isSelected() && !doShow) {
-						try {
-							int id = Integer.parseInt(entry.getStringValue(0));
-							for (Session session : CurrentConfig.getCurrentConfig().getSessions()) {
-								AnalyzerRequestResponse analyzerRequestResponse = session.getRequestResponseMap()
-										.get(id);
-								if (analyzerRequestResponse.requestResponse().request() != null) {
-									String response = new String(analyzerRequestResponse.requestResponse().request()
-											.toByteArray().getBytes());
-									boolean contained = response.contains(filterText.getText());
-									if ((contained && !negativeSearch.isSelected())
-											|| (!contained && negativeSearch.isSelected())) {
-										doShow = true;
-										break;
-									}
-								}
+						int id = Integer.parseInt(entry.getStringValue(0));
+						for (Session session : CurrentConfig.getCurrentConfig().getSessions()) {
+							AnalyzerRequestResponse analyzerRequestResponse = session.getRequestResponseMap().get(id);
+							// Sessions without a replayed message (paused, disabled,
+							// filtered, ...) must not abort the search for other sessions.
+							if (analyzerRequestResponse == null || analyzerRequestResponse.requestResponse() == null
+									|| analyzerRequestResponse.requestResponse().request() == null) {
+								continue;
 							}
-						} catch (Exception e) {
-							e.printStackTrace();
+							try {
+								String response = new String(
+										analyzerRequestResponse.requestResponse().request().toByteArray().getBytes());
+								boolean contained = response.contains(filterText.getText());
+								if ((contained && !negativeSearch.isSelected())
+										|| (!contained && negativeSearch.isSelected())) {
+									doShow = true;
+									break;
+								}
+							} catch (Exception e) {
+								// A single unreadable message must not hide other matches.
+							}
 						}
 					}
 					if (searchInResponse.isSelected() && !doShow) {
-						try {
-							int id = Integer.parseInt(entry.getStringValue(0));
-							for (Session session : CurrentConfig.getCurrentConfig().getSessions()) {
-								AnalyzerRequestResponse analyzerRequestResponse = session.getRequestResponseMap()
-										.get(id);
-								if (analyzerRequestResponse.requestResponse().response() != null) {
-									String response = new String(analyzerRequestResponse.requestResponse().response()
-											.toByteArray().getBytes());
-									boolean contained = response.contains(filterText.getText());
-									if ((contained && !negativeSearch.isSelected())
-											|| (!contained && negativeSearch.isSelected())) {
-										doShow = true;
-										break;
-									}
-								}
+						int id = Integer.parseInt(entry.getStringValue(0));
+						for (Session session : CurrentConfig.getCurrentConfig().getSessions()) {
+							AnalyzerRequestResponse analyzerRequestResponse = session.getRequestResponseMap().get(id);
+							if (analyzerRequestResponse == null || analyzerRequestResponse.requestResponse() == null
+									|| analyzerRequestResponse.requestResponse().response() == null) {
+								continue;
 							}
-						} catch (Exception e) {
-							e.printStackTrace();
+							try {
+								String response = new String(
+										analyzerRequestResponse.requestResponse().response().toByteArray().getBytes());
+								boolean contained = response.contains(filterText.getText());
+								if ((contained && !negativeSearch.isSelected())
+										|| (!contained && negativeSearch.isSelected())) {
+									doShow = true;
+									break;
+								}
+							} catch (Exception e) {
+								// A single unreadable message must not hide other matches.
+							}
 						}
 					}
 					centerPanel.toggleSearchButtonText();

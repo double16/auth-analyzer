@@ -463,6 +463,44 @@ public class DataStorageProviderTest extends AbstractTest {
 	}
 
 	@Test
+	public void loadAuthSessionsRoundTripsHeaderRefreshTokenKindAndBearer() {
+		SessionRegistry registry = SessionRegistry.getInstance();
+		registry.replaceAll(java.util.List.of(new AuthMaterial("alice",
+				com.protect7.authanalyzer.auth.LocatedToken.header("Authorization", "auth-token", true),
+				com.protect7.authanalyzer.auth.LocatedToken.header("X-Refresh", "refresh-value", true), null, null,
+				java.time.Instant.ofEpochSecond(1_700_000_000))));
+
+		DataStorageProvider.saveSetup();
+		registry.clear();
+
+		java.util.List<AuthMaterial> loaded = DataStorageProvider.loadAuthSessions();
+		assertEquals(1, loaded.size());
+		com.protect7.authanalyzer.auth.LocatedToken refresh = loaded.get(0).getRefreshLocatedToken().orElse(null);
+		assertNotNull(refresh);
+		assertEquals("X-Refresh", refresh.name());
+		assertEquals(com.protect7.authanalyzer.auth.LocatedToken.Kind.HEADER, refresh.kind());
+		assertTrue(refresh.bearerExpected());
+	}
+
+	@Test
+	public void loadAuthSessionsDefaultsRefreshTokenWithoutLocationToCookie() {
+		String raw = "{\"authSessions\":[{\"username\":\"alice\",\"authToken\":\"token-alice\","
+				+ "\"refreshToken\":\"refresh-a\"}]}";
+		((StubMontoyaApi) AuthAnalyzerExtension.api).extensionDataUnavailable = true;
+		HttpRequest request = HttpRequest.httpRequestFromUrl("https://authanalyzer.storage.local/settings");
+		HttpResponse response = HttpResponse
+				.httpResponse("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\r\n" + raw);
+		AuthAnalyzerExtension.api.siteMap().add(HttpRequestResponse.httpRequestResponse(request, response));
+
+		java.util.List<AuthMaterial> loaded = DataStorageProvider.loadAuthSessions();
+		assertEquals(1, loaded.size());
+		com.protect7.authanalyzer.auth.LocatedToken refresh = loaded.get(0).getRefreshLocatedToken().orElse(null);
+		assertNotNull(refresh);
+		assertEquals("refreshToken", refresh.name());
+		assertEquals(com.protect7.authanalyzer.auth.LocatedToken.Kind.COOKIE, refresh.kind());
+	}
+
+	@Test
 	public void loadAuthSessionsSkipsMalformedEntries() {
 		String raw = "{\"authSessions\":["
 				+ "{\"username\":\"alice\",\"authToken\":\"token-alice\",\"csrfToken\":\"csrf-a\"},"

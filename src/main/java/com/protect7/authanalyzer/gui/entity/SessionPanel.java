@@ -348,6 +348,9 @@ public class SessionPanel extends JPanel {
 		tokenPanel.setCaseSensitiveTokenName(token.isCaseSensitiveTokenName());
 		tokenPanel.setIsRemoveToken(token.isRemove());
 		tokenPanel.setAddTokenIfNotExists(token.isAddIfNotExists());
+		tokenPanel.setUrlEncoded(token.isUrlEncoded());
+		tokenPanel.setUrlDecoded(token.isUrlDecoded());
+		tokenPanel.setAliases(token.getAliases());
 		if (token.isAutoExtract()) {
 			tokenPanel.setAutoExtractFieldName(token.getExtractName());
 		}

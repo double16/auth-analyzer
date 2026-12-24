@@ -25,6 +25,9 @@
 - Add PwnFox container session support: auto create/update sessions from `X-PwnFox-Color` headers (or Burp highlight fallback) with configurable headers to take over.
 
 ## Fixes
+- Fix header refresh tokens losing their location (and bearer flag) when the saved setup is reloaded, turning them into cookies.
+- Fix "URL Decode Value" (and token aliases) being dropped when a session is built from its panel, cloned, or restored from a saved setup.
+- Fix table search in request/response hiding rows when an earlier session had no replayed response for the row.
 - Fix the file-type filter matching paths that merely end in a literal (e.g. `/description` for `script`) instead of an actual extension.
 - Fix a successful auto-extract being discarded when the same token also had a failing From-To extraction, losing the stored response used for token renewal.
 - Fix the context menu throwing on a response selection when the selected message has no response.

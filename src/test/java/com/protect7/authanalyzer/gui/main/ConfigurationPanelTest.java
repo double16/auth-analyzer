@@ -397,6 +397,53 @@ public class ConfigurationPanelTest extends AbstractTest {
 	}
 
 	@Test
+	public void loadSetupRestoresUrlDecodedAndAliases() {
+		panel.loadSetup("""
+				{
+				 "sessions": [{
+				   "name": "plain",
+				   "headersToReplace": "",
+				   "filterRequestsWithSameHeader": false,
+				   "tokens": [{
+				     "name": "tok",
+				     "remove": false, "autoExtract": false, "staticValue": true,
+				     "fromToString": false, "promptForInput": false,
+				     "value": "a%20b", "urlEncoded": false, "urlDecoded": true,
+				     "aliases": "alias1,alias2"
+				   }]
+				  }],
+				 "filters": []
+				}
+				""");
+		var sessionPanel = panel.getSessionPanelByName("plain");
+		assertNotNull(sessionPanel);
+		assertEquals(1, sessionPanel.getTokenPanelList().size());
+		var tokenPanel = sessionPanel.getTokenPanelList().get(0);
+		assertTrue(tokenPanel.isUrlDecoded());
+		assertEquals("alias1,alias2", tokenPanel.getAliases());
+	}
+
+	@Test
+	public void createSessionObjectsPreservesUrlDecodedAndAliases() {
+		var sessionPanel = panel.getSessionPanelByName("user1");
+		assertNotNull(sessionPanel);
+		var tokenPanel = sessionPanel.addToken("tok");
+		tokenPanel.setStaticTokenValue("a%20b");
+		tokenPanel.setUrlEncoded(false);
+		tokenPanel.setUrlDecoded(true);
+		tokenPanel.setAliases("alias1,alias2");
+
+		panel.sessionListChanged = true;
+		panel.createSessionObjects(false);
+
+		var session = config.getSessionByName("user1");
+		assertNotNull(session);
+		assertEquals(1, session.getTokens().size());
+		assertEquals("a b", session.getTokens().get(0).getValue());
+		assertEquals("alias1,alias2", session.getTokens().get(0).getAliases());
+	}
+
+	@Test
 	public void revertToAutoButtonAlwaysShownButDisabledUnlessFrozen() throws Exception {
 		// Custom (non-auto) tab: shown but disabled, other buttons remain enabled
 		var custom = panel.getSessionPanelByName("user1");

@@ -676,7 +676,7 @@ public class ConfigurationPanel extends JPanel implements ThemeAware {
 					.setIsPromptForInput(tokenPanel.isPromptForInput())
 					.setIsCaseSensitiveTokenName(tokenPanel.isCaseSensitiveTokenName())
 					.setIsAddIfNotExists(tokenPanel.isAddTokenIfNotExists()).setIsUrlEncoded(tokenPanel.isUrlEncoded())
-					.setAliases(tokenPanel.getAliases()).build();
+					.setIsUrlDecoded(tokenPanel.isUrlDecoded()).setAliases(tokenPanel.getAliases()).build();
 			tokenList.add(token);
 		}
 		return tokenList;
@@ -836,6 +836,9 @@ public class ConfigurationPanel extends JPanel implements ThemeAware {
 				newTokenPanel.setIsRemoveToken(tokenPanel.isRemoveToken());
 				newTokenPanel.setAddTokenIfNotExists(tokenPanel.isAddTokenIfNotExists());
 				newTokenPanel.setCaseSensitiveTokenName(tokenPanel.isCaseSensitiveTokenName());
+				newTokenPanel.setUrlEncoded(tokenPanel.isUrlEncoded());
+				newTokenPanel.setUrlDecoded(tokenPanel.isUrlDecoded());
+				newTokenPanel.setAliases(tokenPanel.getAliases());
 				if (tokenPanel.isAutoExtract()) {
 					newTokenPanel.setAutoExtractFieldName(tokenPanel.getAutoExtractFieldName());
 				}
@@ -1090,9 +1093,9 @@ public class ConfigurationPanel extends JPanel implements ThemeAware {
 	private record TokenSnapshot(String name, EnumSet<TokenLocation> tokenLocationSet,
 			EnumSet<AutoExtractLocation> autoExtractLocationSet,
 			EnumSet<FromToExtractLocation> fromToExtractLocationSet, Boolean addIfNotExists, Boolean urlEncoded,
-			Boolean caseSensitiveTokenName, boolean remove, boolean autoExtract, boolean staticValue,
-			boolean fromToString, boolean promptForInput, String extractName, String grepFromString,
-			String grepToString, String value) {
+			Boolean urlDecoded, String aliases, Boolean caseSensitiveTokenName, boolean remove, boolean autoExtract,
+			boolean staticValue, boolean fromToString, boolean promptForInput, String extractName,
+			String grepFromString, String grepToString, String value) {
 	}
 
 	private record SessionSnapshot(String name, String headersToReplace, boolean filterRequestsWithSameHeader,
@@ -1167,6 +1170,12 @@ public class ConfigurationPanel extends JPanel implements ThemeAware {
 		}
 		if (tokenSpec.urlEncoded() != null) {
 			tokenPanel.setUrlEncoded(tokenSpec.urlEncoded());
+		}
+		if (tokenSpec.urlDecoded() != null) {
+			tokenPanel.setUrlDecoded(tokenSpec.urlDecoded());
+		}
+		if (tokenSpec.aliases() != null) {
+			tokenPanel.setAliases(tokenSpec.aliases());
 		}
 		if (tokenSpec.caseSensitiveTokenName() != null) {
 			tokenPanel.setCaseSensitiveTokenName(tokenSpec.caseSensitiveTokenName());
@@ -1284,6 +1293,8 @@ public class ConfigurationPanel extends JPanel implements ThemeAware {
 				"fromToExtractLocationSet", context, FromToExtractLocation.class);
 		Boolean addIfNotExists = optionalBoolean(tokenObject, "addIfNotExists", context);
 		Boolean urlEncoded = optionalBoolean(tokenObject, "urlEncoded", context);
+		Boolean urlDecoded = optionalBoolean(tokenObject, "urlDecoded", context);
+		String aliases = optionalString(tokenObject, "aliases", context);
 		Boolean caseSensitiveTokenName = optionalBoolean(tokenObject, "caseSensitiveTokenName", context);
 		boolean remove = requireBoolean(tokenObject, "remove", context);
 		boolean autoExtract = requireBoolean(tokenObject, "autoExtract", context);
@@ -1295,8 +1306,8 @@ public class ConfigurationPanel extends JPanel implements ThemeAware {
 		String grepToString = optionalString(tokenObject, "grepToString", context);
 		String value = optionalString(tokenObject, "value", context);
 		return new TokenSnapshot(name, tokenLocationSet, autoExtractLocationSet, fromToExtractLocationSet,
-				addIfNotExists, urlEncoded, caseSensitiveTokenName, remove, autoExtract, staticValue, fromToString,
-				promptForInput, extractName, grepFromString, grepToString, value);
+				addIfNotExists, urlEncoded, urlDecoded, aliases, caseSensitiveTokenName, remove, autoExtract,
+				staticValue, fromToString, promptForInput, extractName, grepFromString, grepToString, value);
 	}
 
 	private FilterSnapshot parseFilterSnapshot(JsonObject filterObject, String context) {

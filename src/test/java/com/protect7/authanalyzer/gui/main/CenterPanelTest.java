@@ -152,6 +152,39 @@ public class CenterPanelTest extends AbstractTest {
 		assertEquals("(No response)", ((JLabel) sessionPane.getComponentAt(1)).getText());
 	}
 
+	@Test
+	public void searchInResponseFindsMatchWhenEarlierSessionHasNoResponse() throws Exception {
+		config.addSession(makeSession("first"));
+		config.addSession(makeSession("second"));
+		mainPanel = new MainPanel();
+		CenterPanel centerPanel = mainPanel.getCenterPanel();
+		JTable table = (JTable) getField(centerPanel, "table");
+		var filterText = (com.protect7.authanalyzer.gui.util.PlaceholderTextField) getField(centerPanel, "filterText");
+		var searchInResponse = (javax.swing.JCheckBox) getField(centerPanel, "searchInResponse");
+		searchInResponse.setSelected(true);
+		filterText.setText("needle-in-second");
+
+		OriginalRequestResponse original = makeOriginal(7);
+		config.getTableModel().addNewRequestResponse(original);
+		// First session has a filtered entry with no message; second has a match.
+		config.getSessions().get(0).putRequestResponse(7,
+				new com.protect7.authanalyzer.entities.AnalyzerRequestResponse(null,
+						com.protect7.authanalyzer.util.BypassConstants.NA, "Filtered", -1, -1));
+		burp.api.montoya.http.HttpService service = burp.api.montoya.http.HttpService.httpService("example.com", 80,
+				false);
+		HttpRequest request = HttpRequest.httpRequest(service,
+				burp.api.montoya.core.ByteArray.byteArray("GET /path HTTP/1.1\r\n\r\n".getBytes()));
+		HttpResponse response = HttpResponse.httpResponse("HTTP/1.1 200 OK\r\n\r\nneedle-in-second");
+		config.getSessions().get(1).putRequestResponse(7,
+				new com.protect7.authanalyzer.entities.AnalyzerRequestResponse(
+						burp.api.montoya.http.message.HttpRequestResponse.httpRequestResponse(request, response),
+						com.protect7.authanalyzer.util.BypassConstants.DIFFERENT, null, 200, 16));
+		config.getTableModel().fireTableDataChanged();
+		pumpEdt();
+
+		assertEquals(1, table.getRowCount());
+	}
+
 	private static int findColumnByHeader(JTable table, String header) {
 		for (int i = 0; i < table.getColumnModel().getColumnCount(); i++) {
 			Object value = table.getColumnModel().getColumn(i).getHeaderValue();
