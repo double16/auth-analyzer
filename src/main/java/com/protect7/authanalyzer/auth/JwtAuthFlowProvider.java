@@ -414,7 +414,9 @@ public class JwtAuthFlowProvider implements AuthFlowProvider {
 				update.refreshToken() == null ? current.getRefreshLocatedToken().orElse(null) : update.refreshToken(),
 				update.csrfHeader() == null ? current.getCsrfHeaderToken().orElse(null) : update.csrfHeader(),
 				update.csrfCookie() == null ? current.getCsrfCookieToken().orElse(null) : update.csrfCookie(), null,
-				null, null, null, null, current.getHostKey().orElse(null),
+				current.getTokenRefreshPath().orElse(null), current.getTokenRefreshRequest().orElse(null),
+				current.getCsrfRefreshPath().orElse(null), current.getCsrfRefreshRequest().orElse(null),
+				current.getHostKey().orElse(null),
 				AuthMaterial.upsertAdditionalTokens(current.getAdditionalTokens(), update.additionalTokens()));
 	}
 
